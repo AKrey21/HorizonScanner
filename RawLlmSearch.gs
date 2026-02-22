@@ -374,7 +374,7 @@ function ui_runRawArticlesLlmRank_v2(payload) {
 
     const topN = 0;
     const fetchText = payload?.fetchText === true;
-    const scoreFetchText = false;
+    const scoreFetchText = fetchText;
     const sectorBy = raw_normalizeSectorBy_(payload?.sectorBy);
 
     const raw = ui_getRawArticles_bootstrap_v1();
@@ -403,6 +403,40 @@ function ui_runRawArticlesLlmRank_v2(payload) {
     };
 
     rows.forEach((row, idx) => {
+      const sheetScoreRaw = Number(row?.llmScore);
+      const sheetRecRaw = String(row?.llmRecommendation || "").trim();
+      const sheetSummaryRaw = String(row?.llmSummary || "").trim();
+      const sheetReasonsRaw = Array.isArray(row?.llmReasons)
+        ? row.llmReasons.map((x) => String(x || "").trim()).filter(Boolean)
+        : String(row?.llmReasons || "")
+            .split(/[|\n•;]/g)
+            .map((x) => String(x || "").trim())
+            .filter(Boolean);
+      const sheetHasAllOutputs = Number.isFinite(sheetScoreRaw)
+        && sheetRecRaw.length > 0
+        && sheetSummaryRaw.length > 0
+        && sheetReasonsRaw.length > 0;
+
+      if (sheetHasAllOutputs) {
+        pushScored({
+          key: row.link || row.title,
+          title: String(row?.title || ""),
+          url: String(row?.link || row?.url || ""),
+          theme: String(row?.theme || ""),
+          poi: String(row?.poi || ""),
+          llm: raw_normalizeScoredLlmPayload_({
+            final_score: sheetScoreRaw,
+            publish_recommendation: sheetRecRaw,
+            summary: sheetSummaryRaw,
+            score_reasons: sheetReasonsRaw
+          }, {
+            summary: raw_buildFallbackSummary_(row, row)
+          }),
+          row_index: idx
+        });
+        return;
+      }
+
       const linkNorm = feeds_normalizeLink_(row?.link || row?.url);
       const cached = (linkNorm && scoredByLink.get(linkNorm)) || null;
       const cachedLlm = cached?.llm || {};
@@ -481,36 +515,56 @@ function ui_runRawArticlesLlmRank_v2(payload) {
 
         const entry = sectorRows[i] || {};
         const row = entry.row || {};
+        let article = raw_buildLlmArticle_(row, scoreFetchText);
+        let parsed = null;
+
         try {
-          const article = raw_buildLlmArticle_(row, scoreFetchText);
           const llmPrompt = raw_buildLlmScorePrompt_(prompt, article);
           promptChars += llmPrompt.length;
           const responseText = aiGenerateJson_(llmPrompt, { maxOutputTokens: 1200, responseSchema: RAW_LLM_CARD_RESPONSE_SCHEMA });
-          const parsed = feeds_safeParseJsonObject_(responseText);
-          if (!parsed) {
-            errors.push(`[${currentSector}] No JSON parsed for: ${article.url || article.title}`);
-            continue;
-          }
-
-          const llm = raw_normalizeScoredLlmPayload_(parsed, {
-            summary: raw_buildFallbackSummary_(article, row)
-          });
-
-          const scoredRowIndex = Number(entry.row_index || 0);
-          const scoredItem = {
-            key: row.link || row.title,
-            title: article.title,
-            url: article.url,
-            theme: article.theme,
-            poi: article.poi,
-            llm,
-            row_index: scoredRowIndex
-          };
-          pushScored(scoredItem);
-          scoredThisRun.push(scoredItem);
+          parsed = feeds_safeParseJsonObject_(responseText);
         } catch (err) {
-          errors.push(`[${currentSector}] ${String(err?.message || err)}`);
+          errors.push(`[${currentSector}] First-pass scoring failed: ${String(err?.message || err)}`);
         }
+
+        if (!parsed && !scoreFetchText) {
+          try {
+            article = raw_buildLlmArticle_(row, true);
+            const retryPrompt = raw_buildLlmScorePrompt_(prompt, article);
+            promptChars += retryPrompt.length;
+            const retryResponse = aiGenerateJson_(retryPrompt, { maxOutputTokens: 1200, responseSchema: RAW_LLM_CARD_RESPONSE_SCHEMA });
+            parsed = feeds_safeParseJsonObject_(retryResponse);
+          } catch (err) {
+            errors.push(`[${currentSector}] Retry scoring failed: ${String(err?.message || err)}`);
+          }
+        }
+
+        if (!parsed) {
+          errors.push(`[${currentSector}] No JSON parsed for: ${article.url || article.title}`);
+          parsed = {
+            final_score: 0,
+            publish_recommendation: "skip",
+            summary: raw_buildFallbackSummary_(article, row),
+            score_reasons: ["LLM output unavailable; defaulted to skip. Please review manually."]
+          };
+        }
+
+        const llm = raw_normalizeScoredLlmPayload_(parsed, {
+          summary: raw_buildFallbackSummary_(article, row)
+        });
+
+        const scoredRowIndex = Number(entry.row_index || 0);
+        const scoredItem = {
+          key: row.link || row.title,
+          title: article.title,
+          url: article.url,
+          theme: article.theme,
+          poi: article.poi,
+          llm,
+          row_index: scoredRowIndex
+        };
+        pushScored(scoredItem);
+        scoredThisRun.push(scoredItem);
         nextIndex = i + 1;
       }
 
@@ -527,7 +581,7 @@ function ui_runRawArticlesLlmRank_v2(payload) {
     if (sectorCursor < sectorOrder.length) {
       const currentSector = sectorOrder[sectorCursor] || "Unspecified";
       try {
-        raw_writeScoredLlmToRawSheet_(scoredThisRun);
+        raw_writeScoredLlmToRawSheet_(scored);
       } catch (err) {
         errors.push(`Sheet write warning: ${String(err?.message || err)}`);
       }
@@ -599,7 +653,7 @@ function ui_runRawArticlesLlmRank_v2(payload) {
       savedAt: new Date().toISOString()
     };
     try {
-      raw_writeScoredLlmToRawSheet_(scoredThisRun);
+      raw_writeScoredLlmToRawSheet_(scored);
     } catch (err) {
       errors.push(`Sheet write warning: ${String(err?.message || err)}`);
     }
