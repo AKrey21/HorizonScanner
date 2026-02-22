@@ -513,6 +513,33 @@
       position:relative;
       background-size:cover;
       background-position:center;
+      overflow:hidden;
+      isolation:isolate;
+    }
+
+    .card-media::after{
+      content:"";
+      position:absolute;
+      inset:0;
+      background: linear-gradient(135deg, rgba(6,16,36,.72), rgba(6,16,36,.34));
+      z-index:0;
+      pointer-events:none;
+    }
+
+    .card-media > *{
+      position:relative;
+      z-index:2;
+    }
+
+    .card-media-img{
+      position:absolute;
+      inset:0;
+      width:100%;
+      height:100%;
+      object-fit:cover;
+      z-index:1;
+      opacity:.62;
+      pointer-events:none;
     }
 
     .card{
@@ -804,10 +831,42 @@
       .replaceAll('"',"&quot;")
       .replaceAll("'","&#039;");
   }
-  function raw_buildThumb(link){
+  function raw_buildThumbCandidates(link){
     const clean = String(link || "").trim();
-    if (!clean) return "";
-    return "https://image.thum.io/get/width/600/crop/600/" + clean;
+    if (!clean) return [];
+    const enc = encodeURIComponent(clean);
+    // Use multiple snapshot providers so card previews still work if one endpoint
+    // is quota-limited or blocked for a specific domain.
+    return [
+      "https://s.wordpress.com/mshots/v1/" + enc + "?w=600&h=450",
+      "https://image.microlink.io/?url=" + enc + "&screenshot=true&meta=false&embed=screenshot.url",
+      "https://mini.s-shot.ru/600x450/JPEG/600/Z100/?" + clean
+    ];
+  }
+  function raw_onThumbError(imgEl){
+    if (!imgEl) return;
+    let list = [];
+    try {
+      list = JSON.parse(raw_unattr(imgEl.getAttribute("data-thumb-candidates") || "[]"));
+    } catch (e) {
+      list = [];
+    }
+    if (!Array.isArray(list) || !list.length) {
+      imgEl.remove();
+      return;
+    }
+    let idx = Number(imgEl.getAttribute("data-thumb-index") || 0);
+    idx = Number.isFinite(idx) ? idx + 1 : 1;
+    while (idx < list.length) {
+      const next = String(list[idx] || "").trim();
+      if (next) {
+        imgEl.setAttribute("data-thumb-index", String(idx));
+        imgEl.src = next;
+        return;
+      }
+      idx += 1;
+    }
+    imgEl.remove();
   }
   function raw_attr(str){ return encodeURIComponent(String(str || "")); }
   function raw_unattr(str){ try { return decodeURIComponent(String(str||"")); } catch(e){ return String(str||""); } }
@@ -1365,10 +1424,9 @@
       const recNorm = recRaw ? recRaw.toLowerCase() : "unknown";
       const recClass = recNorm === "publish" ? "publish" : (recNorm === "maybe" ? "maybe" : (recNorm === "skip" ? "skip" : "unknown"));
       const recLabel = recRaw || "Unknown";
-      const thumb = raw_buildThumb(link);
-      const mediaStyle = thumb
-        ? `style="background-image: linear-gradient(135deg, rgba(6,16,36,.85), rgba(6,16,36,.4)), url('${raw_escape(thumb)}')"`
-        : `style="background-image: linear-gradient(135deg, rgba(6,16,36,.9), rgba(6,16,36,.6))"`;
+      const thumbCandidates = raw_buildThumbCandidates(link);
+      const thumb = thumbCandidates[0] || "";
+      const thumbCandidatesAttr = raw_attr(JSON.stringify(thumbCandidates));
 
       const descParts = [];
       if (srcRaw) descParts.push(`Source: ${raw_escape(srcRaw)}`);
@@ -1391,7 +1449,8 @@
 
       return `
         <article class="card ${isExpanded ? "expanded" : ""}" data-id="${articleId}">
-          <div class="card-media" ${mediaStyle}>
+          <div class="card-media">
+            ${thumb ? `<img class="card-media-img" src="${raw_escape(thumb)}" data-thumb-candidates="${thumbCandidatesAttr}" data-thumb-index="0" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="raw_onThumbError(this)"/>` : ""}
             <label class="card-select" data-stop-card-toggle="1" title="Select article for report generation">
               <input class="raw-card-select" type="checkbox" data-id="${articleId}" ${isSelected ? "checked" : ""}/>
               <span>Select</span>
