@@ -276,15 +276,6 @@ function raw_normalizePublishRecommendation_(value) {
   return "";
 }
 
-function raw_recommendationFromScore_(score, gatePass) {
-  const n = Number(score);
-  const pass = (typeof gatePass === "boolean") ? gatePass : true;
-  if (!Number.isFinite(n)) return "skip";
-  if (!pass) return "skip";
-  if (n >= 70) return "publish";
-  if (n >= 55) return "maybe";
-  return "skip";
-}
 
 function raw_normalizeScoredLlmPayload_(parsed, fallback) {
   const safe = parsed && typeof parsed === "object" ? parsed : {};
@@ -292,7 +283,7 @@ function raw_normalizeScoredLlmPayload_(parsed, fallback) {
   const finalScore = Number.isFinite(scoreRaw) ? Math.max(0, Math.min(100, scoreRaw)) : 0;
 
   let recommendation = raw_normalizePublishRecommendation_(safe.publish_recommendation || safe.recommendation);
-  if (!recommendation) recommendation = raw_recommendationFromScore_(finalScore, safe.gate_pass);
+  if (!recommendation) recommendation = "skip";
 
   const summaryFallback = String((fallback && fallback.summary) || "").trim();
   const summary = String(safe.summary || "").trim() || summaryFallback;
@@ -794,7 +785,7 @@ function raw_writeScoredLlmToRawSheet_(scoredItems) {
     const scoreNum = Number(llm.final_score);
     const score = Number.isFinite(scoreNum) ? scoreNum : "";
     const recommendationNorm = raw_normalizePublishRecommendation_(llm.publish_recommendation || llm.recommendation);
-    const recommendationRaw = recommendationNorm || raw_recommendationFromScore_(score, llm.gate_pass);
+    const recommendationRaw = recommendationNorm || "skip";
     const summaryRaw = String(llm.summary || "").trim();
 
     const recommendation = recommendationRaw || existingRecommendation;
