@@ -138,7 +138,13 @@ function showRawArticlesSidebar() {
 
 // ✅ include helper for index.html
 function include(filename) {
-  return HtmlService.createHtmlOutputFromFile(filename).getContent();
+  const name = String(filename || "").trim();
+  if (!name) return "";
+
+  // Legacy partials removed from the unified raw-articles UI.
+  if (name === "Picks" || name === "ReportPage") return "";
+
+  return HtmlService.createHtmlOutputFromFile(name).getContent();
 }
 
 // Web-app-safe
