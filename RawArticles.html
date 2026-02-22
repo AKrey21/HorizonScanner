@@ -513,6 +513,33 @@
       position:relative;
       background-size:cover;
       background-position:center;
+      overflow:hidden;
+      isolation:isolate;
+    }
+
+    .card-media::after{
+      content:"";
+      position:absolute;
+      inset:0;
+      background: linear-gradient(135deg, rgba(6,16,36,.72), rgba(6,16,36,.34));
+      z-index:0;
+      pointer-events:none;
+    }
+
+    .card-media > *{
+      position:relative;
+      z-index:2;
+    }
+
+    .card-media-img{
+      position:absolute;
+      inset:0;
+      width:100%;
+      height:100%;
+      object-fit:cover;
+      z-index:1;
+      opacity:.62;
+      pointer-events:none;
     }
 
     .card{
@@ -807,9 +834,19 @@
   function raw_buildThumb(link){
     const clean = String(link || "").trim();
     if (!clean) return "";
-    // thum.io free tier is quickly exhausted; WordPress mShots has a generous
-    // unauthenticated endpoint and works as a drop-in image URL.
-    return "https://s.wordpress.com/mshots/v1/" + encodeURIComponent(clean) + "?w=600&h=600";
+    try {
+      const host = new URL(clean).hostname.replace(/^www\./i, "");
+      if (!host) return "";
+      // Clearbit logo API is free and does not have the thum.io-style impression lock.
+      return "https://logo.clearbit.com/" + encodeURIComponent(host) + "?size=600";
+    } catch (e) {
+      return "";
+    }
+  }
+  function raw_buildThumbFallback(link){
+    const clean = String(link || "").trim();
+    if (!clean) return "";
+    return "https://www.google.com/s2/favicons?sz=256&domain_url=" + encodeURIComponent(clean);
   }
   function raw_attr(str){ return encodeURIComponent(String(str || "")); }
   function raw_unattr(str){ try { return decodeURIComponent(String(str||"")); } catch(e){ return String(str||""); } }
@@ -1368,9 +1405,7 @@
       const recClass = recNorm === "publish" ? "publish" : (recNorm === "maybe" ? "maybe" : (recNorm === "skip" ? "skip" : "unknown"));
       const recLabel = recRaw || "Unknown";
       const thumb = raw_buildThumb(link);
-      const mediaStyle = thumb
-        ? `style="background-image: linear-gradient(135deg, rgba(6,16,36,.85), rgba(6,16,36,.4)), url('${raw_escape(thumb)}')"`
-        : `style="background-image: linear-gradient(135deg, rgba(6,16,36,.9), rgba(6,16,36,.6))"`;
+      const thumbFallback = raw_buildThumbFallback(link);
 
       const descParts = [];
       if (srcRaw) descParts.push(`Source: ${raw_escape(srcRaw)}`);
@@ -1393,7 +1428,8 @@
 
       return `
         <article class="card ${isExpanded ? "expanded" : ""}" data-id="${articleId}">
-          <div class="card-media" ${mediaStyle}>
+          <div class="card-media">
+            ${thumb ? `<img class="card-media-img" src="${raw_escape(thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null; this.src='${raw_escape(thumbFallback)}';"/>` : ""}
             <label class="card-select" data-stop-card-toggle="1" title="Select article for report generation">
               <input class="raw-card-select" type="checkbox" data-id="${articleId}" ${isSelected ? "checked" : ""}/>
               <span>Select</span>
