@@ -807,7 +807,9 @@
   function raw_buildThumb(link){
     const clean = String(link || "").trim();
     if (!clean) return "";
-    return "https://image.thum.io/get/width/600/crop/600/" + clean;
+    // thum.io free tier is quickly exhausted; WordPress mShots has a generous
+    // unauthenticated endpoint and works as a drop-in image URL.
+    return "https://s.wordpress.com/mshots/v1/" + encodeURIComponent(clean) + "?w=600&h=600";
   }
   function raw_attr(str){ return encodeURIComponent(String(str || "")); }
   function raw_unattr(str){ try { return decodeURIComponent(String(str||"")); } catch(e){ return String(str||""); } }
