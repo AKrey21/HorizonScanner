@@ -403,6 +403,40 @@ function ui_runRawArticlesLlmRank_v2(payload) {
     };
 
     rows.forEach((row, idx) => {
+      const sheetScoreRaw = Number(row?.llmScore);
+      const sheetRecRaw = String(row?.llmRecommendation || "").trim();
+      const sheetSummaryRaw = String(row?.llmSummary || "").trim();
+      const sheetReasonsRaw = Array.isArray(row?.llmReasons)
+        ? row.llmReasons.map((x) => String(x || "").trim()).filter(Boolean)
+        : String(row?.llmReasons || "")
+            .split(/[|\n•;]/g)
+            .map((x) => String(x || "").trim())
+            .filter(Boolean);
+      const sheetHasAllOutputs = Number.isFinite(sheetScoreRaw)
+        && sheetRecRaw.length > 0
+        && sheetSummaryRaw.length > 0
+        && sheetReasonsRaw.length > 0;
+
+      if (sheetHasAllOutputs) {
+        pushScored({
+          key: row.link || row.title,
+          title: String(row?.title || ""),
+          url: String(row?.link || row?.url || ""),
+          theme: String(row?.theme || ""),
+          poi: String(row?.poi || ""),
+          llm: raw_normalizeScoredLlmPayload_({
+            final_score: sheetScoreRaw,
+            publish_recommendation: sheetRecRaw,
+            summary: sheetSummaryRaw,
+            score_reasons: sheetReasonsRaw
+          }, {
+            summary: raw_buildFallbackSummary_(row, row)
+          }),
+          row_index: idx
+        });
+        return;
+      }
+
       const linkNorm = feeds_normalizeLink_(row?.link || row?.url);
       const cached = (linkNorm && scoredByLink.get(linkNorm)) || null;
       const cachedLlm = cached?.llm || {};
