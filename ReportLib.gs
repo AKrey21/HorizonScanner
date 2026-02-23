@@ -158,22 +158,22 @@ function resolveUrlIfGoogleNews_(url) {
 
   // Primary: c-wiz[data-p] + batchexecute rpcid=Fbv4je
   const viaBatch = tryResolveGoogleNewsViaBatchexecute_(u);
-  if (isGoodPublisherCandidate_(viaBatch)) return viaBatch;
+  if (isGoodResolvedPublisherUrl_(viaBatch)) return viaBatch;
 
   // Fallback A: decode token
   const token = extractGoogleNewsToken_(u);
   if (token) {
     const decoded = decodeGoogleNewsTokenToUrl_(token);
-    if (isGoodPublisherCandidate_(decoded)) return decoded;
+    if (isGoodResolvedPublisherUrl_(decoded)) return decoded;
   }
 
   // Fallback B: redirect hops
   const byRedirect = resolveByRedirectHops_(u, 6);
-  if (isGoodPublisherCandidate_(byRedirect)) return byRedirect;
+  if (isGoodResolvedPublisherUrl_(byRedirect)) return byRedirect;
 
   // Fallback C: HTML sniffing
   const scraped = scrapePublisherFromWrapperHtml_(u);
-  if (isGoodPublisherCandidate_(scraped)) return scraped;
+  if (isGoodResolvedPublisherUrl_(scraped)) return scraped;
 
   return u;
 }
@@ -244,7 +244,7 @@ function tryResolveGoogleNewsViaBatchexecute_(googleNewsUrl) {
 
     const inner = JSON.parse(innerStr);
     const articleUrl = inner && inner[1] ? String(inner[1]) : "";
-    if (isGoodPublisherCandidate_(articleUrl)) return articleUrl;
+    if (isGoodResolvedPublisherUrl_(articleUrl)) return articleUrl;
 
     return "";
   } catch (e) {
@@ -295,7 +295,7 @@ function extractAllHttpUrlsFromBinary_(bin) {
 function pickBestPublisherUrl_(urls) {
   if (!urls || !urls.length) return "";
 
-  const good = urls.filter(isGoodPublisherCandidate_);
+  const good = urls.filter(isGoodResolvedPublisherUrl_);
   if (!good.length) return "";
 
   good.sort((a, b) => b.length - a.length);
@@ -347,17 +347,17 @@ function scrapePublisherFromWrapperHtml_(u) {
     let m = body.match(/data-n-au="([^"]+)"/i);
     if (m && m[1]) {
       const candidate = decodeHtmlEntities_(m[1]);
-      if (isGoodPublisherCandidate_(candidate)) return candidate;
+      if (isGoodResolvedPublisherUrl_(candidate)) return candidate;
     }
 
     m = body.match(/https?:\/\/www\.google\.com\/url\?[^"']*url=([^&"']+)/i);
     if (m && m[1]) {
       const candidate = decodeURIComponent(m[1]);
-      if (isGoodPublisherCandidate_(candidate)) return candidate;
+      if (isGoodResolvedPublisherUrl_(candidate)) return candidate;
     }
 
     const all = body.match(/https?:\/\/[^"' <>\]]+/g) || [];
-    const publisher = all.find(isGoodPublisherCandidate_);
+    const publisher = all.find(isGoodResolvedPublisherUrl_);
     return publisher || "";
   } catch (e) {
     return "";
@@ -389,6 +389,17 @@ function decodeHtmlEntities_(s) {
 
 function isGoodPublisherCandidate_(u) {
   return u && String(u).startsWith("http") && !isBadPublisherCandidate_(u);
+}
+
+function isGoodResolvedPublisherUrl_(u) {
+  if (!isGoodPublisherCandidate_(u)) return false;
+  const s = String(u || "").toLowerCase();
+
+  // Google News wrappers sometimes expose stylesheet/font assets alongside article links.
+  // Exclude these only for resolver candidate selection (not for accepting input links).
+  if (s.includes("fonts.googleapis.com") || s.includes("fonts.gstatic.com")) return false;
+
+  return true;
 }
 
 function isBadPublisherCandidate_(u) {
