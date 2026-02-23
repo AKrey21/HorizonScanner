@@ -176,6 +176,26 @@
     </div>
   </div>
 
+  <div class="create-bar">
+    <div class="field">
+      <label for="feeds-keywords">Keywords for Google News search feeds</label>
+      <input id="feeds-keywords" type="text" placeholder="workforce, labor market, hiring, AI jobs">
+      <div class="hint">Used to build keyword-based Google News RSS URLs per active domain.</div>
+    </div>
+    <div class="field" style="max-width:280px;">
+      <label for="feeds-sourceFilter">Optional source/domain filter</label>
+      <input id="feeds-sourceFilter" type="text" placeholder="BBC or bbc.com">
+      <div class="hint">Only generate for matching active sources/domains.</div>
+    </div>
+    <div class="field" style="max-width:250px;">
+      <label>&nbsp;</label>
+      <button class="btn" id="feeds-sitemapBtn" onclick="feeds_generateSitemaps()">Generate Sitemaps + Keyword Feeds</button>
+      <div class="hint">Generates from your currently active RSS feed domains.</div>
+    </div>
+  </div>
+
+  <div class="notice" id="feeds-sitemapOutput" style="display:none;"></div>
+
   <div class="meta" id="feeds-meta">Loading…</div>
 
   <div class="wrap">
@@ -433,6 +453,73 @@
         feeds_notice("err", "❌ Add error: " + msg);
       })
       .ui_addRssFeed();
+  }
+
+  function feeds_generateSitemaps(){
+    const btn = F("feeds-sitemapBtn");
+    const out = F("feeds-sitemapOutput");
+    if (btn) btn.disabled = true;
+    if (out) {
+      out.style.display = "block";
+      out.className = "notice show busy";
+      out.textContent = "🔎 Generating verified sitemap URLs from active feeds...";
+    }
+
+    const keywords = (F("feeds-keywords")?.value || "").trim();
+    const sourceQuery = (F("feeds-sourceFilter")?.value || "").trim();
+
+    google.script.run
+      .withSuccessHandler(res => {
+        if (btn) btn.disabled = false;
+        if (!res || !res.ok) {
+          if (out) {
+            out.className = "notice show err";
+            out.textContent = "❌ Failed: " + (res?.message || "No response");
+          }
+          return;
+        }
+
+        const rows = Array.isArray(res.domains) ? res.domains : [];
+        const lines = [];
+        lines.push(`Domains: ${res.totalDomains || 0}`);
+        lines.push(`Domains with verified sitemaps: ${res.domainsWithVerifiedSitemaps || 0}`);
+        if ((res.keywords || []).length) lines.push(`Keywords: ${(res.keywords || []).join(", ")}`);
+        if (res.sourceQuery) lines.push(`Source filter: ${res.sourceQuery}`);
+        lines.push("");
+
+        rows.forEach(r => {
+          lines.push(`=== ${r.domain} ===`);
+          if ((r.sources || []).length) lines.push(`Sources: ${(r.sources || []).join(", ")}`);
+          const sitemaps = (r.sitemaps || []);
+          if (sitemaps.length) {
+            lines.push("Sitemaps:");
+            sitemaps.forEach(u => lines.push(`- ${u}`));
+          } else {
+            lines.push("Sitemaps: (none verified)");
+          }
+
+          const kfeeds = (r.keywordFeeds || []);
+          if (kfeeds.length) {
+            lines.push("Keyword feeds:");
+            kfeeds.forEach(u => lines.push(`- ${u}`));
+          }
+          lines.push("");
+        });
+
+        if (out) {
+          out.className = "notice show ok";
+          out.textContent = lines.join("\n");
+        }
+      })
+      .withFailureHandler(err => {
+        if (btn) btn.disabled = false;
+        const msg = err?.message || (typeof err === "string" ? err : JSON.stringify(err));
+        if (out) {
+          out.className = "notice show err";
+          out.textContent = "❌ Generate error: " + msg;
+        }
+      })
+      .ui_getSitemapSuggestionsForExistingFeeds({ keywords, sourceQuery, verifySitemaps: true });
   }
 
   function esc(s){
