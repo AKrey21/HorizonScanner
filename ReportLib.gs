@@ -430,7 +430,7 @@ function isBadPublisherCandidate_(u) {
  * ========================================================================= */
 
 function generateAiBits_(article, themeLabel) {
-  const rawSource = (article.description || article.text || "");
+  const rawSource = rpt_buildArticleSourceText_(article);
   const sourceText = cleanForModel_(rawSource).slice(0, 9000);
   const theme = String(themeLabel || "").trim();
 
@@ -522,7 +522,7 @@ function isBlockedArticleText_(text) {
 function generateAiTopicHeader_(article) {
   const options = getReportTopicOptions_();
   const fallback = "Other Labour Markets";
-  const sourceText = cleanForModel_(article.description || article.text || "").slice(0, 4000);
+  const sourceText = cleanForModel_(rpt_buildArticleSourceText_(article)).slice(0, 4000);
   const title = String(article.title || "").trim();
 
   if (!title && sourceText.length < 80) {
@@ -561,6 +561,13 @@ Rules:
 
   const heuristic = classifyTopicHeuristic_(article, options);
   return heuristic || fallback;
+}
+
+function rpt_buildArticleSourceText_(article) {
+  const longText = String(article?.text || "").trim();
+  const shortText = String(article?.description || "").trim();
+  if (longText && shortText) return `${longText}\n\n${shortText}`;
+  return longText || shortText || "";
 }
 
 function getReportTopicOptions_() {

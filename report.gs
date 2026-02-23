@@ -32,6 +32,25 @@ function ui_generateFuturescanReportFromLinks(linksText) {
   return buildFuturescansPreviewHtml_(topics, weekLabel);
 }
 
+
+function ui_getArticleFullText(url) {
+  const inputUrl = String(url || "").trim();
+  if (!inputUrl) throw new Error("Missing article URL.");
+
+  const resolvedUrl = resolveUrlIfGoogleNews_(inputUrl) || inputUrl;
+  const article = rpt_fetchArticleMetaSafe_(resolvedUrl, inputUrl);
+
+  return {
+    inputUrl,
+    resolvedUrl,
+    finalUrl: article.url || resolvedUrl,
+    title: article.title || "Untitled",
+    description: article.description || "",
+    text: article.text || "",
+    textLength: String(article.text || "").length
+  };
+}
+
 function ui_getFuturescansPreviewSample() {
   const weekLabel = "DD MMM 2025";
   const topics = [
