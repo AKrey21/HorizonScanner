@@ -1347,3 +1347,119 @@ function ui_createRssFeedFromUrl(payload) {
     return { ok: false, message: err?.message || String(err), stack: err?.stack || "" };
   }
 }
+
+/**
+ * Suggest sitemap and keyword-based Google News RSS URLs for currently active feed domains.
+ * payload: { keywords?: "workforce, labor market, AI jobs" }
+ */
+function ui_getSitemapSuggestionsForExistingFeeds(payload) {
+  try {
+    payload = payload || {};
+    const keywordList = rss_parseKeywordList_(payload.keywords);
+    const verifySitemaps = payload.verifySitemaps !== false;
+    const activeFeeds = repo_getActiveFeeds_();
+
+    const domains = [];
+    const seen = new Set();
+
+    activeFeeds.forEach(feed => {
+      const domain = rss_extractDomainFromUrl_(feed && feed.url);
+      if (!domain || seen.has(domain)) return;
+      seen.add(domain);
+      domains.push(domain);
+    });
+
+    const rows = domains.map(domain => {
+      const candidates = rss_buildSitemapCandidatesForDomain_(domain);
+      const verified = verifySitemaps
+        ? candidates.filter(u => rss_verifySitemapUrl_(u))
+        : candidates;
+
+      return {
+        domain,
+        sitemaps: verified,
+        sitemapCandidates: candidates,
+        keywordFeeds: rss_buildKeywordSearchFeedsForDomain_(domain, keywordList)
+      };
+    });
+
+    const withVerified = rows.filter(r => Array.isArray(r.sitemaps) && r.sitemaps.length > 0).length;
+
+    return {
+      ok: true,
+      keywords: keywordList,
+      domains: rows,
+      totalDomains: rows.length,
+      domainsWithVerifiedSitemaps: withVerified,
+      totalActiveFeeds: activeFeeds.length,
+      verifySitemaps: verifySitemaps
+    };
+  } catch (err) {
+    return { ok: false, message: err?.message || String(err), stack: err?.stack || "" };
+  }
+}
+
+function rss_parseKeywordList_(raw) {
+  return String(raw || "")
+    .split(/[\n,;|]/g)
+    .map(x => String(x || "").trim())
+    .filter(Boolean)
+    .slice(0, 20);
+}
+
+function rss_extractDomainFromUrl_(url) {
+  try {
+    const host = new URL(String(url || "").trim()).hostname.toLowerCase().replace(/^www\./, "");
+    return host || "";
+  } catch (e) {
+    return "";
+  }
+}
+
+function rss_buildSitemapCandidatesForDomain_(domain) {
+  if (!domain) return [];
+  return [
+    `https://${domain}/sitemap.xml`,
+    `https://${domain}/sitemap_index.xml`,
+    `https://${domain}/news-sitemap.xml`,
+    `https://${domain}/sitemap_news.xml`,
+    `https://${domain}/sitemap-news.xml`,
+    `https://${domain}/sitemaps/news.xml`,
+    `https://${domain}/sitemaps/sitemap-news.xml`
+  ];
+}
+
+function rss_buildKeywordSearchFeedsForDomain_(domain, keywords) {
+  if (!domain) return [];
+  const list = Array.isArray(keywords) ? keywords.filter(Boolean) : [];
+  if (!list.length) {
+    return [rss_buildGoogleNewsSearchFeed_(`site:${domain}`)];
+  }
+  return list.map(k => rss_buildGoogleNewsSearchFeed_(`site:${domain} ${k}`));
+}
+
+
+function rss_verifySitemapUrl_(url) {
+  try {
+    const res = UrlFetchApp.fetch(url, {
+      muteHttpExceptions: true,
+      followRedirects: true,
+      headers: { "User-Agent": "Mozilla/5.0", "Accept": "application/xml,text/xml,*/*" }
+    });
+    const code = res.getResponseCode();
+    if (code < 200 || code >= 300) return false;
+
+    const txt = String(res.getContentText() || "").trim().slice(0, 1200).toLowerCase();
+    return txt.includes("<urlset") || txt.includes("<sitemapindex") || txt.includes("<news:news");
+  } catch (e) {
+    return false;
+  }
+}
+
+function rss_buildGoogleNewsSearchFeed_(query) {
+  return (
+    "https://news.google.com/rss/search" +
+    "?q=" + encodeURIComponent(String(query || "").trim()) +
+    "&hl=en-SG&gl=SG&ceid=SG:en"
+  );
+}
