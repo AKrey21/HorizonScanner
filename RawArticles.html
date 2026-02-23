@@ -605,10 +605,10 @@
       <div class="rightControls">
       <div class="label" style="margin-right:6px;">Actions:</div>
       <div class="row tight" style="flex-wrap:wrap;">
-        <button class="btn primary" id="raw-dailySearchBtn" onclick="raw_dailySearchAndPrune()" title="Search today's feed updates, prune anything older than 14 days, and run AI scoring for newly discovered articles.">
+        <button class="btn primary" id="raw-dailySearchBtn" onclick="raw_dailySearchAndPrune()" title="Search feed updates from the past 7 days, prune anything older than 7 days, and run AI scoring for newly discovered articles.">
           Daily Search and Prune
         </button>
-        <button class="btn" id="raw-freshSearchBtn" onclick="raw_freshSearch()" title="Clear all raw articles, ingest the past 14 days from scratch, then run AI scoring.">
+        <button class="btn" id="raw-freshSearchBtn" onclick="raw_freshSearch()" title="Clear all raw articles, ingest the past 7 days from scratch, then run AI scoring.">
           Fresh Search
         </button>
         <button class="btn" id="raw-rereadAllBtn" onclick="raw_rereadRescoreAll()" title="Clear AI rank cache and rescore all current raw articles.">
@@ -1687,21 +1687,21 @@
     raw_clear();
     const d = new Date();
     const from = new Date(d.getTime());
-    from.setDate(from.getDate() - 13);
+    from.setDate(from.getDate() - 6);
     const toIso = d.toISOString().slice(0,10);
     const fromIso = from.toISOString().slice(0,10);
     R("raw-dateFrom").value = fromIso;
     R("raw-dateTo").value = toIso;
     raw_apply(true);
-    raw_notice("ok", "✅ Filters reset to last 14 days.");
+    raw_notice("ok", "✅ Filters reset to last 7 days.");
   }
 
   function raw_pruneToTwoWeeksNow(){
     raw_setBusyUI(true);
-    raw_notice("busy", "🧹 Pruning Raw Articles older than 14 days…");
+    raw_notice("busy", "🧹 Pruning Raw Articles older than 7 days…");
     raw_runRpc(
       "Prune Raw Articles",
-      (gs) => gs.ui_pruneRawArticlesNow_v1({ days: 14 }),
+      (gs) => gs.ui_pruneRawArticlesNow_v1({ days: 7 }),
       (res) => {
         raw_setBusyUI(false);
         if (!res || res.ok !== true) {
@@ -1709,7 +1709,7 @@
           return;
         }
         const prune = res.prune || {};
-        raw_notice("ok", `✅ Prune complete.\nRemoved: ${prune.removed || 0}\nKept: ${prune.kept || 0}\nWindow: ${prune.maxAgeDays || 14} days`);
+        raw_notice("ok", `✅ Prune complete.\nRemoved: ${prune.removed || 0}\nKept: ${prune.kept || 0}\nWindow: ${prune.maxAgeDays || 7} days`);
         raw_resetToTwoWeeksView();
         raw_bootstrap();
       },
@@ -1820,7 +1820,7 @@
       "Fresh search step 1/3 (reset)",
       (gs) => gs.ui_resetRawArticlesForFreshSearch_v1(),
       () => {
-        raw_notice("busy", "⏳ Fresh search step 2/3…\nImporting RSS from the last 14 days.");
+        raw_notice("busy", "⏳ Fresh search step 2/3…\nImporting RSS from the last 7 days.");
         R("raw-lastRefresh").textContent = "Fresh search step 2/3…";
 
         raw_runRpc(
