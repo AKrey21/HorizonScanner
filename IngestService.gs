@@ -19,8 +19,8 @@ var ING_CFG = (function () {
   var fetchTimeoutMs = (typeof INGEST_FETCH_TIMEOUT_MS !== "undefined") ? INGEST_FETCH_TIMEOUT_MS : 15000;
   var maxRuntimeMs = (typeof INGEST_MAX_RUNTIME_MS !== "undefined") ? INGEST_MAX_RUNTIME_MS : 330000;
   var fetchBatchSize = (typeof INGEST_FETCH_BATCH_SIZE !== "undefined") ? INGEST_FETCH_BATCH_SIZE : 15;
-  var dailyDaysBack = (typeof INGEST_DAILY_DAYS_BACK !== "undefined") ? INGEST_DAILY_DAYS_BACK : 1;
-  var pruneDays = (typeof INGEST_PRUNE_DAYS !== "undefined") ? INGEST_PRUNE_DAYS : 14;
+  var dailyDaysBack = (typeof INGEST_DAILY_DAYS_BACK !== "undefined") ? INGEST_DAILY_DAYS_BACK : 7;
+  var pruneDays = (typeof INGEST_PRUNE_DAYS !== "undefined") ? INGEST_PRUNE_DAYS : 7;
 
   // If your UI.gs defines SPREADSHEET_ID, reuse it.
   var spreadsheetId = (typeof SPREADSHEET_ID !== "undefined") ? SPREADSHEET_ID : "";
@@ -54,7 +54,7 @@ function ui_importRSS_7days_v2()  {
   return res;
 }
 function ui_importRSS_14days_v1() {
-  var res = ingest_importRSS_(14);
+  var res = ingest_importRSS_(7);
   res._sig = "IngestService.ui_importRSS_14days_v1 @ 2026-02-19";
   return res;
 }
@@ -275,7 +275,7 @@ function ui_freshSearchRawArticles_14days_v1() {
     };
   }
 
-  ingestRes.message = "Fresh search complete: reset + import past 14 days.";
+  ingestRes.message = "Fresh search complete: reset + import past 7 days.";
   ingestRes._sig = "IngestService.ui_freshSearchRawArticles_14days_v1 @ 2026-02-20";
   return ingestRes;
 }
@@ -374,8 +374,8 @@ function ui_rereadRescoreAllRawArticles_v1(payload) {
 
 function ui_pruneRawArticlesNow_v1(payload) {
   var daysRaw = payload && payload.days;
-  var days = Number(daysRaw || ING_CFG.INGEST_PRUNE_DAYS || 14);
-  if (!isFinite(days) || days <= 0) days = ING_CFG.INGEST_PRUNE_DAYS || 14;
+  var days = Number(daysRaw || ING_CFG.INGEST_PRUNE_DAYS || 7);
+  if (!isFinite(days) || days <= 0) days = ING_CFG.INGEST_PRUNE_DAYS || 7;
   days = Math.max(1, Math.round(days));
 
   var stats = repo_pruneRawArticlesByAge_(days);
