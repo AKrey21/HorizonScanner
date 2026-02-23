@@ -1356,18 +1356,33 @@ function ui_getSitemapSuggestionsForExistingFeeds(payload) {
   try {
     payload = payload || {};
     const keywordList = rss_parseKeywordList_(payload.keywords);
+    const sourceQueryRaw = String(payload.sourceQuery || "").trim();
+    const sourceQuery = sourceQueryRaw.toLowerCase();
     const verifySitemaps = payload.verifySitemaps !== false;
     const activeFeeds = repo_getActiveFeeds_();
 
-    const domains = [];
-    const seen = new Set();
+    const domainMeta = new Map();
 
     activeFeeds.forEach(feed => {
+      const sourceName = String(feed && feed.sourceName || "").trim();
       const domain = rss_extractDomainFromUrl_(feed && feed.url);
-      if (!domain || seen.has(domain)) return;
-      seen.add(domain);
-      domains.push(domain);
+      if (!domain) return;
+
+      if (sourceQuery) {
+        const blob = (sourceName + " " + domain).toLowerCase();
+        if (!blob.includes(sourceQuery)) return;
+      }
+
+      if (!domainMeta.has(domain)) {
+        domainMeta.set(domain, {
+          domain: domain,
+          sources: new Set()
+        });
+      }
+      if (sourceName) domainMeta.get(domain).sources.add(sourceName);
     });
+
+    const domains = Array.from(domainMeta.values()).map(x => x.domain);
 
     const rows = domains.map(domain => {
       const candidates = rss_buildSitemapCandidatesForDomain_(domain);
@@ -1375,8 +1390,11 @@ function ui_getSitemapSuggestionsForExistingFeeds(payload) {
         ? candidates.filter(u => rss_verifySitemapUrl_(u))
         : candidates;
 
+      const sources = Array.from((domainMeta.get(domain) && domainMeta.get(domain).sources) || []).sort();
+
       return {
         domain,
+        sources,
         sitemaps: verified,
         sitemapCandidates: candidates,
         keywordFeeds: rss_buildKeywordSearchFeedsForDomain_(domain, keywordList)
@@ -1388,6 +1406,7 @@ function ui_getSitemapSuggestionsForExistingFeeds(payload) {
     return {
       ok: true,
       keywords: keywordList,
+      sourceQuery: sourceQueryRaw,
       domains: rows,
       totalDomains: rows.length,
       domainsWithVerifiedSitemaps: withVerified,

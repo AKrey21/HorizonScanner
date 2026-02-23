@@ -182,6 +182,11 @@
       <input id="feeds-keywords" type="text" placeholder="workforce, labor market, hiring, AI jobs">
       <div class="hint">Used to build keyword-based Google News RSS URLs per active domain.</div>
     </div>
+    <div class="field" style="max-width:280px;">
+      <label for="feeds-sourceFilter">Optional source/domain filter</label>
+      <input id="feeds-sourceFilter" type="text" placeholder="BBC or bbc.com">
+      <div class="hint">Only generate for matching active sources/domains.</div>
+    </div>
     <div class="field" style="max-width:250px;">
       <label>&nbsp;</label>
       <button class="btn" id="feeds-sitemapBtn" onclick="feeds_generateSitemaps()">Generate Sitemaps + Keyword Feeds</button>
@@ -461,6 +466,7 @@
     }
 
     const keywords = (F("feeds-keywords")?.value || "").trim();
+    const sourceQuery = (F("feeds-sourceFilter")?.value || "").trim();
 
     google.script.run
       .withSuccessHandler(res => {
@@ -478,10 +484,12 @@
         lines.push(`Domains: ${res.totalDomains || 0}`);
         lines.push(`Domains with verified sitemaps: ${res.domainsWithVerifiedSitemaps || 0}`);
         if ((res.keywords || []).length) lines.push(`Keywords: ${(res.keywords || []).join(", ")}`);
+        if (res.sourceQuery) lines.push(`Source filter: ${res.sourceQuery}`);
         lines.push("");
 
         rows.forEach(r => {
           lines.push(`=== ${r.domain} ===`);
+          if ((r.sources || []).length) lines.push(`Sources: ${(r.sources || []).join(", ")}`);
           const sitemaps = (r.sitemaps || []);
           if (sitemaps.length) {
             lines.push("Sitemaps:");
@@ -511,7 +519,7 @@
           out.textContent = "❌ Generate error: " + msg;
         }
       })
-      .ui_getSitemapSuggestionsForExistingFeeds({ keywords, verifySitemaps: true });
+      .ui_getSitemapSuggestionsForExistingFeeds({ keywords, sourceQuery, verifySitemaps: true });
   }
 
   function esc(s){
