@@ -258,6 +258,7 @@ function buildEmailFromWordTemplate_v2_(topics, weekLabel, options) {
 
     // Topic image -> CID
     let imgCid = "";
+    let imgInlineSrc = "";
     if (opts.includeTopicImages && t.imageUrl) {
       const blob = tryFetchImageBlobSafe_(t.imageUrl);
       if (blob) {
@@ -346,7 +347,7 @@ function buildEmailFromWordTemplate_v2_(topics, weekLabel, options) {
       summaryHtml: sanitizeHtmlBasic_(t.summaryHtml || ""),
       articleUrl: t.articleUrl || "#",
       imgCid,
-      imgSrc: imgCid ? `cid:${imgCid}` : fallbackImgSrc,
+      imgSrc: imgInlineSrc || (imgCid ? `cid:${imgCid}` : fallbackImgSrc),
       hasPdf,
       attachmentLabel,
       pdfError
