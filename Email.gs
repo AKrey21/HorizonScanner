@@ -421,12 +421,19 @@ function email_titleWithPublication_(title, publicationName) {
 
 function email_publicationName_(topic) {
   if (!topic) return "";
+  const articleUrl =
+    topic.articleUrl ||
+    topic.url ||
+    topic.link ||
+    topic.articleLink ||
+    "";
+
   return String(
     topic.publicationName ||
     topic.publication ||
     topic.sourceName ||
     topic.source ||
-    email_sourceNameFromUrl_(topic.articleUrl || "") ||
+    email_sourceNameFromUrl_(articleUrl) ||
     ""
   ).trim();
 }
@@ -694,26 +701,31 @@ function formatErr_(e) {
 function email_sourceNameFromUrl_(url) {
   if (!url) return "";
   try {
-    const host = new URL(url).hostname || "";
+    const raw = String(url).trim();
+    if (!raw) return "";
+
+    const withoutProtocol = raw.replace(/^[a-z]+:\/\//i, "");
+    const host = withoutProtocol.split("/")[0].split("?")[0].split("#")[0].toLowerCase();
     const clean = host.replace(/^www\./i, "");
     if (!clean) return "";
 
     const parts = clean.split(".").filter(Boolean);
     if (!parts.length) return "";
 
-    const tld = parts[parts.length - 1];
-    const sld = parts[parts.length - 2];
+    const tld = parts[parts.length - 1] || "";
+    const sld = parts[parts.length - 2] || "";
     const knownSecondLevel = ["co", "com", "org", "net", "gov", "edu"];
     const base =
-      (tld && tld.length === 2 && knownSecondLevel.includes(sld) && parts.length >= 3)
+      (tld.length === 2 && knownSecondLevel.includes(sld) && parts.length >= 3)
         ? parts[parts.length - 3]
         : (sld || parts[0]);
 
-    if (!base) return clean;
+    if (!base) return "";
 
     return base
       .replace(/[-_]+/g, " ")
       .split(" ")
+      .filter(Boolean)
       .map(w => w ? w[0].toUpperCase() + w.slice(1) : "")
       .join(" ")
       .trim();
