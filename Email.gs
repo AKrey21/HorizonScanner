@@ -229,7 +229,7 @@ function buildEmailFromWordTemplate_v2_(topics, weekLabel, options) {
       const bannerMime = (bannerBlob.getContentType && bannerBlob.getContentType()) || "image/jpeg";
       const bannerFilename = buildInlineFilename_("fs_banner", bannerMime);
       inlineImages.push({
-        cid: "fs_banner",
+        cid: bannerFilename,
         blob: bannerBlob,
         filename: bannerFilename
       });
@@ -258,6 +258,7 @@ function buildEmailFromWordTemplate_v2_(topics, weekLabel, options) {
 
     // Topic image -> CID
     let imgCid = "";
+    let imgInlineSrc = "";
     if (opts.includeTopicImages && t.imageUrl) {
       const blob = tryFetchImageBlobSafe_(t.imageUrl);
       if (blob) {
@@ -346,7 +347,7 @@ function buildEmailFromWordTemplate_v2_(topics, weekLabel, options) {
       summaryHtml: sanitizeHtmlBasic_(t.summaryHtml || ""),
       articleUrl: t.articleUrl || "#",
       imgCid,
-      imgSrc: imgCid ? `cid:${imgCid}` : fallbackImgSrc,
+      imgSrc: imgInlineSrc || (imgCid ? `cid:${imgCid}` : fallbackImgSrc),
       hasPdf,
       attachmentLabel,
       pdfError
@@ -504,26 +505,19 @@ function buildFuturescansEmailPackage_v3_(subject, topics, weekLabel, options) {
 
 function buildEmlMultipartRelated_v2_(subject, htmlBody, inlineImages) {
   const relBoundary = "REL_" + Utilities.getUuid().replace(/-/g, "");
-  const altBoundary = "ALT_" + Utilities.getUuid().replace(/-/g, "");
   const CRLF = "\r\n";
-
-  const altPart =
-    `--${altBoundary}${CRLF}` +
-    `Content-Type: text/html; charset="UTF-8"${CRLF}` +
-    `Content-Transfer-Encoding: quoted-printable${CRLF}${CRLF}` +
-    toQuotedPrintable_(htmlBody) + CRLF +
-    `--${altBoundary}--${CRLF}`;
 
   let eml =
     `Subject: ${subject}${CRLF}` +
     `X-Unsent: 1${CRLF}` +
     `MIME-Version: 1.0${CRLF}` +
-    `Content-Type: multipart/related; boundary="${relBoundary}"${CRLF}` +
+    `Content-Type: multipart/related; boundary="${relBoundary}"; type="text/html"${CRLF}` +
     `${CRLF}` +
 
     `--${relBoundary}${CRLF}` +
-    `Content-Type: multipart/alternative; boundary="${altBoundary}"${CRLF}${CRLF}` +
-    altPart + CRLF;
+    `Content-Type: text/html; charset="UTF-8"${CRLF}` +
+    `Content-Transfer-Encoding: quoted-printable${CRLF}${CRLF}` +
+    toQuotedPrintable_(htmlBody) + CRLF;
 
   (inlineImages || []).forEach((it) => {
     if (!it || !it.cid || !it.blob) return;
@@ -558,15 +552,7 @@ function buildEmlMultipartRelated_v2_(subject, htmlBody, inlineImages) {
 function buildEmlMultipartMixed_v3_(subject, htmlBody, inlineImages, attachments) {
   const mixBoundary = "MIX_" + Utilities.getUuid().replace(/-/g, "");
   const relBoundary = "REL_" + Utilities.getUuid().replace(/-/g, "");
-  const altBoundary = "ALT_" + Utilities.getUuid().replace(/-/g, "");
   const CRLF = "\r\n";
-
-  const altPart =
-    `--${altBoundary}${CRLF}` +
-    `Content-Type: text/html; charset="UTF-8"${CRLF}` +
-    `Content-Transfer-Encoding: quoted-printable${CRLF}${CRLF}` +
-    toQuotedPrintable_(htmlBody) + CRLF +
-    `--${altBoundary}--${CRLF}`;
 
   let eml =
     `Subject: ${subject}${CRLF}` +
@@ -578,11 +564,12 @@ function buildEmlMultipartMixed_v3_(subject, htmlBody, inlineImages, attachments
   // Part 1: related (html + inline images)
   eml +=
     `--${mixBoundary}${CRLF}` +
-    `Content-Type: multipart/related; boundary="${relBoundary}"${CRLF}${CRLF}` +
+    `Content-Type: multipart/related; boundary="${relBoundary}"; type="text/html"${CRLF}${CRLF}` +
 
     `--${relBoundary}${CRLF}` +
-    `Content-Type: multipart/alternative; boundary="${altBoundary}"${CRLF}${CRLF}` +
-    altPart + CRLF;
+    `Content-Type: text/html; charset="UTF-8"${CRLF}` +
+    `Content-Transfer-Encoding: quoted-printable${CRLF}${CRLF}` +
+    toQuotedPrintable_(htmlBody) + CRLF;
 
   (inlineImages || []).forEach((it) => {
     if (!it || !it.cid || !it.blob) return;
