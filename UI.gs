@@ -525,6 +525,54 @@ function ui_setAiSettings_v1(provider, model) {
   return { ok: true };
 }
 
+function ui_getPromptDebug_v1() {
+  const prompts = [];
+
+  function pushPrompt_(key, title, source, value) {
+    const text = String(value || "").trim();
+    if (!text) return;
+    prompts.push({ key, title, source, text, chars: text.length });
+  }
+
+  if (typeof RAW_LLM_GUIDE_TEXT !== "undefined") {
+    pushPrompt_("raw-llm-guide", "Raw article LLM guide", "RawLlmSearch.gs", RAW_LLM_GUIDE_TEXT);
+  }
+  if (typeof RAW_LLM_SCORE_ONLY_GUIDE_TEXT !== "undefined") {
+    pushPrompt_("raw-llm-score-only", "Raw article score-only guide", "RawLlmSearch.gs", RAW_LLM_SCORE_ONLY_GUIDE_TEXT);
+  }
+  if (typeof WEEKLY_PICKS_LLM_GUIDE_TEXT !== "undefined") {
+    pushPrompt_("weekly-picks-llm-guide", "Weekly picks LLM guide", "RawLlmSearch.gs", WEEKLY_PICKS_LLM_GUIDE_TEXT);
+  }
+
+  let promptConfig = { persona: "", weekly_instructions: "" };
+  try {
+    if (typeof getPromptConfig_ === "function") {
+      promptConfig = getPromptConfig_() || promptConfig;
+    }
+  } catch (err) {
+    console.log("Failed to read PromptConfig sheet:", err);
+  }
+
+  pushPrompt_(
+    "exec-persona",
+    "Executive summary persona",
+    "PromptConfig sheet",
+    promptConfig.persona
+  );
+  pushPrompt_(
+    "exec-weekly-instructions",
+    "Executive summary weekly instructions",
+    "PromptConfig sheet",
+    promptConfig.weekly_instructions
+  );
+
+  return {
+    ok: true,
+    prompts,
+    generatedAt: new Date().toISOString()
+  };
+}
+
 /**
  * Gemini-assisted suggestion:
  * - paste homepage URL (or any text prompt)

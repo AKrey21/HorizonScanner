@@ -201,6 +201,7 @@
           <button class="tab active" data-page="raw">All Articles</button>
           <button class="tab" data-page="rules">Theme Rules</button>
           <button class="tab" data-page="feeds">RSS Feeds</button>
+          <button class="tab" data-page="settings">Settings</button>
         </div>
 
         <div class="ai-panel">
@@ -235,6 +236,20 @@
             <?!= include("RSSFeeds"); ?>
           </div>
 
+          <div id="page-settings" class="page">
+            <section style="padding:8px 0 0;">
+              <h2 style="margin:0 0 6px;">Prompt Debug</h2>
+              <p style="margin:0 0 12px; color:var(--muted); font-size:13px;">
+                Read-only view of active prompts used by LLM flows.
+              </p>
+              <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+                <button id="prompt-debug-refresh" style="padding:8px 12px; border-radius:8px; border:1px solid rgba(229,238,251,.2); background:var(--accent); color:#1b1b1b; font-weight:600; cursor:pointer;">Refresh prompts</button>
+                <span id="prompt-debug-status" style="font-size:12px; color:var(--muted);">Ready.</span>
+              </div>
+              <div id="prompt-debug-list" style="display:flex; flex-direction:column; gap:10px;"></div>
+            </section>
+          </div>
+
         </div>
       </main>
     </div>
@@ -254,6 +269,7 @@
         if (pageKey === "raw"    && typeof window.__init_raw    === "function") window.__init_raw();
         if (pageKey === "rules"  && typeof window.__init_rules  === "function") window.__init_rules();
         if (pageKey === "feeds"  && typeof window.__init_feeds  === "function") window.__init_feeds();
+        if (pageKey === "settings" && typeof window.__init_settings === "function") window.__init_settings();
       }
 
       document.querySelectorAll(".tab").forEach(btn => {
@@ -306,6 +322,71 @@
       }
 
       document.getElementById("ai-save").addEventListener("click", saveAiSettings);
+
+      function setPromptDebugStatus(msg) {
+        const el = document.getElementById("prompt-debug-status");
+        if (el) el.textContent = msg;
+      }
+
+      function escapeHtml(text) {
+        return String(text || "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/\"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function renderPromptDebug(data) {
+        const mount = document.getElementById("prompt-debug-list");
+        if (!mount) return;
+        const prompts = Array.isArray(data && data.prompts) ? data.prompts : [];
+        if (!prompts.length) {
+          mount.innerHTML = '<div style="padding:10px; border:1px solid rgba(229,238,251,.2); border-radius:10px; color:var(--muted);">No prompts found.</div>';
+          return;
+        }
+        mount.innerHTML = prompts.map(p => {
+          const title = escapeHtml(p.title || p.key || "Prompt");
+          const source = escapeHtml(p.source || "");
+          const text = escapeHtml(p.text || "");
+          const chars = Number(p.chars || String(p.text || "").length || 0);
+          return `
+            <article style="padding:10px; border:1px solid rgba(229,238,251,.2); border-radius:10px; background:rgba(229,238,251,.04);">
+              <div style="display:flex; justify-content:space-between; gap:8px; margin-bottom:6px; align-items:baseline;">
+                <strong>${title}</strong>
+                <span style="font-size:11px; color:var(--muted2);">${chars} chars</span>
+              </div>
+              <div style="font-size:11px; color:var(--muted2); margin-bottom:6px;">Source: ${source}</div>
+              <textarea readonly style="width:100%; min-height:120px; border:1px solid rgba(229,238,251,.2); border-radius:8px; background:rgba(6,20,50,.55); color:var(--text); padding:8px; font-size:12px;">${text}</textarea>
+            </article>
+          `;
+        }).join("");
+      }
+
+      function loadPromptDebug() {
+        if (!google || !google.script || !google.script.run) {
+          setPromptDebugStatus("Apps Script not available.");
+          return;
+        }
+        setPromptDebugStatus("Loading prompts…");
+        google.script.run
+          .withSuccessHandler(data => {
+            renderPromptDebug(data || {});
+            const ts = (data && data.generatedAt) ? new Date(data.generatedAt).toLocaleTimeString() : new Date().toLocaleTimeString();
+            setPromptDebugStatus("Loaded @ " + ts);
+          })
+          .withFailureHandler(err => {
+            setPromptDebugStatus("Failed to load prompts.");
+            console.error(err);
+          })
+          .ui_getPromptDebug_v1();
+      }
+
+      window.__init_settings = function () {
+        loadPromptDebug();
+      };
+
+      document.getElementById("prompt-debug-refresh").addEventListener("click", loadPromptDebug);
 
       showPage("raw");
       loadAiSettings();
