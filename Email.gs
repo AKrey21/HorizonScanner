@@ -212,7 +212,7 @@ function buildEmailFromWordTemplate_v2_(topics, weekLabel, options) {
 
   const inlineImages = [];
   const attachments = []; // PDFs live here
-  let bannerInlineSrc = "cid:fs_banner.jpg";
+  let bannerInlineSrc = "cid:fs_banner";
 
   const bannerDataUri = getBannerDataUri_();
   if (!bannerDataUri) {
@@ -233,7 +233,7 @@ function buildEmailFromWordTemplate_v2_(topics, weekLabel, options) {
         blob: bannerBlob,
         filename: bannerFilename
       });
-      bannerInlineSrc = `cid:${bannerFilename}`;
+      bannerInlineSrc = "cid:fs_banner";
     } catch (e) {
       Logger.log("[BANNER] Failed to attach banner: " + formatErr_(e));
     }
@@ -264,15 +264,15 @@ function buildEmailFromWordTemplate_v2_(topics, weekLabel, options) {
       if (blob) {
         const mime = (blob.getContentType && blob.getContentType()) || "";
         if (isOutlookInlineImageMime_(mime)) {
-          imgCid = buildInlineFilename_(`fs_img_${topicNo}`, mime);
-          inlineImages.push({ cid: imgCid, blob: blob, filename: imgCid });
+          imgCid = `fs_img_${topicNo}`;
+          inlineImages.push({ cid: imgCid, blob: blob, filename: buildInlineFilename_(imgCid, mime) });
         } else {
           const proxied = tryFetchProxyImageBlob_(t.imageUrl);
           if (proxied) {
             const proxyMime = (proxied.getContentType && proxied.getContentType()) || "";
             if (isOutlookInlineImageMime_(proxyMime)) {
-              imgCid = buildInlineFilename_(`fs_img_${topicNo}`, proxyMime);
-              inlineImages.push({ cid: imgCid, blob: proxied, filename: imgCid });
+              imgCid = `fs_img_${topicNo}`;
+              inlineImages.push({ cid: imgCid, blob: proxied, filename: buildInlineFilename_(imgCid, proxyMime) });
             }
           }
         }
@@ -282,8 +282,8 @@ function buildEmailFromWordTemplate_v2_(topics, weekLabel, options) {
         if (proxied) {
           const proxyMime = (proxied.getContentType && proxied.getContentType()) || "";
           if (isOutlookInlineImageMime_(proxyMime)) {
-            imgCid = buildInlineFilename_(`fs_img_${topicNo}`, proxyMime);
-            inlineImages.push({ cid: imgCid, blob: proxied, filename: imgCid });
+            imgCid = `fs_img_${topicNo}`;
+            inlineImages.push({ cid: imgCid, blob: proxied, filename: buildInlineFilename_(imgCid, proxyMime) });
           }
         }
       }
