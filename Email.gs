@@ -507,6 +507,13 @@ function buildEmlMultipartRelated_v2_(subject, htmlBody, inlineImages) {
   const relBoundary = "REL_" + Utilities.getUuid().replace(/-/g, "");
   const CRLF = "\r\n";
 
+  const altPart =
+    `--${altBoundary}${CRLF}` +
+    `Content-Type: text/html; charset="UTF-8"${CRLF}` +
+    `Content-Transfer-Encoding: base64${CRLF}${CRLF}` +
+    toBase64Utf8_(htmlBody) + CRLF +
+    `--${altBoundary}--${CRLF}`;
+
   let eml =
     `Subject: ${subject}${CRLF}` +
     `X-Unsent: 1${CRLF}` +
@@ -553,6 +560,13 @@ function buildEmlMultipartMixed_v3_(subject, htmlBody, inlineImages, attachments
   const mixBoundary = "MIX_" + Utilities.getUuid().replace(/-/g, "");
   const relBoundary = "REL_" + Utilities.getUuid().replace(/-/g, "");
   const CRLF = "\r\n";
+
+  const altPart =
+    `--${altBoundary}${CRLF}` +
+    `Content-Type: text/html; charset="UTF-8"${CRLF}` +
+    `Content-Transfer-Encoding: base64${CRLF}${CRLF}` +
+    toBase64Utf8_(htmlBody) + CRLF +
+    `--${altBoundary}--${CRLF}`;
 
   let eml =
     `Subject: ${subject}${CRLF}` +
@@ -759,6 +773,11 @@ function normalizeInlineFilename_(filename, mime) {
 function wrapBase64_(b64) {
   const CRLF = "\r\n";
   return String(b64 || "").replace(/(.{76})/g, "$1" + CRLF);
+}
+
+function toBase64Utf8_(str) {
+  const bytes = Utilities.newBlob(String(str || ""), "UTF-8").getBytes();
+  return wrapBase64_(Utilities.base64Encode(bytes));
 }
 
 function toQuotedPrintable_(str) {
