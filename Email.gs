@@ -505,26 +505,19 @@ function buildFuturescansEmailPackage_v3_(subject, topics, weekLabel, options) {
 
 function buildEmlMultipartRelated_v2_(subject, htmlBody, inlineImages) {
   const relBoundary = "REL_" + Utilities.getUuid().replace(/-/g, "");
-  const altBoundary = "ALT_" + Utilities.getUuid().replace(/-/g, "");
   const CRLF = "\r\n";
-
-  const altPart =
-    `--${altBoundary}${CRLF}` +
-    `Content-Type: text/html; charset="UTF-8"${CRLF}` +
-    `Content-Transfer-Encoding: quoted-printable${CRLF}${CRLF}` +
-    toQuotedPrintable_(htmlBody) + CRLF +
-    `--${altBoundary}--${CRLF}`;
 
   let eml =
     `Subject: ${subject}${CRLF}` +
     `X-Unsent: 1${CRLF}` +
     `MIME-Version: 1.0${CRLF}` +
-    `Content-Type: multipart/related; boundary="${relBoundary}"${CRLF}` +
+    `Content-Type: multipart/related; boundary="${relBoundary}"; type="text/html"${CRLF}` +
     `${CRLF}` +
 
     `--${relBoundary}${CRLF}` +
-    `Content-Type: multipart/alternative; boundary="${altBoundary}"${CRLF}${CRLF}` +
-    altPart + CRLF;
+    `Content-Type: text/html; charset="UTF-8"${CRLF}` +
+    `Content-Transfer-Encoding: quoted-printable${CRLF}${CRLF}` +
+    toQuotedPrintable_(htmlBody) + CRLF;
 
   (inlineImages || []).forEach((it) => {
     if (!it || !it.cid || !it.blob) return;
@@ -559,15 +552,7 @@ function buildEmlMultipartRelated_v2_(subject, htmlBody, inlineImages) {
 function buildEmlMultipartMixed_v3_(subject, htmlBody, inlineImages, attachments) {
   const mixBoundary = "MIX_" + Utilities.getUuid().replace(/-/g, "");
   const relBoundary = "REL_" + Utilities.getUuid().replace(/-/g, "");
-  const altBoundary = "ALT_" + Utilities.getUuid().replace(/-/g, "");
   const CRLF = "\r\n";
-
-  const altPart =
-    `--${altBoundary}${CRLF}` +
-    `Content-Type: text/html; charset="UTF-8"${CRLF}` +
-    `Content-Transfer-Encoding: quoted-printable${CRLF}${CRLF}` +
-    toQuotedPrintable_(htmlBody) + CRLF +
-    `--${altBoundary}--${CRLF}`;
 
   let eml =
     `Subject: ${subject}${CRLF}` +
@@ -579,11 +564,12 @@ function buildEmlMultipartMixed_v3_(subject, htmlBody, inlineImages, attachments
   // Part 1: related (html + inline images)
   eml +=
     `--${mixBoundary}${CRLF}` +
-    `Content-Type: multipart/related; boundary="${relBoundary}"${CRLF}${CRLF}` +
+    `Content-Type: multipart/related; boundary="${relBoundary}"; type="text/html"${CRLF}${CRLF}` +
 
     `--${relBoundary}${CRLF}` +
-    `Content-Type: multipart/alternative; boundary="${altBoundary}"${CRLF}${CRLF}` +
-    altPart + CRLF;
+    `Content-Type: text/html; charset="UTF-8"${CRLF}` +
+    `Content-Transfer-Encoding: quoted-printable${CRLF}${CRLF}` +
+    toQuotedPrintable_(htmlBody) + CRLF;
 
   (inlineImages || []).forEach((it) => {
     if (!it || !it.cid || !it.blob) return;
