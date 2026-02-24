@@ -212,6 +212,7 @@ function buildEmailFromWordTemplate_v2_(topics, weekLabel, options) {
 
   const inlineImages = [];
   const attachments = []; // PDFs live here
+  let bannerInlineSrc = "cid:fs_banner";
 
   const bannerDataUri = getBannerDataUri_();
   if (!bannerDataUri) {
@@ -225,11 +226,14 @@ function buildEmailFromWordTemplate_v2_(topics, weekLabel, options) {
         .setName("fs_banner.jpg")
         .setContentType("image/jpeg");
 
+      const bannerMime = (bannerBlob.getContentType && bannerBlob.getContentType()) || "image/jpeg";
+      const bannerFilename = buildInlineFilename_("fs_banner", bannerMime);
       inlineImages.push({
         cid: "fs_banner",
         blob: bannerBlob,
-        filename: "fs_banner" // ext added later by guessExtFromMime_
+        filename: bannerFilename
       });
+      bannerInlineSrc = "cid:fs_banner";
     } catch (e) {
       Logger.log("[BANNER] Failed to attach banner: " + formatErr_(e));
     }
@@ -260,14 +264,14 @@ function buildEmailFromWordTemplate_v2_(topics, weekLabel, options) {
         const mime = (blob.getContentType && blob.getContentType()) || "";
         if (isOutlookInlineImageMime_(mime)) {
           imgCid = `fs_img_${topicNo}`;
-          inlineImages.push({ cid: imgCid, blob: blob, filename: imgCid });
+          inlineImages.push({ cid: imgCid, blob: blob, filename: buildInlineFilename_(imgCid, mime) });
         } else {
           const proxied = tryFetchProxyImageBlob_(t.imageUrl);
           if (proxied) {
             const proxyMime = (proxied.getContentType && proxied.getContentType()) || "";
             if (isOutlookInlineImageMime_(proxyMime)) {
               imgCid = `fs_img_${topicNo}`;
-              inlineImages.push({ cid: imgCid, blob: proxied, filename: imgCid });
+              inlineImages.push({ cid: imgCid, blob: proxied, filename: buildInlineFilename_(imgCid, proxyMime) });
             }
           }
         }
@@ -278,7 +282,7 @@ function buildEmailFromWordTemplate_v2_(topics, weekLabel, options) {
           const proxyMime = (proxied.getContentType && proxied.getContentType()) || "";
           if (isOutlookInlineImageMime_(proxyMime)) {
             imgCid = `fs_img_${topicNo}`;
-            inlineImages.push({ cid: imgCid, blob: proxied, filename: imgCid });
+            inlineImages.push({ cid: imgCid, blob: proxied, filename: buildInlineFilename_(imgCid, proxyMime) });
           }
         }
       }
@@ -352,7 +356,7 @@ function buildEmailFromWordTemplate_v2_(topics, weekLabel, options) {
   // ---- Render EmailTemplateBody.html as Apps Script Template ----
   const tpl = HtmlService.createTemplateFromFile("EmailTemplateBody");
   tpl.weekOf = weekLabel;
-  tpl.bannerSrc = bannerDataUri || "cid:fs_banner";
+  tpl.bannerSrc = bannerDataUri || bannerInlineSrc;
   tpl.topics = tplTopics;
 
   // ✅ Post-process safety net (prevents Calibri + enforces 11/12pt if needed)
@@ -506,8 +510,8 @@ function buildEmlMultipartRelated_v2_(subject, htmlBody, inlineImages) {
   const altPart =
     `--${altBoundary}${CRLF}` +
     `Content-Type: text/html; charset="UTF-8"${CRLF}` +
-    `Content-Transfer-Encoding: quoted-printable${CRLF}${CRLF}` +
-    toQuotedPrintable_(htmlBody) + CRLF +
+    `Content-Transfer-Encoding: base64${CRLF}${CRLF}` +
+    toBase64Utf8_(htmlBody) + CRLF +
     `--${altBoundary}--${CRLF}`;
 
   let eml =
@@ -526,8 +530,7 @@ function buildEmlMultipartRelated_v2_(subject, htmlBody, inlineImages) {
 
     const blob = it.blob;
     const contentType = (blob.getContentType && blob.getContentType()) || "application/octet-stream";
-    const ext = guessExtFromMime_(contentType);
-    const filename = (it.filename || it.cid || "image") + ext;
+    const filename = normalizeInlineFilename_(it.filename || it.cid || "image", contentType);
 
     const bytes = blob.getBytes();
     const b64 = wrapBase64_(Utilities.base64Encode(bytes));
@@ -561,8 +564,8 @@ function buildEmlMultipartMixed_v3_(subject, htmlBody, inlineImages, attachments
   const altPart =
     `--${altBoundary}${CRLF}` +
     `Content-Type: text/html; charset="UTF-8"${CRLF}` +
-    `Content-Transfer-Encoding: quoted-printable${CRLF}${CRLF}` +
-    toQuotedPrintable_(htmlBody) + CRLF +
+    `Content-Transfer-Encoding: base64${CRLF}${CRLF}` +
+    toBase64Utf8_(htmlBody) + CRLF +
     `--${altBoundary}--${CRLF}`;
 
   let eml =
@@ -586,8 +589,7 @@ function buildEmlMultipartMixed_v3_(subject, htmlBody, inlineImages, attachments
 
     const blob = it.blob;
     const contentType = (blob.getContentType && blob.getContentType()) || "application/octet-stream";
-    const ext = guessExtFromMime_(contentType);
-    const filename = (it.filename || it.cid || "image") + ext;
+    const filename = normalizeInlineFilename_(it.filename || it.cid || "image", contentType);
 
     const bytes = blob.getBytes();
     const b64 = wrapBase64_(Utilities.base64Encode(bytes));
@@ -753,9 +755,28 @@ function guessExtFromMime_(mime) {
   return "";
 }
 
+function buildInlineFilename_(baseName, mime) {
+  const safeBase = String(baseName || "image")
+    .trim()
+    .replace(/\.[a-z0-9]+$/i, "") || "image";
+  const ext = guessExtFromMime_(mime) || ".jpg";
+  return `${safeBase}${ext}`;
+}
+
+function normalizeInlineFilename_(filename, mime) {
+  const raw = String(filename || "image").trim() || "image";
+  if (/\.[a-z0-9]{2,5}$/i.test(raw)) return raw;
+  return buildInlineFilename_(raw, mime);
+}
+
 function wrapBase64_(b64) {
   const CRLF = "\r\n";
   return String(b64 || "").replace(/(.{76})/g, "$1" + CRLF);
+}
+
+function toBase64Utf8_(str) {
+  const bytes = Utilities.newBlob(String(str || ""), "UTF-8").getBytes();
+  return wrapBase64_(Utilities.base64Encode(bytes));
 }
 
 function toQuotedPrintable_(str) {
