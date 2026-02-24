@@ -212,7 +212,7 @@ function buildEmailFromWordTemplate_v2_(topics, weekLabel, options) {
 
   const inlineImages = [];
   const attachments = []; // PDFs live here
-  let bannerInlineSrc = "cid:fs_banner";
+  let bannerInlineSrc = "cid:fs_banner.jpg";
 
   const bannerDataUri = getBannerDataUri_();
   if (!bannerDataUri) {
@@ -229,11 +229,11 @@ function buildEmailFromWordTemplate_v2_(topics, weekLabel, options) {
       const bannerMime = (bannerBlob.getContentType && bannerBlob.getContentType()) || "image/jpeg";
       const bannerFilename = buildInlineFilename_("fs_banner", bannerMime);
       inlineImages.push({
-        cid: "fs_banner",
+        cid: bannerFilename,
         blob: bannerBlob,
         filename: bannerFilename
       });
-      bannerInlineSrc = bannerFilename;
+      bannerInlineSrc = `cid:${bannerFilename}`;
     } catch (e) {
       Logger.log("[BANNER] Failed to attach banner: " + formatErr_(e));
     }
@@ -264,17 +264,15 @@ function buildEmailFromWordTemplate_v2_(topics, weekLabel, options) {
       if (blob) {
         const mime = (blob.getContentType && blob.getContentType()) || "";
         if (isOutlookInlineImageMime_(mime)) {
-          imgCid = `fs_img_${topicNo}`;
-          imgInlineSrc = buildInlineFilename_(imgCid, mime);
-          inlineImages.push({ cid: imgCid, blob: blob, filename: imgInlineSrc });
+          imgCid = buildInlineFilename_(`fs_img_${topicNo}`, mime);
+          inlineImages.push({ cid: imgCid, blob: blob, filename: imgCid });
         } else {
           const proxied = tryFetchProxyImageBlob_(t.imageUrl);
           if (proxied) {
             const proxyMime = (proxied.getContentType && proxied.getContentType()) || "";
             if (isOutlookInlineImageMime_(proxyMime)) {
-              imgCid = `fs_img_${topicNo}`;
-              imgInlineSrc = buildInlineFilename_(imgCid, proxyMime);
-              inlineImages.push({ cid: imgCid, blob: proxied, filename: imgInlineSrc });
+              imgCid = buildInlineFilename_(`fs_img_${topicNo}`, proxyMime);
+              inlineImages.push({ cid: imgCid, blob: proxied, filename: imgCid });
             }
           }
         }
@@ -284,9 +282,8 @@ function buildEmailFromWordTemplate_v2_(topics, weekLabel, options) {
         if (proxied) {
           const proxyMime = (proxied.getContentType && proxied.getContentType()) || "";
           if (isOutlookInlineImageMime_(proxyMime)) {
-            imgCid = `fs_img_${topicNo}`;
-            imgInlineSrc = buildInlineFilename_(imgCid, proxyMime);
-            inlineImages.push({ cid: imgCid, blob: proxied, filename: imgInlineSrc });
+            imgCid = buildInlineFilename_(`fs_img_${topicNo}`, proxyMime);
+            inlineImages.push({ cid: imgCid, blob: proxied, filename: imgCid });
           }
         }
       }
