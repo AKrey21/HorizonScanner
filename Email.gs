@@ -247,6 +247,8 @@ function buildEmailFromWordTemplate_v2_(topics, weekLabel, options) {
   const tplTopics = [];
   (topics || []).forEach((t, i) => {
     const topicNo = t.topicNo || (i + 1);
+    const publicationName = email_publicationName_(t);
+    const formattedTitle = email_titleWithPublication_(t.title, publicationName);
     const sectionTitle = t.sectionTitle || sectionLabels[i] || `Topic ${topicNo}`;
     const barColor = (topicNo % 2 === 0) ? "#FF7300" : "#002A7B";
 
@@ -304,8 +306,8 @@ function buildEmailFromWordTemplate_v2_(topics, weekLabel, options) {
 
           if (pdfRes && pdfRes.pdfBlob) {
             const sourceName = pdfRes.siteName || email_sourceNameFromUrl_(t.articleUrl);
-            const baseName = `Article ${topicNo} - ${t.title || "Untitled"}` +
-              (sourceName ? ` - ${sourceName}` : "");
+            const formattedPdfTitle = email_titleWithPublication_(t.title, sourceName || publicationName);
+            const baseName = `Article ${topicNo} - ${formattedPdfTitle}`;
             pdfName = `${safeFilename_(baseName)}.pdf`;
             attachments.push({
               filename: pdfName,
@@ -327,7 +329,7 @@ function buildEmailFromWordTemplate_v2_(topics, weekLabel, options) {
       );
     }
 
-    const attachmentLabel = hasPdf ? (pdfName || `Article ${topicNo} - ${t.title || "Untitled"}.pdf`) : "";
+    const attachmentLabel = hasPdf ? (pdfName || `Article ${topicNo} - ${formattedTitle}.pdf`) : "";
 
     const fallbackImgSrc = email_getImageFallbackUrl_(t.imageUrl || "");
 
@@ -335,7 +337,7 @@ function buildEmailFromWordTemplate_v2_(topics, weekLabel, options) {
       topicNo,
       sectionTitle,
       barColor,
-      title: t.title || "Untitled",
+      title: formattedTitle,
       relevance20: t.relevance20 || "",
       summaryHtml: sanitizeHtmlBasic_(t.summaryHtml || ""),
       articleUrl: t.articleUrl || "#",
@@ -383,16 +385,18 @@ function buildFuturescansPreviewHtml_(topics, weekLabel, options) {
 
   const tplTopics = (topics || []).map((t, i) => {
     const topicNo = t.topicNo || (i + 1);
+    const publicationName = email_publicationName_(t);
+    const formattedTitle = email_titleWithPublication_(t.title, publicationName);
     const sectionTitle = t.sectionTitle || sectionLabels[i] || `Topic ${topicNo}`;
     const barColor = (topicNo % 2 === 0) ? "#FF7300" : "#002A7B";
     const attachmentLabel = t.attachmentLabel ||
-      `Article ${topicNo} – ${(t.title || "Untitled").slice(0, 40)}.pdf`;
+      `Article ${topicNo} - ${formattedTitle}.pdf`;
 
     return {
       topicNo,
       sectionTitle,
       barColor,
-      title: t.title || "Untitled",
+      title: formattedTitle,
       relevance20: t.relevance20 || "",
       summaryHtml: sanitizeHtmlBasic_(t.summaryHtml || ""),
       articleUrl: t.articleUrl || "#",
@@ -407,6 +411,31 @@ function buildFuturescansPreviewHtml_(topics, weekLabel, options) {
   tpl.topics = tplTopics;
 
   return tpl.evaluate().getContent();
+}
+
+function email_titleWithPublication_(title, publicationName) {
+  const baseTitle = String(title || "Untitled").trim() || "Untitled";
+  const pub = String(publicationName || "").trim();
+  return pub ? `${baseTitle} - ${pub}` : baseTitle;
+}
+
+function email_publicationName_(topic) {
+  if (!topic) return "";
+  const articleUrl =
+    topic.articleUrl ||
+    topic.url ||
+    topic.link ||
+    topic.articleLink ||
+    "";
+
+  return String(
+    topic.publicationName ||
+    topic.publication ||
+    topic.sourceName ||
+    topic.source ||
+    email_sourceNameFromUrl_(articleUrl) ||
+    ""
+  ).trim();
 }
 
 function buildPreviewBannerDataUrl_() {
@@ -672,26 +701,31 @@ function formatErr_(e) {
 function email_sourceNameFromUrl_(url) {
   if (!url) return "";
   try {
-    const host = new URL(url).hostname || "";
+    const raw = String(url).trim();
+    if (!raw) return "";
+
+    const withoutProtocol = raw.replace(/^[a-z]+:\/\//i, "");
+    const host = withoutProtocol.split("/")[0].split("?")[0].split("#")[0].toLowerCase();
     const clean = host.replace(/^www\./i, "");
     if (!clean) return "";
 
     const parts = clean.split(".").filter(Boolean);
     if (!parts.length) return "";
 
-    const tld = parts[parts.length - 1];
-    const sld = parts[parts.length - 2];
+    const tld = parts[parts.length - 1] || "";
+    const sld = parts[parts.length - 2] || "";
     const knownSecondLevel = ["co", "com", "org", "net", "gov", "edu"];
     const base =
-      (tld && tld.length === 2 && knownSecondLevel.includes(sld) && parts.length >= 3)
+      (tld.length === 2 && knownSecondLevel.includes(sld) && parts.length >= 3)
         ? parts[parts.length - 3]
         : (sld || parts[0]);
 
-    if (!base) return clean;
+    if (!base) return "";
 
     return base
       .replace(/[-_]+/g, " ")
       .split(" ")
+      .filter(Boolean)
       .map(w => w ? w[0].toUpperCase() + w.slice(1) : "")
       .join(" ")
       .trim();
