@@ -98,9 +98,12 @@ function ui_importRSS_ping() {
  * - Appends new articles (no duplicates)
  */
 function ingest_dailyRawArticles_() {
+  var dailyImportBudgetMs = 240000;
   var pruneStats = repo_pruneRawArticlesByAge_(ING_CFG.INGEST_PRUNE_DAYS);
   pruneStats.maxAgeDays = ING_CFG.INGEST_PRUNE_DAYS;
-  var ingestRes = ingest_importRSS_(ING_CFG.INGEST_DAILY_DAYS_BACK);
+  var ingestRes = ingest_importRSS_(ING_CFG.INGEST_DAILY_DAYS_BACK, {
+    maxRuntimeMs: dailyImportBudgetMs
+  });
   ingestRes.prune = pruneStats;
 
   if (ingestRes && ingestRes.ok && ingestRes.stats && Number(ingestRes.stats.imported || 0) > 0) {
@@ -122,7 +125,11 @@ function ingest_dailyRawArticles_() {
     };
   }
 
-  ingestRes._sig = "IngestService.ingest_dailyRawArticles_ @ 2026-02-19";
+  if (ingestRes && ingestRes.stats && ingestRes.stats.stoppedEarly) {
+    ingestRes.message += " Daily ingest hit the time budget and stopped early; run again to continue from remaining feeds.";
+  }
+
+  ingestRes._sig = "IngestService.ingest_dailyRawArticles_ @ 2026-02-24";
   try {
     var props = PropertiesService.getScriptProperties();
     props.setProperty("RAW_INGEST_LAST_RUN", new Date().toISOString());
@@ -434,7 +441,8 @@ function ingest_ensureDailyRawIngestTrigger_() {
  * Main ingest runner
  * Returns: { ok, message, stats, errors[], debug? }
  */
-function ingest_importRSS_(daysBack) {
+function ingest_importRSS_(daysBack, opts) {
+  opts = opts || {};
   var t0 = Date.now();
 
   var stats = {
@@ -492,7 +500,7 @@ function ingest_importRSS_(daysBack) {
     var seenLinks = ingest_buildExistingLinkSet_();
 
     var allRowsToWrite = [];
-    var maxRuntimeMs = ING_CFG.INGEST_MAX_RUNTIME_MS;
+    var maxRuntimeMs = Number(opts.maxRuntimeMs || ING_CFG.INGEST_MAX_RUNTIME_MS || 0);
     var batchSize = Math.max(1, ING_CFG.INGEST_FETCH_BATCH_SIZE || 1);
 
     for (var start = 0; start < feeds.length; start += batchSize) {
