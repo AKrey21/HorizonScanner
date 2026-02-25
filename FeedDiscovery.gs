@@ -360,10 +360,7 @@ function loadExistingFeedUrls_(feedsSh) {
 }
 
 function normalizeUrlKey_(url) {
-  return String(url || "")
-    .trim()
-    .replace(/^http:\/\//i, "https://")
-    .replace(/\/+$/, "");
+  return normalizeLink_(url);
 }
 
 function dedupeList_(arr) {

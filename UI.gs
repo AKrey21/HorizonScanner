@@ -49,52 +49,28 @@ function ui_installDailyRawIngestTrigger_() {
 }
 
 function ui_checkDailyRawIngestTrigger_() {
-  var handlerName = "ingest_dailyRawArticles_";
-  var triggers = ScriptApp.getProjectTriggers();
-  var exists = triggers.some(function (t) {
-    return t.getHandlerFunction && t.getHandlerFunction() === handlerName;
-  });
-  var lastRun = "";
-  var lastStatus = "";
-  var lastMessage = "";
-  var lastRuntime = "";
-  var lastStoppedEarly = "";
-  var lastErrors = "";
+  const handler = "ingest_dailyRawArticles_";
+  const exists = ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction?.() === handler);
+
+  const propKeys = [
+    ["RAW_INGEST_LAST_RUN",          "Last run"],
+    ["RAW_INGEST_LAST_STATUS",       "Last status"],
+    ["RAW_INGEST_LAST_RUNTIME_MS",   "Last runtime (ms)"],
+    ["RAW_INGEST_LAST_STOPPED_EARLY","Stopped early"],
+    ["RAW_INGEST_LAST_MESSAGE",      "Last message"],
+    ["RAW_INGEST_LAST_ERRORS",       "Last errors"]
+  ];
+
+  let status = exists ? "Daily raw ingest trigger is installed." : "Daily raw ingest trigger is not installed.";
   try {
-    var props = PropertiesService.getScriptProperties();
-    lastRun = props.getProperty("RAW_INGEST_LAST_RUN") || "";
-    lastStatus = props.getProperty("RAW_INGEST_LAST_STATUS") || "";
-    lastMessage = props.getProperty("RAW_INGEST_LAST_MESSAGE") || "";
-    lastRuntime = props.getProperty("RAW_INGEST_LAST_RUNTIME_MS") || "";
-    lastStoppedEarly = props.getProperty("RAW_INGEST_LAST_STOPPED_EARLY") || "";
-    lastErrors = props.getProperty("RAW_INGEST_LAST_ERRORS") || "";
-  } catch (err) {
-    console.log("Failed to read RAW_INGEST_LAST_RUN:", err);
-  }
-  var status = exists
-    ? "Daily raw ingest trigger is installed."
-    : "Daily raw ingest trigger is not installed.";
-  if (lastRun) {
-    status += "\nLast run: " + lastRun;
-  }
-  if (lastStatus) {
-    status += "\nLast status: " + lastStatus;
-  }
-  if (lastRuntime) {
-    status += "\nLast runtime (ms): " + lastRuntime;
-  }
-  if (lastStoppedEarly === "true") {
-    status += "\nStopped early to avoid time limit.";
-  }
-  if (lastMessage) {
-    status += "\nLast message: " + lastMessage;
-  }
-  if (lastErrors) {
-    status += "\nLast errors: " + lastErrors;
-  }
-  SpreadsheetApp.getUi().alert(
-    status
-  );
+    const props = PropertiesService.getScriptProperties();
+    propKeys.forEach(([key, label]) => {
+      const val = props.getProperty(key) || "";
+      if (val) status += `\n${label}: ${val}`;
+    });
+  } catch (err) { /* ignore */ }
+
+  SpreadsheetApp.getUi().alert(status);
 }
 
 function ui_runDailyRawIngestNow_() {
@@ -124,26 +100,11 @@ function doGet() {
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
 
-function forceDriveAuth_() {
-  DriveApp.getRootFolder().getName();
-}
-
-// Optional sidebar (if you still use it)
-function showRawArticlesSidebar() {
-  const t = HtmlService.createTemplateFromFile("index");
-  SpreadsheetApp.getUi().showSidebar(
-    t.evaluate().setTitle("FutureScans")
-  );
-}
-
-// ✅ include helper for index.html
+// include helper for index.html
 function include(filename) {
   const name = String(filename || "").trim();
   if (!name) return "";
-
-  // Legacy partials removed from the unified raw-articles UI.
-  if (name === "Picks" || name === "ReportPage") return "";
-
+  if (name === "Picks" || name === "ReportPage") return ""; // legacy partials removed
   return HtmlService.createHtmlOutputFromFile(name).getContent();
 }
 
@@ -152,166 +113,42 @@ function getSpreadsheet_() {
   return SpreadsheetApp.openById(SPREADSHEET_ID);
 }
 
-/* =========================================================================
- * UI: Approved picks sidebar (LLM cache -> Weekly Picks fallback)
- * ========================================================================= */
+// Approved picks: ui_getApprovedPicks, rpt_getApprovedPicks_, rpt_getApprovedPicksFromLlm_,
+// rpt_getWeeklyPicks_, rpt_headerMap_, rpt_safeDateMs_, rpt_isLlmRecommended_
+// → all defined in report.gs (canonical) and Config.gs (shared helpers)
 
-function ui_getApprovedPicks() {
-  return rpt_getApprovedPicks_();
-}
-
-function rpt_getApprovedPicks_() {
-  const llmPicks = rpt_getApprovedPicksFromLlm_();
-  if (llmPicks.length) return llmPicks;
-  return rpt_getWeeklyPicks_();
-}
-
-function rpt_getApprovedPicksFromLlm_() {
-  if (typeof raw_readLlmRankSheet_ !== "function") return [];
-  const cache = raw_readLlmRankSheet_();
-  const results = Array.isArray(cache?.results) ? cache.results : [];
-  if (!results.length) return [];
-
-  const items = results
-    .filter(item => rpt_isLlmRecommended_(item?.llm || {}))
-    .map(item => ({
-      title: String(item?.title || item?.llm?.title || "").trim(),
-      url: String(item?.url || item?.llm?.url || "").trim()
-    }))
-    .filter(item => item.url);
-
-  return items;
-}
-
-function rpt_getWeeklyPicks_() {
-  const ss = getSpreadsheet_();
-  const sheetName = (typeof PICKS_SHEET !== "undefined" && PICKS_SHEET) ? PICKS_SHEET : "Weekly Picks";
-  const sh = ss.getSheetByName(sheetName);
-  if (!sh) return [];
-
-  const lastRow = sh.getLastRow();
-  const lastCol = sh.getLastColumn();
-  if (lastRow < 2 || lastCol < 2) return [];
-
-  const headers = sh.getRange(1, 1, 1, lastCol).getValues()[0];
-  const hmap = (typeof headerMap_ === "function")
-    ? headerMap_(headers)
-    : rpt_headerMap_(headers);
-
-  const colTitle = hmap["title"] || 1;
-  const colLink = hmap["link"] || hmap["url"] || 2;
-  const colDate = hmap["date"] || 0;
-  const colScore = hmap["score"] || 0;
-
-  const values = sh.getRange(2, 1, lastRow - 1, lastCol).getValues();
-  const rows = values.map(row => ({
-    title: String(row[colTitle - 1] || "").trim(),
-    url: String(row[colLink - 1] || "").trim(),
-    date: colDate ? row[colDate - 1] : "",
-    score: colScore ? Number(row[colScore - 1]) || 0 : null
-  })).filter(item => item.title && item.url);
-
-  if (!rows.length) return [];
-
-  const hasScore = colScore > 0;
-  rows.sort((a, b) => {
-    if (hasScore && b.score !== a.score) return b.score - a.score;
-    return rpt_safeDateMs_(b.date) - rpt_safeDateMs_(a.date);
-  });
-
-  return rows.slice(0, 12).map(item => ({ title: item.title, url: item.url }));
-}
-
-function rpt_headerMap_(headerRow) {
-  const map = {};
-  headerRow.forEach((h, i) => {
-    const key = String(h || "").trim().toLowerCase();
-    if (key) map[key] = i + 1;
-  });
-  return map;
-}
-
-function rpt_safeDateMs_(value) {
-  const t = new Date(value).getTime();
-  return isNaN(t) ? 0 : t;
-}
-
-function rpt_isLlmRecommended_(llm) {
-  const raw = String((llm && (llm.publish_recommendation || llm.recommendation)) || "").trim().toLowerCase();
-  const yesTokens = ["yes", "y", "publish", "feature", "recommend", "recommended", "include", "maybe"];
-  const noTokens = ["no", "n", "skip", "exclude", "not"];
-  if (yesTokens.some(token => raw === token || raw.indexOf(token) !== -1)) return true;
-  if (noTokens.some(token => raw === token || raw.indexOf(token) !== -1)) return false;
-  return false;
-}
-
-/** Safe sheet name getters (avoid ReferenceError if constants live elsewhere) */
-function getControlSheetName_() {
-  try {
-    if (typeof CONTROL_SHEET !== "undefined" && CONTROL_SHEET) return CONTROL_SHEET;
-  } catch (e) {}
-  return "ThemeRules";
-}
-
-function getRawArticlesSheetName_() {
-  try {
-    if (typeof RAW_SHEET !== "undefined" && RAW_SHEET) return RAW_SHEET;
-  } catch (e) {}
-  return "Raw Articles";
-}
-
-function getFeedsSheetName_() {
-  try {
-    if (typeof FEEDS_SHEET !== "undefined" && FEEDS_SHEET) return FEEDS_SHEET;
-  } catch (e) {}
-  return "RSS Feeds";
-}
+/** Sheet name getters (constants in Config.gs) */
+function getControlSheetName_()      { return CONTROL_SHEET; }
+function getRawArticlesSheetName_()  { return RAW_SHEET; }
+function getFeedsSheetName_()        { return FEEDS_SHEET; }
 
 /** ====== Theme Rules (UI) ====== */
 
+/** Helper: get ThemeRules sheet + startRow (eliminates boilerplate in 4 functions). */
+function getThemeRulesSheet_() {
+  const sheetName = CONTROL_SHEET;
+  const sh = getSpreadsheet_().getSheetByName(sheetName);
+  if (!sh) throw new Error(`Sheet not found: "${sheetName}"`);
+  return { sh, sheetName, startRow: THEME_RULES_START_ROW };
+}
+
 function ui_getThemeRules() {
   try {
-    const sheetName = (typeof repo_getControlSheetName_ === "function")
-      ? repo_getControlSheetName_()
-      : getControlSheetName_();
-    const sh = (typeof repo_getSheetOrThrow_ === "function")
-      ? repo_getSheetOrThrow_(sheetName)
-      : getSpreadsheet_().getSheetByName(sheetName);
-
-    if (!sh) throw new Error(`Sheet not found: "${sheetName}"`);
-
-    const startRow =
-      (typeof THEME_RULES_START_ROW !== "undefined" && Number(THEME_RULES_START_ROW) >= 1)
-        ? Number(THEME_RULES_START_ROW)
-        : 5;
-
+    const { sh, sheetName, startRow } = getThemeRulesSheet_();
     const lastRow = sh.getLastRow();
-    if (lastRow < startRow) {
-      return { ok: true, rows: [], totalRows: 0, sheet: sheetName };
-    }
+    if (lastRow < startRow) return { ok: true, rows: [], totalRows: 0, sheet: sheetName };
 
     const values = sh.getRange(startRow, 1, lastRow - startRow + 1, 4).getValues();
-    const rows = [];
-
-    values.forEach((row, idx) => {
+    const rows = values.reduce((acc, row, idx) => {
       const theme = String(row[0] || "").trim();
       const poi = String(row[1] || "").trim();
       const keywords = String(row[2] || "").trim();
-      const activeRaw = row[3];
-      const active =
-        activeRaw === true || activeRaw === 1 || String(activeRaw).trim().toLowerCase() === "true";
-
-      const hasContent = theme || poi || keywords || active;
-      if (!hasContent) return;
-
-      rows.push({
-        rowIndex: startRow + idx,
-        theme,
-        poi,
-        keywords,
-        active
-      });
-    });
+      const active = row[3] === true || row[3] === 1 || String(row[3]).trim().toLowerCase() === "true";
+      if (theme || poi || keywords || active) {
+        acc.push({ rowIndex: startRow + idx, theme, poi, keywords, active });
+      }
+      return acc;
+    }, []);
 
     return { ok: true, rows, totalRows: lastRow - startRow + 1, sheet: sheetName };
   } catch (err) {
@@ -321,41 +158,19 @@ function ui_getThemeRules() {
 
 function ui_getThemeRuleDropdowns() {
   try {
-    const sheetName = (typeof repo_getControlSheetName_ === "function")
-      ? repo_getControlSheetName_()
-      : getControlSheetName_();
-    const sh = (typeof repo_getSheetOrThrow_ === "function")
-      ? repo_getSheetOrThrow_(sheetName)
-      : getSpreadsheet_().getSheetByName(sheetName);
-
-    if (!sh) throw new Error(`Sheet not found: "${sheetName}"`);
-
-    const startRow =
-      (typeof THEME_RULES_START_ROW !== "undefined" && Number(THEME_RULES_START_ROW) >= 1)
-        ? Number(THEME_RULES_START_ROW)
-        : 5;
-
+    const { sh, startRow } = getThemeRulesSheet_();
     const lastRow = sh.getLastRow();
-    if (lastRow < startRow) {
-      return { ok: true, themes: [], pois: [] };
-    }
+    if (lastRow < startRow) return { ok: true, themes: [], pois: [] };
 
     const values = sh.getRange(startRow, 1, lastRow - startRow + 1, 3).getValues();
-    const themes = new Set();
-    const pois = new Set();
-
+    const themes = new Set(), pois = new Set();
     values.forEach(row => {
-      const theme = String(row[0] || "").trim();
-      const poi = String(row[1] || "").trim();
-      if (theme) themes.add(theme);
-      if (poi) pois.add(poi);
+      const t = String(row[0] || "").trim(), p = String(row[1] || "").trim();
+      if (t) themes.add(t);
+      if (p) pois.add(p);
     });
 
-    return {
-      ok: true,
-      themes: Array.from(themes).sort((a, b) => a.localeCompare(b)),
-      pois: Array.from(pois).sort((a, b) => a.localeCompare(b))
-    };
+    return { ok: true, themes: [...themes].sort(), pois: [...pois].sort() };
   } catch (err) {
     return { ok: false, message: err?.message || String(err) };
   }
@@ -364,34 +179,22 @@ function ui_getThemeRuleDropdowns() {
 function ui_saveThemeRules(payload) {
   try {
     const edits = payload?.edits || [];
-    if (!Array.isArray(edits) || !edits.length) {
-      return { ok: true, saved: 0 };
-    }
+    if (!Array.isArray(edits) || !edits.length) return { ok: true, saved: 0 };
 
-    const sheetName = (typeof repo_getControlSheetName_ === "function")
-      ? repo_getControlSheetName_()
-      : getControlSheetName_();
-    const sh = (typeof repo_getSheetOrThrow_ === "function")
-      ? repo_getSheetOrThrow_(sheetName)
-      : getSpreadsheet_().getSheetByName(sheetName);
-
-    if (!sh) throw new Error(`Sheet not found: "${sheetName}"`);
-
+    const { sh } = getThemeRulesSheet_();
     let saved = 0;
     edits.forEach(edit => {
       const rowIndex = Number(edit?.rowIndex);
       if (!rowIndex || rowIndex < 1) return;
-
-      const theme = String(edit?.theme || "").trim();
-      const poi = String(edit?.poi || "").trim();
-      const keywords = String(edit?.keywords || "").trim();
-      const active = edit?.active === true;
-
-      sh.getRange(rowIndex, 1, 1, 4).setValues([[theme, poi, keywords, active]]);
+      sh.getRange(rowIndex, 1, 1, 4).setValues([[
+        String(edit?.theme || "").trim(),
+        String(edit?.poi || "").trim(),
+        String(edit?.keywords || "").trim(),
+        edit?.active === true
+      ]]);
       sh.getRange(rowIndex, 4, 1, 1).insertCheckboxes();
       saved += 1;
     });
-
     return { ok: true, saved };
   } catch (err) {
     return { ok: false, message: err?.message || String(err) };
@@ -400,19 +203,7 @@ function ui_saveThemeRules(payload) {
 
 function ui_addThemeRule() {
   try {
-    const sheetName = (typeof repo_getControlSheetName_ === "function")
-      ? repo_getControlSheetName_()
-      : getControlSheetName_();
-    const sh = (typeof repo_getSheetOrThrow_ === "function")
-      ? repo_getSheetOrThrow_(sheetName)
-      : getSpreadsheet_().getSheetByName(sheetName);
-
-    if (!sh) throw new Error(`Sheet not found: "${sheetName}"`);
-
-    const startRow =
-      (typeof THEME_RULES_START_ROW !== "undefined" && Number(THEME_RULES_START_ROW) >= 1)
-        ? Number(THEME_RULES_START_ROW)
-        : 5;
+    const { sh, startRow } = getThemeRulesSheet_();
 
     sh.insertRowBefore(startRow);
     sh.getRange(startRow, 1, 1, 4).setValues([["", "", "", false]]);
@@ -675,48 +466,14 @@ function feeds_getExistingUrlSet_(sh) {
   return set;
 }
 
-/**
- * Normalizer wrapper:
- * - If your project already has normalizeLink_(), we reuse it
- * - Else do a minimal safe normalization
- */
+/** Delegates to shared normalizeLink_ in Config.gs. Returns null for empty. */
 function feeds_normalizeLink_(url) {
-  const s = String(url || "").trim();
-  if (!s) return null;
-
-  if (typeof normalizeLink_ === "function") {
-    try { return normalizeLink_(s); } catch (e) {}
-  }
-
-  // minimal fallback
-  try {
-    const u = new URL(s);
-    u.hash = "";
-    return u.toString();
-  } catch (e) {
-    return null;
-  }
+  return normalizeLink_(url) || null;
 }
 
+/** Delegates to shared safeParseJsonObject_ in Config.gs. */
 function feeds_safeParseJsonObject_(text) {
-  if (!text) return null;
-
-  // direct parse
-  try {
-    const obj = JSON.parse(text);
-    if (obj && typeof obj === "object") return obj;
-  } catch (e) {}
-
-  // extract first {...}
-  const m = String(text).match(/\{[\s\S]*\}/);
-  if (!m) return null;
-
-  try {
-    const obj = JSON.parse(m[0]);
-    if (obj && typeof obj === "object") return obj;
-  } catch (e) {}
-
-  return null;
+  return safeParseJsonObject_(text);
 }
 
 /** ====== Raw Articles (previously UI_RawArticles) ====== */
@@ -1021,39 +778,12 @@ function ui_getRawArticles_bootstrap_v1() {
 
 // Fallbacks (won’t error if you haven’t defined constants elsewhere)
 // Renamed to reduce collision risk across files
-const RSS_UI_FEEDS_SHEET_FALLBACK = "RSS Feeds";
-const RSS_UI_FEEDS_START_ROW_FALLBACK = 2;
-const RSS_UI_FEEDS_COLS_FALLBACK = 5;
-
-function rss_getRssFeedsSheetName_() {
-  // If you already have a constant elsewhere, we’ll use it.
-  if (typeof RSS_FEEDS_SHEET === "string" && RSS_FEEDS_SHEET.trim()) return RSS_FEEDS_SHEET.trim();
-  if (typeof SC_RSS_SHEET === "string" && SC_RSS_SHEET.trim()) return SC_RSS_SHEET.trim();
-  return RSS_UI_FEEDS_SHEET_FALLBACK;
-}
-
-function rss_getRssFeedsStartRow_() {
-  if (typeof RSS_FEEDS_START_ROW === "number" && RSS_FEEDS_START_ROW > 0) return RSS_FEEDS_START_ROW;
-  return RSS_UI_FEEDS_START_ROW_FALLBACK;
-}
-
-function rss_getRssFeedsCols_() {
-  if (typeof RSS_FEEDS_COLS === "number" && RSS_FEEDS_COLS > 0) return RSS_FEEDS_COLS;
-  return RSS_UI_FEEDS_COLS_FALLBACK;
-}
-
-function rss_getFeedsHeaderRow_(startRow) {
-  const row = Number(startRow || 1);
-  return row > 1 ? row - 1 : 1;
-}
-
-function rss_normalizeHeader_(value) {
-  return String(value || "")
-    .trim()
-    .toLowerCase()
-    .replace(/[^\w\s]/g, "")
-    .replace(/\s+/g, " ");
-}
+// RSS Feeds UI config — delegates to Config.gs constants where possible
+function rss_getRssFeedsSheetName_() { return FEEDS_SHEET; }
+function rss_getRssFeedsStartRow_()  { return 2; }
+function rss_getRssFeedsCols_()      { return 5; }
+function rss_getFeedsHeaderRow_(startRow) { return (Number(startRow || 1) > 1) ? Number(startRow) - 1 : 1; }
+function rss_normalizeHeader_(value) { return repo_normalizeFeedHeader_(value); }
 
 function rss_buildFeedColumnMap_(header) {
   const map = {};
@@ -1148,29 +878,14 @@ function rss_getFeedMaxCol_(map) {
   return cols.length ? Math.max(...cols) : 5;
 }
 
-// Renamed to avoid collisions with other helperFunctions.gs etc.
-function rss_clampInt_(n, min, max) {
-  n = Number(n);
-  if (!Number.isFinite(n)) n = min;
-  n = Math.floor(n);
-  return Math.max(min, Math.min(max, n));
-}
+function rss_clampInt_(n, min, max) { return clampInt_(n, min, max); }
 
-// Renamed to avoid collisions with other helperFunctions.gs etc.
 function rss_rowMatchesQuery_(vals, qLower) {
   if (!qLower) return true;
-  for (let i = 0; i < vals.length; i++) {
-    const s = String(vals[i] ?? "").toLowerCase();
-    if (s.includes(qLower)) return true;
-  }
-  return false;
+  return vals.some(v => String(v ?? "").toLowerCase().includes(qLower));
 }
 
-// Safe spreadsheet getter: prefer your shared getSpreadsheet_(), fallback to active
-function rss_getSpreadsheetSafe_() {
-  if (typeof getSpreadsheet_ === "function") return getSpreadsheet_();
-  return SpreadsheetApp.getActiveSpreadsheet();
-}
+function rss_getSpreadsheetSafe_() { return getSpreadsheet_(); }
 
 /**
  * GET RSS Feeds (paged + search)

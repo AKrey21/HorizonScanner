@@ -4,45 +4,26 @@
  * - Includes repo_* functions + keyword regex builder
  *********************************/
 
-/* ========= SAFE CONFIG (NO SHADOWING) ========= */
-var ING_CFG = (function () {
-  // If other files define these globals, we reuse them; otherwise fall back.
-  var controlSheet = (typeof CONTROL_SHEET !== "undefined") ? CONTROL_SHEET : "ThemeRules";
-  var feedsSheet   = (typeof FEEDS_SHEET   !== "undefined") ? FEEDS_SHEET   : "RSS Feeds";
-  var rawSheet     = (typeof RAW_SHEET     !== "undefined") ? RAW_SHEET     : "Raw Articles";
-
-  var rulesStartRow = (typeof THEME_RULES_START_ROW !== "undefined") ? THEME_RULES_START_ROW : 5;
-
-  // If your project defines INGEST_ALL_ARTICLES elsewhere, reuse it.
-  var ingestAll = (typeof INGEST_ALL_ARTICLES !== "undefined") ? INGEST_ALL_ARTICLES : false;
-
-  var fetchTimeoutMs = (typeof INGEST_FETCH_TIMEOUT_MS !== "undefined") ? INGEST_FETCH_TIMEOUT_MS : 15000;
-  var maxRuntimeMs = (typeof INGEST_MAX_RUNTIME_MS !== "undefined") ? INGEST_MAX_RUNTIME_MS : 210000;
-  var fetchBatchSize = (typeof INGEST_FETCH_BATCH_SIZE !== "undefined") ? INGEST_FETCH_BATCH_SIZE : 15;
-  var dailyDaysBack = (typeof INGEST_DAILY_DAYS_BACK !== "undefined") ? INGEST_DAILY_DAYS_BACK : 7;
-  var pruneDays = (typeof INGEST_PRUNE_DAYS !== "undefined") ? INGEST_PRUNE_DAYS : 7;
-  var maxFeedXmlChars = (typeof INGEST_MAX_FEED_XML_CHARS !== "undefined") ? INGEST_MAX_FEED_XML_CHARS : 1200000;
-  var maxEntriesPerFeed = (typeof INGEST_MAX_ENTRIES_PER_FEED !== "undefined") ? INGEST_MAX_ENTRIES_PER_FEED : 80;
-
-  // If your UI.gs defines SPREADSHEET_ID, reuse it.
-  var spreadsheetId = (typeof SPREADSHEET_ID !== "undefined") ? SPREADSHEET_ID : "";
-
-  return {
-    CONTROL_SHEET: controlSheet,
-    FEEDS_SHEET: feedsSheet,
-    RAW_SHEET: rawSheet,
-    THEME_RULES_START_ROW: rulesStartRow,
-    INGEST_ALL_ARTICLES: ingestAll,
-    INGEST_FETCH_TIMEOUT_MS: fetchTimeoutMs,
-    INGEST_MAX_RUNTIME_MS: maxRuntimeMs,
-    INGEST_FETCH_BATCH_SIZE: fetchBatchSize,
-    INGEST_DAILY_DAYS_BACK: dailyDaysBack,
-    INGEST_PRUNE_DAYS: pruneDays,
-    INGEST_MAX_FEED_XML_CHARS: maxFeedXmlChars,
-    INGEST_MAX_ENTRIES_PER_FEED: maxEntriesPerFeed,
-    SPREADSHEET_ID: spreadsheetId
-  };
-})();
+/* ========= INGEST CONFIG =========
+ * Reads from globals defined in Config.gs / UI.gs with sensible defaults.
+ * Using a plain object instead of IIFE; globals are resolved at call time.
+ */
+var ING_CFG = {
+  get CONTROL_SHEET()          { return (typeof CONTROL_SHEET !== "undefined") ? CONTROL_SHEET : "ThemeRules"; },
+  get FEEDS_SHEET()            { return (typeof FEEDS_SHEET   !== "undefined") ? FEEDS_SHEET   : "RSS Feeds"; },
+  get RAW_SHEET()              { return (typeof RAW_SHEET     !== "undefined") ? RAW_SHEET     : "Raw Articles"; },
+  get THEME_RULES_START_ROW()  { return (typeof THEME_RULES_START_ROW !== "undefined") ? THEME_RULES_START_ROW : 5; },
+  get INGEST_ALL_ARTICLES()    { return (typeof INGEST_ALL_ARTICLES !== "undefined") ? INGEST_ALL_ARTICLES : false; },
+  get SPREADSHEET_ID()         { return (typeof SPREADSHEET_ID !== "undefined") ? SPREADSHEET_ID : ""; },
+  // Tuning — override via top-level const if needed
+  INGEST_FETCH_TIMEOUT_MS:  15000,
+  INGEST_MAX_RUNTIME_MS:    210000,
+  INGEST_FETCH_BATCH_SIZE:  15,
+  INGEST_DAILY_DAYS_BACK:   7,
+  INGEST_PRUNE_DAYS:        7,
+  INGEST_MAX_FEED_XML_CHARS: 1200000,
+  INGEST_MAX_ENTRIES_PER_FEED: 80
+};
 
 /* ========= UI ENDPOINTS ========= */
 
@@ -875,10 +856,7 @@ function ingest_buildKeywordRegex_(kw) {
 }
 
 function ingest_normalizeLink_(link) {
-  if (!link) return "";
-  return String(link).trim()
-    .replace(/^http:\/\//i, "https://")
-    .replace(/\/+$/, "");
+  return normalizeLink_(link);
 }
 
 /* ========= GOOGLE NEWS RSS URL FIX ========= */

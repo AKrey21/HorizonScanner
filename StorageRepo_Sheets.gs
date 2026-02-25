@@ -5,24 +5,10 @@
  * - Fixes RSS Feeds column mapping to A:Source B:URL C:Tags D:Notes E:Active
  *********************************/
 
-// --- Safe getters (use your UI_Core getters if present) ---
-function repo_getRawSheetName_() {
-  if (typeof getRawArticlesSheetName_ === "function") return getRawArticlesSheetName_();
-  try { if (typeof RAW_SHEET !== "undefined" && RAW_SHEET) return RAW_SHEET; } catch (e) {}
-  return "Raw Articles";
-}
-
-function repo_getFeedsSheetName_() {
-  if (typeof getFeedsSheetName_ === "function") return getFeedsSheetName_();
-  try { if (typeof FEEDS_SHEET !== "undefined" && FEEDS_SHEET) return FEEDS_SHEET; } catch (e) {}
-  return "RSS Feeds";
-}
-
-function repo_getControlSheetName_() {
-  if (typeof getControlSheetName_ === "function") return getControlSheetName_();
-  try { if (typeof CONTROL_SHEET !== "undefined" && CONTROL_SHEET) return CONTROL_SHEET; } catch (e) {}
-  return "ThemeRules";
-}
+// Sheet name getters — delegates to Config.gs constants
+function repo_getRawSheetName_()     { return RAW_SHEET; }
+function repo_getFeedsSheetName_()   { return FEEDS_SHEET; }
+function repo_getControlSheetName_() { return CONTROL_SHEET; }
 
 // --- Sheet access helpers ---
 function repo_getSheetOrThrow_(name) {
