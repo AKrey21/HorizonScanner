@@ -21,6 +21,8 @@ var ING_CFG = (function () {
   var fetchBatchSize = (typeof INGEST_FETCH_BATCH_SIZE !== "undefined") ? INGEST_FETCH_BATCH_SIZE : 15;
   var dailyDaysBack = (typeof INGEST_DAILY_DAYS_BACK !== "undefined") ? INGEST_DAILY_DAYS_BACK : 7;
   var pruneDays = (typeof INGEST_PRUNE_DAYS !== "undefined") ? INGEST_PRUNE_DAYS : 7;
+  var maxFeedXmlChars = (typeof INGEST_MAX_FEED_XML_CHARS !== "undefined") ? INGEST_MAX_FEED_XML_CHARS : 1200000;
+  var maxEntriesPerFeed = (typeof INGEST_MAX_ENTRIES_PER_FEED !== "undefined") ? INGEST_MAX_ENTRIES_PER_FEED : 80;
 
   // If your UI.gs defines SPREADSHEET_ID, reuse it.
   var spreadsheetId = (typeof SPREADSHEET_ID !== "undefined") ? SPREADSHEET_ID : "";
@@ -36,6 +38,8 @@ var ING_CFG = (function () {
     INGEST_FETCH_BATCH_SIZE: fetchBatchSize,
     INGEST_DAILY_DAYS_BACK: dailyDaysBack,
     INGEST_PRUNE_DAYS: pruneDays,
+    INGEST_MAX_FEED_XML_CHARS: maxFeedXmlChars,
+    INGEST_MAX_ENTRIES_PER_FEED: maxEntriesPerFeed,
     SPREADSHEET_ID: spreadsheetId
   };
 })();
@@ -54,7 +58,8 @@ function ui_importRSS_7days_v2()  {
   return res;
 }
 function ui_importRSS_14days_v1() {
-  var res = ingest_importRSS_(14, { maxRuntimeMs: ING_CFG.INGEST_MAX_RUNTIME_MS });
+  var saferBudget = Math.min(Number(ING_CFG.INGEST_MAX_RUNTIME_MS || 0) || 210000, 180000);
+  var res = ingest_importRSS_(14, { maxRuntimeMs: saferBudget });
   res._sig = "IngestService.ui_importRSS_14days_v1 @ 2026-02-19";
   return res;
 }
@@ -582,10 +587,17 @@ function ingest_importRSS_(daysBack, opts) {
 
           var xml = String(response.getContentText() || "").trim();
           if (!xml) {
+             stats.feedErrors++;
+             errors.push("Feed empty body: " + fixedUrl);
+             return;
+           }
+
+          if (ING_CFG.INGEST_MAX_FEED_XML_CHARS && xml.length > Number(ING_CFG.INGEST_MAX_FEED_XML_CHARS)) {
             stats.feedErrors++;
-            errors.push("Feed empty body: " + fixedUrl);
+            errors.push("Feed body too large (skipped): " + fixedUrl + " [chars=" + xml.length + "]");
             return;
           }
+
 
           var safeXml = xml.replace(/^\uFEFF/, "");
           var doc;
@@ -600,6 +612,9 @@ function ingest_importRSS_(daysBack, opts) {
           var root = doc.getRootElement();
           var entries = ingest_getFeedEntries_(root);
           if (!entries.length) return;
+
+          var maxEntries = Math.max(1, Number(ING_CFG.INGEST_MAX_ENTRIES_PER_FEED || 80));
+          if (entries.length > maxEntries) entries = entries.slice(0, maxEntries);
 
           entries.forEach(function (entry) {
             stats.entriesSeen++;
