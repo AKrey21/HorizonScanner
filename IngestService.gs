@@ -654,7 +654,13 @@ function ingest_importRSS_(daysBack, opts) {
 
             var blob = (title + " " + desc).toLowerCase();
 
-            if (ingest_shouldSkipAiNoise_(feedObj.url, title, desc)) {
+            var skipAiNoise = false;
+            try {
+              skipAiNoise = ingest_shouldSkipAiNoise_(feedObj.url, title, desc);
+            } catch (aiNoiseErr) {
+              skipAiNoise = false;
+            }
+            if (skipAiNoise) {
               stats.skippedAiNoise++;
               return;
             }
@@ -675,13 +681,17 @@ function ingest_importRSS_(daysBack, opts) {
               }
             }
 
-            var titleKey = ingest_buildTitleDedupKey_(title);
-            if (titleKey) {
-              if (seenTitleKeys.has(titleKey)) {
-                stats.skippedDuplicate++;
-                return;
+            try {
+              var titleKey = ingest_buildTitleDedupKey_(title);
+              if (titleKey) {
+                if (seenTitleKeys.has(titleKey)) {
+                  stats.skippedDuplicate++;
+                  return;
+                }
+                seenTitleKeys.add(titleKey);
               }
-              seenTitleKeys.add(titleKey);
+            } catch (titleDedupErr) {
+              // non-fatal: keep ingest running even if title normalization fails
             }
 
             allRowsToWrite.push([
@@ -743,16 +753,33 @@ function ingest_buildExistingLinkSet_() {
 
 
 function ingest_buildTitleDedupKey_(title) {
-  var t = String(title || "").toLowerCase();
-  if (!t) return "";
-  t = t
+  var raw = String(title || "").toLowerCase();
+  if (!raw) return "";
+
+  var cleaned = raw
     .replace(/&amp;/g, " and ")
-    .replace(/[^a-z0-9\s]/g, " ")
-    .replace(/(^|\s)(the|a|an|to|for|of|on|in|with|at|by|from|how|why|what|when|where)(\s|$)/g, " ")
+    .replace(/[^a-z0-9\s]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-  if (!t) return "";
-  return t.slice(0, 180);
+  if (!cleaned) return "";
+
+  var stop = {
+    the: 1, a: 1, an: 1, to: 1, for: 1, of: 1, on: 1, in: 1,
+    with: 1, at: 1, by: 1, from: 1, how: 1, why: 1, what: 1,
+    when: 1, where: 1
+  };
+
+  var parts = cleaned.split(" ");
+  var kept = [];
+  for (var i = 0; i < parts.length; i++) {
+    var w = parts[i];
+    if (!w || stop[w]) continue;
+    kept.push(w);
+    if (kept.length >= 24) break;
+  }
+
+  if (!kept.length) kept = parts.slice(0, 24);
+  return kept.join(" ").slice(0, 180);
 }
 
 
