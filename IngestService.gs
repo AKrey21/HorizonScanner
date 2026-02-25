@@ -509,7 +509,7 @@ function ingest_importRSS_(daysBack, opts) {
     }
 
     var seenLinks = ingest_buildExistingLinkSet_();
-    var seenTitleKeys = ingest_buildExistingTitleKeySet_();
+    var seenTitleKeys = new Set();
 
     var allRowsToWrite = [];
     var maxRuntimeMs = Number(opts.maxRuntimeMs || ING_CFG.INGEST_MAX_RUNTIME_MS || 0);
@@ -741,24 +741,6 @@ function ingest_buildExistingLinkSet_() {
   return set;
 }
 
-function ingest_buildExistingTitleKeySet_() {
-  var set = new Set();
-  try {
-    var ss = getSpreadsheet_();
-    var sh = ss.getSheetByName(ING_CFG.RAW_SHEET);
-    if (!sh) return set;
-
-    var lastRow = sh.getLastRow();
-    if (lastRow < 2) return set;
-
-    var titles = sh.getRange(2, 1, lastRow - 1, 1).getDisplayValues();
-    for (var i = 0; i < titles.length; i++) {
-      var key = ingest_buildTitleDedupKey_(titles[i] && titles[i][0]);
-      if (key) set.add(key);
-    }
-  } catch (e) {}
-  return set;
-}
 
 function ingest_buildTitleDedupKey_(title) {
   var t = String(title || "").toLowerCase();
