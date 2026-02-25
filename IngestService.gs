@@ -17,7 +17,7 @@ var ING_CFG = (function () {
   var ingestAll = (typeof INGEST_ALL_ARTICLES !== "undefined") ? INGEST_ALL_ARTICLES : false;
 
   var fetchTimeoutMs = (typeof INGEST_FETCH_TIMEOUT_MS !== "undefined") ? INGEST_FETCH_TIMEOUT_MS : 15000;
-  var maxRuntimeMs = (typeof INGEST_MAX_RUNTIME_MS !== "undefined") ? INGEST_MAX_RUNTIME_MS : 330000;
+  var maxRuntimeMs = (typeof INGEST_MAX_RUNTIME_MS !== "undefined") ? INGEST_MAX_RUNTIME_MS : 210000;
   var fetchBatchSize = (typeof INGEST_FETCH_BATCH_SIZE !== "undefined") ? INGEST_FETCH_BATCH_SIZE : 15;
   var dailyDaysBack = (typeof INGEST_DAILY_DAYS_BACK !== "undefined") ? INGEST_DAILY_DAYS_BACK : 7;
   var pruneDays = (typeof INGEST_PRUNE_DAYS !== "undefined") ? INGEST_PRUNE_DAYS : 7;
@@ -49,12 +49,12 @@ function ui_importRSS_all()    { return ui_importRSS_all_v2(); }
 
 // Object endpoints (what your UI expects)
 function ui_importRSS_7days_v2()  {
-  var res = ingest_importRSS_(7);
+  var res = ingest_importRSS_(7, { maxRuntimeMs: ING_CFG.INGEST_MAX_RUNTIME_MS });
   res._sig = "IngestService.ui_importRSS_7days_v2 @ 2026-01-13";
   return res;
 }
 function ui_importRSS_14days_v1() {
-  var res = ingest_importRSS_(7);
+  var res = ingest_importRSS_(14, { maxRuntimeMs: ING_CFG.INGEST_MAX_RUNTIME_MS });
   res._sig = "IngestService.ui_importRSS_14days_v1 @ 2026-02-19";
   return res;
 }
@@ -78,12 +78,12 @@ function ui_importRSS_daily_v1() {
   return res;
 }
 function ui_importRSS_30days_v2() {
-  var res = ingest_importRSS_(14);
+  var res = ingest_importRSS_(30, { maxRuntimeMs: ING_CFG.INGEST_MAX_RUNTIME_MS });
   res._sig = "IngestService.ui_importRSS_30days_v2 @ 2026-02-19";
   return res;
 }
 function ui_importRSS_all_v2()    {
-  var res = ingest_importRSS_(null);
+  var res = ingest_importRSS_(null, { maxRuntimeMs: ING_CFG.INGEST_MAX_RUNTIME_MS });
   res._sig = "IngestService.ui_importRSS_all_v2 @ 2026-01-13";
   return res;
 }
@@ -225,7 +225,7 @@ function ingest_runDailyLlmScoringForNewArticles_(opts) {
   var lastRes = ui_runRawArticlesLlmRank_v2({
     prompt: prompt,
     maxRows: 0,
-    fetchText: true,
+    fetchText: false,
     sectorBy: "theme",
     timeBudgetMs: Number(opts && opts.timeBudgetMs || 0)
   });
@@ -354,8 +354,9 @@ function ui_rereadRescoreAllRawArticles_v1(payload) {
   var llm = ui_runRawArticlesLlmRank_v2({
     prompt: prompt,
     maxRows: 0,
-    fetchText: true,
-    sectorBy: "theme"
+    fetchText: false,
+    sectorBy: "theme",
+    timeBudgetMs: 45000
   });
 
   if (!llm || llm.ok !== true) {
