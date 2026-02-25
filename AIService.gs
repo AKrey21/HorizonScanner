@@ -15,9 +15,16 @@
  **************************************/
 
 const AI_PROVIDER_DEFAULT = "gemini";
-const AI_DEFAULT_MAX_OUTPUT_TOKENS = 600; // conservative default
+const AI_DEFAULT_MAX_OUTPUT_TOKENS = 600;
 const GEMINI_DEFAULT_MODEL = "gemini-2.0-flash";
 const OPENAI_DEFAULT_MODEL = "gpt-4o-mini";
+
+/** Scoring config group keys — single source of truth (was duplicated 3x). */
+const SCORING_GROUP_KEYS = [
+  "policy","programme","leadership","labourMarket","skills",
+  "industrialRelations","evidence","institutions",
+  "emergingTrends","foresight","aiContext","keywordDensity"
+];
 
 function getAiProvider_() {
   const raw = PropertiesService.getScriptProperties().getProperty("AI_PROVIDER");
@@ -228,12 +235,7 @@ function ui_generateScoringConfigFromAI_v1(userPrompt, baselineJsonText) {
  * - IMPORTANT: responseSchema object properties must be NON-EMPTY for OBJECT type
  */
 function ai_generateScoringConfig_(userPrompt, existingCfg, taxonomy) {
-  const GROUP_KEYS = [
-    "policy","programme","leadership","labourMarket","skills",
-    "industrialRelations","evidence","institutions",
-    "emergingTrends","foresight","aiContext","keywordDensity"
-  ];
-
+  const GROUP_KEYS = SCORING_GROUP_KEYS;
   const baseline = sanitizeScoringConfigFull_(existingCfg || {}, true);
 
   // ✅ Build NON-EMPTY schema properties for nested objects
@@ -341,11 +343,7 @@ function ai_generateScoringConfig_(userPrompt, existingCfg, taxonomy) {
  * - Clamps numeric fields to safe ranges
  */
 function sanitizeScoringConfigFull_(cfg, fallback) {
-  const GROUP_KEYS = [
-    "policy","programme","leadership","labourMarket","skills",
-    "industrialRelations","evidence","institutions",
-    "emergingTrends","foresight","aiContext","keywordDensity"
-  ];
+  const GROUP_KEYS = SCORING_GROUP_KEYS;
 
   const defaults = {
     version: "1.0",

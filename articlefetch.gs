@@ -87,15 +87,14 @@ function extractReadableText_(html) {
   return t;
 }
 
+/** Extract first capture group from a regex match. */
 function match_(s, re) {
   const m = s.match(re);
   return m ? m[1] : "";
 }
 
-function matchMeta_(s, re) {
-  const m = s.match(re);
-  return m ? m[1] : "";
-}
+// matchMeta_ was identical to match_; kept as alias for backward compat
+var matchMeta_ = match_;
 
 function cleanText_(s) {
   return (s || "").replace(/\s+/g, " ").trim();

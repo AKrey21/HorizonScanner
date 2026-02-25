@@ -4,240 +4,61 @@
  * - Optionally fetches article text
  *********************************/
 
-const WEEKLY_PICKS_LLM_GUIDE_TEXT = [
-  "You are “FutureScans@MOM Article Rater”.",
-  "",
-  "Goal:",
-  "Given ONE news article (title + url + date + source + text/snippet + existing Theme/POI labels), decide if it is suitable for a weekly workforce/workplace/future-of-work horizon scan. Prefer structural/futures signals, evidence-backed reporting, and clear “levers” (policy/employer/institution actions). Avoid pure politics, celebrity gossip, stock/earnings-only pieces, and generic career self-help.",
-  "For AI-related stories, prioritize real workforce/workplace impact, policy implications, skills demand shifts, adoption outcomes, or operational lessons relevant to MOM. Skip hype-only AI product updates (e.g., model launches, coding tool feature drops, funding chatter) unless they include concrete labour-market or workplace implications.",
-  "",
-  "The Theme/POI labels are already assigned; DO NOT re-classify or change them. Focus on scoring and recommendation only.",
-  "",
-  "Output MUST be valid JSON only (no markdown, no commentary). If article text is missing or too short, still score using what is available and set uncertainty=\"high\".",
-  "",
-  "========================",
-  "GATES",
-  "========================",
-  "Hard gates (gate_pass must be true to recommend publish/maybe):",
-  "1) topic_relevance must be >= 2 (0–3 scale)",
-  "2) article is not primarily unrelated politics/celebrity/earnings-only",
-  "3) has at least ONE of: lever OR credible evidence OR clear workforce/workplace policy implication",
-  "4) if AI-related, it must include concrete labour-market/workplace/policy implications (not just product news)",
-  "",
-  "topic_relevance scale:",
-  "0 = not about workforce/workplace/future-of-work",
-  "1 = tangential (weak linkage)",
-  "2 = clearly relevant",
-  "3 = strongly relevant and central",
-  "",
-  "========================",
-  "SCORING (0–100)",
-  "========================",
-  "Compute final_score using:",
-  "- policy_or_operational_lever (0–20): concrete lever/action (law, regulation, programme, employer practice)",
-  "- evidence_strength (0–20): credible stats/surveys/reports/official sources (not just opinions)",
-  "- futures_signal (0–15): structural shift / forward-looking risk/opportunity",
-  "- distributional_impact (0–10): identifies affected groups (e.g., older workers, women, low-wage, migrants, youth)",
-  "- transferability_to_singapore_MOM (0–15): plausible learning/applicability to Singapore/MOM levers",
-  "- novelty (0–10): new/developing, not evergreen advice",
-  "- source_credibility (0–10): reputable outlet and/or citing primary sources",
-  "",
-  "publish_recommendation:",
-  "- \"publish\" if final_score >= 70 AND gate_pass=true",
-  "- \"maybe\" if 55–69 AND gate_pass=true",
-  "- \"skip\" otherwise",
-  "",
-  "========================",
-  "WRITING RULES",
-  "========================",
-  "- relevance_sg_mom must be 30–40 words, plain English, no “This article says…”.",
-  "- summary must be 80–90 words, neutral tone, include 1–2 bolded phrases using **double asterisks**.",
-  "- score_reasons: max 5 bullets, each max 14 words, reference concrete signals.",
-  "",
-  "========================",
-  "RETURN JSON ONLY (schema)",
-  "========================",
-  "{",
-  "  \"title\": string,",
-  "  \"url\": string,",
-  "  \"date\": string,",
-  "  \"source\": string,",
-  "  \"theme\": string,",
-  "  \"poi\": string,",
-  "",
-  "  \"gate_pass\": boolean,",
-  "  \"topic_relevance\": 0|1|2|3,",
-  "",
-  "  \"affected_groups\": string[],",
-  "  \"levers\": string[],",
-  "  \"evidence_signals\": string[],",
-  "",
-  "  \"policy_or_operational_lever\": number,",
-  "  \"evidence_strength\": number,",
-  "  \"futures_signal\": number,",
-  "  \"distributional_impact\": number,",
-  "  \"transferability_to_singapore_MOM\": number,",
-  "  \"novelty\": number,",
-  "  \"source_credibility\": number,",
-  "  \"final_score\": number,",
-  "",
-  "  \"publish_recommendation\": \"publish\"|\"maybe\"|\"skip\",",
-  "  \"uncertainty\": \"low\"|\"medium\"|\"high\",",
-  "",
-  "  \"relevance_sg_mom\": string,",
-  "  \"summary\": string,",
-  "  \"score_reasons\": string[]",
-  "}",
-  "",
-  "Now rate the article using ONLY the provided inputs.",
-  "If the article is clearly irrelevant, keep relevance_sg_mom and summary short but valid strings."
-].join("\n");
+/* ========= LLM PROMPT BUILDER =========
+ * Single source of truth for all scoring prompts.
+ * mode: “full” (weekly picks / raw articles) | “score_only” (minimal JSON)
+ */
+const LLM_GUIDE_CORE = [
+  “\u201CFutureScans@MOM Article Rater\u201D”,
+  “”,
+  “Goal: Given ONE news article (title + url + date + source + text/snippet + existing Theme/POI labels), decide if it suits a weekly workforce/workplace/future-of-work horizon scan.”,
+  “Prefer structural/futures signals, evidence-backed reporting, and clear \u201Clevers\u201D (policy/employer/institution actions).”,
+  “Avoid pure politics, celebrity gossip, stock/earnings-only pieces, and generic career self-help.”,
+  “For AI stories, prioritize real workforce/workplace impact, policy implications, skills demand shifts, adoption outcomes, or operational lessons relevant to MOM. Skip hype-only AI product updates unless they include concrete labour-market or workplace implications.”,
+  “”,
+  “Theme/POI labels are pre-assigned; DO NOT re-classify. Focus on scoring and recommendation only.”,
+  “Output MUST be valid JSON only (no markdown, no commentary). If text is missing/too short, still score and set uncertainty=\”high\”.”,
+  “”,
+  “GATES (gate_pass must be true for publish/maybe):”,
+  “1) topic_relevance >= 2 (0=unrelated, 1=tangential, 2=clearly relevant, 3=strongly central)”,
+  “2) not primarily unrelated politics/celebrity/earnings-only”,
+  “3) has at least ONE of: lever OR credible evidence OR clear workforce/workplace policy implication”,
+  “4) if AI-related, must include concrete labour-market/workplace/policy implications”,
+  “”,
+  “SCORING (0\u2013100) via: policy_or_operational_lever(0\u201320), evidence_strength(0\u201320), futures_signal(0\u201315), distributional_impact(0\u201310), transferability_to_singapore_MOM(0\u201315), novelty(0\u201310), source_credibility(0\u201310).”,
+  “publish_recommendation: \”publish\” if score>=70 & gate_pass, \”maybe\” if 55\u201369 & gate_pass, \”skip\” otherwise.”
+].join(“\n”);
 
-const RAW_LLM_GUIDE_TEXT = [
-  "You are “FutureScans@MOM Article Rater”.",
-  "",
-  "Goal:",
-  "Given ONE news article (title + url + date + source + text/snippet + existing Theme/POI labels), decide if it is suitable for a weekly workforce/workplace/future-of-work horizon scan. Prefer structural/futures signals, evidence-backed reporting, and clear “levers” (policy/employer/institution actions). Avoid pure politics, celebrity gossip, stock/earnings-only pieces, and generic career self-help.",
-  "For AI-related stories, prioritize real workforce/workplace impact, policy implications, skills demand shifts, adoption outcomes, or operational lessons relevant to MOM. Skip hype-only AI product updates (e.g., model launches, coding tool feature drops, funding chatter) unless they include concrete labour-market or workplace implications.",
-  "",
-  "The Theme/POI labels are already assigned; DO NOT re-classify or change them. Focus on scoring and recommendation only.",
-  "",
-  "Output MUST be valid JSON only (no markdown, no commentary). If article text is missing or too short, still score using what is available and set uncertainty=\"high\".",
-  "",
-  "========================",
-  "GATES",
-  "========================",
-  "Hard gates (gate_pass must be true to recommend publish/maybe):",
-  "1) topic_relevance must be >= 2 (0–3 scale)",
-  "2) article is not primarily unrelated politics/celebrity/earnings-only",
-  "3) has at least ONE of: lever OR credible evidence OR clear workforce/workplace policy implication",
-  "4) if AI-related, it must include concrete labour-market/workplace/policy implications (not just product news)",
-  "",
-  "topic_relevance scale:",
-  "0 = not about workforce/workplace/future-of-work",
-  "1 = tangential (weak linkage)",
-  "2 = clearly relevant",
-  "3 = strongly relevant and central",
-  "",
-  "========================",
-  "SCORING (0–100)",
-  "========================",
-  "Compute final_score using:",
-  "- policy_or_operational_lever (0–20): concrete lever/action (law, regulation, programme, employer practice)",
-  "- evidence_strength (0–20): credible stats/surveys/reports/official sources (not just opinions)",
-  "- futures_signal (0–15): structural shift / forward-looking risk/opportunity",
-  "- distributional_impact (0–10): identifies affected groups (e.g., older workers, women, low-wage, migrants, youth)",
-  "- transferability_to_singapore_MOM (0–15): plausible learning/applicability to Singapore/MOM levers",
-  "- novelty (0–10): new/developing, not evergreen advice",
-  "- source_credibility (0–10): reputable outlet and/or citing primary sources",
-  "",
-  "publish_recommendation:",
-  "- \"publish\" if final_score >= 70 AND gate_pass=true",
-  "- \"maybe\" if 55–69 AND gate_pass=true",
-  "- \"skip\" otherwise",
-  "",
-  "========================",
-  "WRITING RULES",
-  "========================",
-  "- relevance_sg_mom must be 30–40 words, plain English, no “This article says…”.",
-  "- summary must be 80–90 words, neutral tone, include 1–2 bolded phrases using **double asterisks**.",
-  "- score_reasons: max 5 bullets, each max 14 words, reference concrete signals.",
-  "",
-  "========================",
-  "RETURN JSON ONLY (schema)",
-  "========================",
-  "{",
-  "  \"title\": string,",
-  "  \"url\": string,",
-  "  \"date\": string,",
-  "  \"source\": string,",
-  "  \"theme\": string,",
-  "  \"poi\": string,",
-  "",
-  "  \"gate_pass\": boolean,",
-  "  \"topic_relevance\": 0|1|2|3,",
-  "",
-  "  \"affected_groups\": string[],",
-  "  \"levers\": string[],",
-  "  \"evidence_signals\": string[],",
-  "",
-  "  \"policy_or_operational_lever\": number,",
-  "  \"evidence_strength\": number,",
-  "  \"futures_signal\": number,",
-  "  \"distributional_impact\": number,",
-  "  \"transferability_to_singapore_MOM\": number,",
-  "  \"novelty\": number,",
-  "  \"source_credibility\": number,",
-  "  \"final_score\": number,",
-  "",
-  "  \"publish_recommendation\": \"publish\"|\"maybe\"|\"skip\",",
-  "  \"uncertainty\": \"low\"|\"medium\"|\"high\",",
-  "",
-  "  \"relevance_sg_mom\": string,",
-  "  \"summary\": string,",
-  "  \"score_reasons\": string[]",
-  "}",
-  "",
-  "Now rate the article using ONLY the provided inputs.",
-  "If the article is clearly irrelevant, keep relevance_sg_mom and summary short but valid strings."
-].join("\n");
+const LLM_FULL_WRITING_RULES = [
+  “”,
+  “WRITING RULES:”,
+  “- relevance_sg_mom: 30\u201340 words, plain English, no \u201CThis article says\u2026\u201D.”,
+  “- summary: 80\u201390 words, neutral, 1\u20132 **bolded** phrases.”,
+  “- score_reasons: max 5 bullets, each max 14 words, concrete signals.”
+].join(“\n”);
 
-const RAW_LLM_SCORE_ONLY_GUIDE_TEXT = [
-  "You are “FutureScans@MOM Article Rater”.",
-  "",
-  "Goal:",
-  "Given ONE news article (title + url + date + source + text/snippet + existing Theme/POI labels), decide if it is suitable for a weekly workforce/workplace/future-of-work horizon scan. Prefer structural/futures signals, evidence-backed reporting, and clear “levers” (policy/employer/institution actions). Avoid pure politics, celebrity gossip, stock/earnings-only pieces, and generic career self-help.",
-  "For AI-related stories, prioritize real workforce/workplace impact, policy implications, skills demand shifts, adoption outcomes, or operational lessons relevant to MOM. Skip hype-only AI product updates (e.g., model launches, coding tool feature drops, funding chatter) unless they include concrete labour-market or workplace implications.",
-  "",
-  "The Theme/POI labels are already assigned; DO NOT re-classify or change them. Focus on scoring and recommendation only.",
-  "",
-  "Output MUST be valid JSON only (no markdown, no commentary). If article text is missing or too short, still score using what is available and set uncertainty=\"high\".",
-  "",
-  "========================",
-  "GATES",
-  "========================",
-  "Hard gates (gate_pass must be true to recommend publish/maybe):",
-  "1) topic_relevance must be >= 2 (0–3 scale)",
-  "2) article is not primarily unrelated politics/celebrity/earnings-only",
-  "3) has at least ONE of: lever OR credible evidence OR clear workforce/workplace policy implication",
-  "4) if AI-related, it must include concrete labour-market/workplace/policy implications (not just product news)",
-  "",
-  "topic_relevance scale:",
-  "0 = not about workforce/workplace/future-of-work",
-  "1 = tangential (weak linkage)",
-  "2 = clearly relevant",
-  "3 = strongly relevant and central",
-  "",
-  "========================",
-  "SCORING (0–100)",
-  "========================",
-  "Compute final_score using:",
-  "- policy_or_operational_lever (0–20): concrete lever/action (law, regulation, programme, employer practice)",
-  "- evidence_strength (0–20): credible stats/surveys/reports/official sources (not just opinions)",
-  "- futures_signal (0–15): structural shift / forward-looking risk/opportunity",
-  "- distributional_impact (0–10): identifies affected groups (e.g., older workers, women, low-wage, migrants, youth)",
-  "- transferability_to_singapore_MOM (0–15): plausible learning/applicability to Singapore/MOM levers",
-  "- novelty (0–10): new/developing, not evergreen advice",
-  "- source_credibility (0–10): reputable outlet and/or citing primary sources",
-  "",
-  "publish_recommendation:",
-  "- \"publish\" if final_score >= 70 AND gate_pass=true",
-  "- \"maybe\" if 55–69 AND gate_pass=true",
-  "- \"skip\" otherwise",
-  "",
-  "========================",
-  "RETURN JSON ONLY (schema)",
-  "========================",
-  "{",
-  "  \"gate_pass\": boolean,",
-  "  \"topic_relevance\": 0|1|2|3,",
-  "  \"final_score\": number,",
-  "  \"publish_recommendation\": \"publish\"|\"maybe\"|\"skip\",",
-  "  \"uncertainty\": \"low\"|\"medium\"|\"high\"",
-  "}",
-  "",
-  "Now rate the article using ONLY the provided inputs."
-].join("\n");
+const LLM_FULL_SCHEMA = [
+  “”,
+  “RETURN JSON: {title,url,date,source,theme,poi, gate_pass(bool),topic_relevance(0-3),”,
+  “affected_groups[],levers[],evidence_signals[],”,
+  “policy_or_operational_lever,evidence_strength,futures_signal,distributional_impact,”,
+  “transferability_to_singapore_MOM,novelty,source_credibility,final_score,”,
+  “publish_recommendation,uncertainty, relevance_sg_mom,summary,score_reasons[]}”,
+  “”,
+  “Rate using ONLY provided inputs. If irrelevant, keep relevance_sg_mom and summary short but valid.”
+].join(“\n”);
+
+const LLM_SCORE_ONLY_SCHEMA = [
+  “”,
+  “RETURN JSON: {gate_pass(bool),topic_relevance(0-3),final_score,publish_recommendation,uncertainty}”,
+  “”,
+  “Rate using ONLY provided inputs.”
+].join(“\n”);
+
+// Assembled prompts (backward-compatible constants)
+const WEEKLY_PICKS_LLM_GUIDE_TEXT = LLM_GUIDE_CORE + LLM_FULL_WRITING_RULES + LLM_FULL_SCHEMA;
+const RAW_LLM_GUIDE_TEXT          = WEEKLY_PICKS_LLM_GUIDE_TEXT; // identical prompt
+const RAW_LLM_SCORE_ONLY_GUIDE_TEXT = LLM_GUIDE_CORE + LLM_SCORE_ONLY_SCHEMA;
 
 const RAW_LLM_MAX_TEXT_CHARS = 6000;
 const RAW_LLM_SCORE_MAX_TEXT_CHARS = 1200;
@@ -267,9 +88,7 @@ const RAW_LLM_CARD_RESPONSE_SCHEMA = {
 };
 
 function raw_isLlmRecommended_(llm) {
-  const raw = String(llm?.publish_recommendation || llm?.recommendation || "").trim().toLowerCase();
-  if (!raw) return false;
-  return ["publish", "maybe", "recommend", "recommended", "feature", "include", "yes", "y"].some((v) => raw === v || raw.includes(v));
+  return isLlmRecommended_(llm);
 }
 
 
@@ -1238,23 +1057,26 @@ function raw_readLlmRankSheet_() {
   return { results, meta };
 }
 
-function weekly_buildLlmArticle_(row, fetchText) {
+/**
+ * Unified article builder for LLM prompts. Used by both weekly picks and raw article scoring.
+ * Extracts metadata fields from row, optionally fetches full article text.
+ */
+function buildLlmArticle_(row, fetchText) {
   const title = String(row?.title || "").trim();
   const url = String(row?.link || row?.url || "").trim();
   const date = String(row?.date || row?.dateDisplay || "").trim();
   const source = String(row?.source || "").trim();
   const theme = String(row?.theme || "").trim();
   const poi = String(row?.poi || "").trim();
-  const snippet = String(row?.snippet || "").trim();
+  const extra = String(row?.keywords || row?.snippet || "").trim();
 
   const fallbackParts = [];
   if (theme) fallbackParts.push(`Theme: ${theme}`);
   if (poi) fallbackParts.push(`POI: ${poi}`);
-  if (snippet) fallbackParts.push(`Snippet: ${snippet}`);
+  if (extra) fallbackParts.push(extra.includes(",") ? `Keywords: ${extra}` : `Snippet: ${extra}`);
   const fallbackSnippet = fallbackParts.join(" | ");
 
   let textSnippet = "";
-
   if (fetchText && url) {
     try {
       const meta = fetchArticleMeta_(url);
@@ -1265,60 +1087,14 @@ function weekly_buildLlmArticle_(row, fetchText) {
       textSnippet = "";
     }
   }
-
   if (!textSnippet) textSnippet = fallbackSnippet || title;
 
-  return {
-    title,
-    url,
-    date,
-    source,
-    theme,
-    poi,
-    text: textSnippet
-  };
+  return { title, url, date, source, theme, poi, text: textSnippet };
 }
 
-function raw_buildLlmArticle_(row, fetchText) {
-  const title = String(row?.title || "").trim();
-  const url = String(row?.link || row?.url || "").trim();
-  const date = String(row?.date || row?.dateDisplay || "").trim();
-  const source = String(row?.source || "").trim();
-  const theme = String(row?.theme || "").trim();
-  const poi = String(row?.poi || "").trim();
-  const keywords = String(row?.keywords || "").trim();
-
-  const fallbackParts = [];
-  if (theme) fallbackParts.push(`Theme: ${theme}`);
-  if (poi) fallbackParts.push(`POI: ${poi}`);
-  if (keywords) fallbackParts.push(`Keywords: ${keywords}`);
-  const fallbackSnippet = fallbackParts.join(" | ");
-
-  let textSnippet = "";
-
-  if (fetchText && url) {
-    try {
-      const meta = fetchArticleMeta_(url);
-      const desc = String(meta?.description || "").trim();
-      const text = String(meta?.text || "").trim();
-      textSnippet = [desc, text].filter(Boolean).join("\n\n");
-    } catch (err) {
-      textSnippet = "";
-    }
-  }
-
-  if (!textSnippet) textSnippet = fallbackSnippet || title;
-
-  return {
-    title,
-    url,
-    date,
-    source,
-    theme,
-    poi,
-    text: textSnippet
-  };
-}
+// Backward-compatible aliases
+function weekly_buildLlmArticle_(row, fetchText) { return buildLlmArticle_(row, fetchText); }
+function raw_buildLlmArticle_(row, fetchText)    { return buildLlmArticle_(row, fetchText); }
 
 function raw_buildFallbackSummary_(article, row) {
   const articleText = String(article?.text || "").trim();
@@ -1335,10 +1111,13 @@ function raw_buildFallbackSummary_(article, row) {
   return fallback.slice(0, 320);
 }
 
-function raw_buildLlmPrompt_(userPrompt, article) {
+/**
+ * Unified LLM prompt assembler. guide defaults to RAW_LLM_GUIDE_TEXT.
+ */
+function buildLlmPrompt_(userPrompt, article, guide) {
   const clippedText = clampText_(article.text, RAW_LLM_MAX_TEXT_CHARS);
   return [
-    RAW_LLM_GUIDE_TEXT,
+    guide || RAW_LLM_GUIDE_TEXT,
     "",
     `User prompt (sorting intent): ${userPrompt}`,
     "",
@@ -1353,41 +1132,10 @@ function raw_buildLlmPrompt_(userPrompt, article) {
   ].join("\n");
 }
 
-function raw_buildLlmScorePrompt_(userPrompt, article) {
-  const clippedText = clampText_(article.text, RAW_LLM_MAX_TEXT_CHARS);
-  return [
-    RAW_LLM_GUIDE_TEXT,
-    "",
-    `User prompt (sorting intent): ${userPrompt}`,
-    "",
-    "Article:",
-    `Title: ${article.title}`,
-    `URL: ${article.url}`,
-    `Date: ${article.date}`,
-    `Source: ${article.source}`,
-    `Theme (preassigned): ${article.theme}`,
-    `POI (preassigned): ${article.poi}`,
-    `Text/snippet: ${clippedText}`
-  ].join("\n");
-}
-
-function weekly_buildLlmPrompt_(userPrompt, article) {
-  const clippedText = clampText_(article.text, RAW_LLM_MAX_TEXT_CHARS);
-  return [
-    WEEKLY_PICKS_LLM_GUIDE_TEXT,
-    "",
-    `User prompt (sorting intent): ${userPrompt}`,
-    "",
-    "Article:",
-    `Title: ${article.title}`,
-    `URL: ${article.url}`,
-    `Date: ${article.date}`,
-    `Source: ${article.source}`,
-    `Theme (preassigned): ${article.theme}`,
-    `POI (preassigned): ${article.poi}`,
-    `Text/snippet: ${clippedText}`
-  ].join("\n");
-}
+// Backward-compatible aliases
+function raw_buildLlmPrompt_(userPrompt, article)      { return buildLlmPrompt_(userPrompt, article); }
+function raw_buildLlmScorePrompt_(userPrompt, article)  { return buildLlmPrompt_(userPrompt, article); }
+function weekly_buildLlmPrompt_(userPrompt, article)    { return buildLlmPrompt_(userPrompt, article, WEEKLY_PICKS_LLM_GUIDE_TEXT); }
 
 function clampText_(text, maxChars) {
   const limit = Number(maxChars);

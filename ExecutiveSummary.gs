@@ -18,26 +18,7 @@ const ES_EXEC_SHEET   = "Executive Summary";
 // How many Weekly Picks to send to AI
 const ES_MAX_CANDIDATES = 20;
 
-/**
- * Reads a header row and returns a map: normalizedHeader -> 1-based column index
- */
-function headerMap_(headerRow) {
-  const map = {};
-  headerRow.forEach((h, i) => {
-    const key = String(h || "").trim().toLowerCase();
-    if (key) map[key] = i + 1;
-  });
-  return map;
-}
-
-/**
- * Safe parse date to ms
- */
-function safeDateMs_(v) {
-  const d = new Date(v);
-  const t = d.getTime();
-  return isNaN(t) ? 0 : t;
-}
+// headerMap_ and safeDateMs_ are now defined in Config.gs (shared)
 
 /**
  * Reads prompt config from PromptConfig sheet
@@ -228,33 +209,13 @@ function generateExecutiveSummary() {
   );
 }
 
-/********************************************
- * FETCH & CLEAN ARTICLE CONTENT
- ********************************************/
+/** Delegates to fetchArticleMeta_ (articlefetch.gs) and returns just the text. */
 function fetchArticleText(url) {
   if (!url) return "";
-
   try {
-    const response = UrlFetchApp.fetch(url, {
-      muteHttpExceptions: true,
-      followRedirects: true,
-      headers: { "User-Agent": "Mozilla/5.0" }
-    });
-
-    if (response.getResponseCode() >= 300) return "";
-
-    let cleaned = response.getContentText()
-      .replace(/<script[\s\S]*?<\/script>/gi, "")
-      .replace(/<style[\s\S]*?<\/style>/gi, "")
-      .replace(/<noscript[\s\S]*?<\/noscript>/gi, "")
-      .replace(/<!--[\s\S]*?-->/g, "")
-      .replace(/<[^>]+>/g, " ")
-      .replace(/\s+/g, " ")
-      .trim();
-
-    return cleaned.substring(0, 3000);
+    const meta = fetchArticleMeta_(url);
+    return String(meta?.text || "").slice(0, 3000);
   } catch (e) {
-    Logger.log("fetchArticleText error: " + e);
     return "";
   }
 }

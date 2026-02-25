@@ -169,28 +169,10 @@ function rpt_getWeeklyPicks_() {
   return rows.slice(0, 12).map(item => ({ title: item.title, url: item.url }));
 }
 
-function rpt_headerMap_(headerRow) {
-  const map = {};
-  headerRow.forEach((h, i) => {
-    const key = String(h || "").trim().toLowerCase();
-    if (key) map[key] = i + 1;
-  });
-  return map;
-}
-
-function rpt_safeDateMs_(value) {
-  const t = new Date(value).getTime();
-  return isNaN(t) ? 0 : t;
-}
-
-function rpt_isLlmRecommended_(llm) {
-  const raw = String((llm && (llm.publish_recommendation || llm.recommendation)) || "").trim().toLowerCase();
-  const yesTokens = ["yes", "y", "publish", "feature", "recommend", "recommended", "include", "maybe"];
-  const noTokens = ["no", "n", "skip", "exclude", "not"];
-  if (yesTokens.some(token => raw === token || raw.indexOf(token) !== -1)) return true;
-  if (noTokens.some(token => raw === token || raw.indexOf(token) !== -1)) return false;
-  return false;
-}
+// Delegate to shared helpers in Config.gs
+function rpt_headerMap_(headerRow) { return headerMap_(headerRow); }
+function rpt_safeDateMs_(value) { return safeDateMs_(value); }
+function rpt_isLlmRecommended_(llm) { return isLlmRecommended_(llm); }
 
 /* =========================================================================
  * UI: Generate Outlook draft (.eml) v1 — simple HTML (external images)
