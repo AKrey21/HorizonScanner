@@ -215,7 +215,7 @@
           </div>
           <div>
             <label for="ai-model">Model (optional)</label>
-            <input id="ai-model" placeholder="e.g. gpt-4o-mini or gemini-1.5-flash" />
+            <select id="ai-model"></select>
           </div>
           <button id="ai-save">Save</button>
           <div class="ai-status" id="ai-status">Loading settings…</div>
@@ -281,6 +281,64 @@
         if (el) el.textContent = msg;
       }
 
+
+      const AI_MODEL_OPTIONS = {
+        openai: [
+          "gpt-5",
+          "gpt-5-mini",
+          "gpt-5-nano",
+          "gpt-4.1",
+          "gpt-4.1-mini",
+          "gpt-4.1-nano",
+          "gpt-4o",
+          "gpt-4o-mini",
+          "o3",
+          "o4-mini"
+        ],
+        gemini: [
+          "gemini-3-pro",
+          "gemini-3-flash",
+          "gemini-3-flash-lite",
+          "gemini-2.5-pro",
+          "gemini-2.5-flash",
+          "gemini-2.5-flash-lite",
+          "gemini-2.0-flash",
+          "gemini-2.0-flash-lite"
+        ]
+      };
+
+      function populateAiModelOptions(provider, selectedModel) {
+        const modelEl = document.getElementById("ai-model");
+        if (!modelEl) return;
+
+        const activeProvider = String(provider || "gemini").toLowerCase() === "openai" ? "openai" : "gemini";
+        const options = AI_MODEL_OPTIONS[activeProvider] || [];
+        const current = String(selectedModel || "").trim();
+
+        modelEl.innerHTML = "";
+
+        const defaultOption = document.createElement("option");
+        defaultOption.value = "";
+        defaultOption.textContent = "Default model";
+        modelEl.appendChild(defaultOption);
+
+        options.forEach(model => {
+          const option = document.createElement("option");
+          option.value = model;
+          option.textContent = model;
+          modelEl.appendChild(option);
+        });
+
+        if (current && !options.includes(current)) {
+          const customOption = document.createElement("option");
+          customOption.value = current;
+          customOption.textContent = current + " (custom)";
+          modelEl.appendChild(customOption);
+        }
+
+        modelEl.value = current;
+      }
+
       function loadAiSettings() {
         if (!google || !google.script || !google.script.run) {
           setAiStatus("Apps Script not available.");
@@ -292,9 +350,8 @@
             const provider = String(safe.provider || "gemini").toLowerCase();
             const model = String(safe.model || "");
             const providerEl = document.getElementById("ai-provider");
-            const modelEl = document.getElementById("ai-model");
             if (providerEl) providerEl.value = provider;
-            if (modelEl) modelEl.value = model;
+            populateAiModelOptions(provider, model);
             setAiStatus("Ready.");
           })
           .withFailureHandler(err => {
@@ -322,6 +379,9 @@
       }
 
       document.getElementById("ai-save").addEventListener("click", saveAiSettings);
+      document.getElementById("ai-provider").addEventListener("change", e => {
+        populateAiModelOptions(e.target.value, "");
+      });
 
       function setPromptDebugStatus(msg) {
         const el = document.getElementById("prompt-debug-status");
@@ -389,6 +449,7 @@
       document.getElementById("prompt-debug-refresh").addEventListener("click", loadPromptDebug);
 
       showPage("raw");
+      populateAiModelOptions("gemini", "");
       loadAiSettings();
     </script>
   </body>
