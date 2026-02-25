@@ -1062,19 +1062,23 @@ function ingest_llmPrefilterArticles_(rows, t0, maxRuntimeMs) {
 
     var batch = rows.slice(start, start + batchSize);
     var promptLines = [
-      "You are a relevance filter for a workforce/workplace policy horizon-scanning system",
+      "You are a relevance filter for a workforce/workplace horizon-scanning system",
       "for Singapore's Ministry of Manpower (MOM).",
       "",
-      "For each numbered article, respond YES if it meaningfully relates to:",
-      "- workforce, workplace, employment, or labour policy",
+      "For each numbered article, respond YES if it meaningfully relates to ANY of:",
+      "- workforce, workplace, employment, or labour policy (any country)",
       "- skills development, training, reskilling (in a jobs/career context)",
       "- industrial relations, wages, hiring, layoffs",
       "- occupational safety & health",
-      "- labour market trends or forecasts",
-      "in ANY country (not just Singapore).",
+      "- labour market trends, forecasts, or future of work",
+      "- innovative thought leadership on work, organisations, or management",
+      "- research or evidence on labour, employment, or workplace issues",
+      "- new programmes, schemes, or policy experiments from any economy",
+      "- comparative insights into how different countries handle work/employment",
       "",
-      "Respond NO if the keyword match appears coincidental (e.g. 'training' about sports/pets,",
-      "'union' about a political union, 'platform' about a tech product, 'labour' about childbirth).",
+      "Respond NO ONLY if the keyword match is clearly coincidental (e.g. 'training' about",
+      "sports/pets, 'union' about a political union, 'platform' about a tech product,",
+      "'labour' about childbirth). When in doubt, say YES.",
       "",
       "Articles:"
     ];
