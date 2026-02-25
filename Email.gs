@@ -229,7 +229,7 @@ function buildEmailFromWordTemplate_v2_(topics, weekLabel, options) {
       const bannerMime = (bannerBlob.getContentType && bannerBlob.getContentType()) || "image/jpeg";
       const bannerFilename = buildInlineFilename_("fs_banner", bannerMime);
       inlineImages.push({
-        cid: bannerFilename,
+        cid: "fs_banner",
         blob: bannerBlob,
         filename: bannerFilename
       });
@@ -260,32 +260,56 @@ function buildEmailFromWordTemplate_v2_(topics, weekLabel, options) {
     let imgCid = "";
     let imgInlineSrc = "";
     if (opts.includeTopicImages && t.imageUrl) {
+      let useBlob = null;
+      let useMime = "";
+
+      // 1) Direct fetch
       const blob = tryFetchImageBlobSafe_(t.imageUrl);
       if (blob) {
         const mime = (blob.getContentType && blob.getContentType()) || "";
         if (isOutlookInlineImageMime_(mime)) {
-          imgCid = `fs_img_${topicNo}`;
-          inlineImages.push({ cid: imgCid, blob: blob, filename: buildInlineFilename_(imgCid, mime) });
-        } else {
+          useBlob = blob;
+          useMime = mime;
+        } else if (mime.startsWith("image/")) {
+          // Got an image in a non-Outlook format (e.g. WebP/AVIF).
+          // Try proxy to convert to JPEG first.
           const proxied = tryFetchProxyImageBlob_(t.imageUrl);
           if (proxied) {
             const proxyMime = (proxied.getContentType && proxied.getContentType()) || "";
             if (isOutlookInlineImageMime_(proxyMime)) {
-              imgCid = `fs_img_${topicNo}`;
-              inlineImages.push({ cid: imgCid, blob: proxied, filename: buildInlineFilename_(imgCid, proxyMime) });
+              useBlob = proxied;
+              useMime = proxyMime;
             }
+          }
+          // If proxy also failed, embed the original blob anyway — WebP
+          // renders in Outlook 365/2019+ and is better than a blocked
+          // external URL that never displays.
+          if (!useBlob) {
+            useBlob = blob.setContentType("image/jpeg");
+            useMime = "image/jpeg";
+            Logger.log(`[IMG] Topic ${topicNo}: Forcing JPEG content-type for ${mime} blob (proxy unavailable)`);
           }
         }
       }
-      if (!imgCid) {
+
+      // 2) If direct fetch failed entirely, try proxy as sole source
+      if (!useBlob) {
         const proxied = tryFetchProxyImageBlob_(t.imageUrl);
         if (proxied) {
           const proxyMime = (proxied.getContentType && proxied.getContentType()) || "";
           if (isOutlookInlineImageMime_(proxyMime)) {
-            imgCid = `fs_img_${topicNo}`;
-            inlineImages.push({ cid: imgCid, blob: proxied, filename: buildInlineFilename_(imgCid, proxyMime) });
+            useBlob = proxied;
+            useMime = proxyMime;
+          } else if (proxyMime.startsWith("image/")) {
+            useBlob = proxied.setContentType("image/jpeg");
+            useMime = "image/jpeg";
           }
         }
+      }
+
+      if (useBlob) {
+        imgCid = `fs_img_${topicNo}`;
+        inlineImages.push({ cid: imgCid, blob: useBlob, filename: buildInlineFilename_(imgCid, useMime) });
       }
     }
 
@@ -952,7 +976,7 @@ function tryFetchImageBlobSafe_(url) {
       followRedirects: true,
       headers: {
         "User-Agent": EMAIL_UA,
-        "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8"
+        "Accept": "image/jpeg,image/png,image/gif,image/*;q=0.5,*/*;q=0.1"
       }
     });
     if (resp.getResponseCode() >= 400) return null;
