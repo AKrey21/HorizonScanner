@@ -457,6 +457,7 @@ function ingest_importRSS_(daysBack, opts) {
     skippedDate: 0,
     skippedNoMatch: 0,
     skippedMissingFields: 0,
+    skippedAiNoise: 0,
     stoppedEarly: false,
     runtimeMs: 0
   };
@@ -643,6 +644,11 @@ function ingest_importRSS_(daysBack, opts) {
 
             var blob = (title + " " + desc).toLowerCase();
 
+            if (ingest_shouldSkipAiNoise_(feedObj.url, title, desc)) {
+              stats.skippedAiNoise++;
+              return;
+            }
+
             var theme = "";
             var poi = "";
             var matchedKeywords = [];
@@ -827,6 +833,42 @@ function ingest_fixGoogleNewsRssUrl_(url) {
     "&gl=" + encodeURIComponent(gl) +
     "&ceid=" + encodeURIComponent(ceid)
   );
+}
+
+function ingest_shouldSkipAiNoise_(feedUrl, title, desc) {
+  var query = ingest_getGoogleNewsQuery_(feedUrl);
+  if (!query) return false;
+
+  var queryLower = String(query || "").toLowerCase();
+  if (!ingest_queryLooksAiFocused_(queryLower)) return false;
+
+  var text = (String(title || "") + " " + String(desc || "")).toLowerCase();
+
+  var hasImpactSignal = /\b(worker|workers|workforce|workplace|employment|job|jobs|hiring|wages?|reskilling|upskilling|training|productivity|labou?r|union|regulat(?:ion|ory)|policy|tripartite|employer|employee|occupations?)\b/i.test(text);
+  if (hasImpactSignal) return false;
+
+  var looksLikeHypeUpdate = /\b(announces?|launch(?:es|ed)?|unveil(?:s|ed)?|rolls?\s+out|introduc(?:es|ed)|major\s+update|feature\s+update|new\s+model|new\s+tool|version\s+\d|funding|valuation|startup\s+raises?|battle\s+heats\s+up|race\s+heats\s+up)\b/i.test(text);
+
+  return looksLikeHypeUpdate;
+}
+
+function ingest_getGoogleNewsQuery_(url) {
+  var raw = String(url || "").trim();
+  if (!/^https?:\/\/news\.google\.com\/rss\/search/i.test(raw)) return "";
+  var m = raw.match(/[?&]q=([^&]*)/i);
+  if (!m) return "";
+  var q = m[1] || "";
+  try {
+    return decodeURIComponent(String(q).replace(/\+/g, "%20"));
+  } catch (e) {
+    return String(q || "");
+  }
+}
+
+function ingest_queryLooksAiFocused_(queryLower) {
+  var q = String(queryLower || "");
+  if (!q) return false;
+  return /(^|[^a-z])(ai|artificial\s+intelligence|gen\s*ai|generative\s+ai|llm|large\s+language\s+model)([^a-z]|$)/i.test(q);
 }
 
 /* ========= RSS/ATOM PARSING ========= */
