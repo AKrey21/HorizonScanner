@@ -343,6 +343,9 @@ function ui_rereadRescoreAllRawArticles_v1(payload) {
   if (typeof ui_clearRawArticlesLlmRankCache_v1 === "function") {
     ui_clearRawArticlesLlmRankCache_v1();
   }
+  if (typeof raw_clearLlmRankProgress_ === "function") {
+    raw_clearLlmRankProgress_();
+  }
 
   var prompt = String((payload && payload.prompt) || "").trim();
   if (!prompt) {
@@ -351,10 +354,16 @@ function ui_rereadRescoreAllRawArticles_v1(payload) {
       : "Score each article for executive horizon-scanning relevance and set publish_recommendation to publish, maybe, or skip.";
   }
 
+  var fetchText = true;
+  if (payload && Object.prototype.hasOwnProperty.call(payload, "fetchText")) {
+    fetchText = payload.fetchText !== false;
+  }
+
   var llm = ui_runRawArticlesLlmRank_v2({
     prompt: prompt,
     maxRows: 0,
-    fetchText: false,
+    fetchText: fetchText,
+    onlyMissingLlm: true,
     sectorBy: "theme",
     timeBudgetMs: 45000
   });
@@ -374,7 +383,7 @@ function ui_rereadRescoreAllRawArticles_v1(payload) {
 
   return {
     ok: true,
-    message: "Re-read and rescore all articles started.",
+    message: (fetchText ? "Re-read and rescore all articles started." : "Rescore all articles started (without re-read)."),
     llm: llm,
     _sig: "IngestService.ui_rereadRescoreAllRawArticles_v1 @ 2026-02-20"
   };
@@ -457,6 +466,7 @@ function ingest_importRSS_(daysBack, opts) {
     skippedDate: 0,
     skippedNoMatch: 0,
     skippedMissingFields: 0,
+    skippedAiNoise: 0,
     stoppedEarly: false,
     runtimeMs: 0
   };
@@ -499,6 +509,7 @@ function ingest_importRSS_(daysBack, opts) {
     }
 
     var seenLinks = ingest_buildExistingLinkSet_();
+    var seenTitleKeys = new Set();
 
     var allRowsToWrite = [];
     var maxRuntimeMs = Number(opts.maxRuntimeMs || ING_CFG.INGEST_MAX_RUNTIME_MS || 0);
@@ -643,6 +654,11 @@ function ingest_importRSS_(daysBack, opts) {
 
             var blob = (title + " " + desc).toLowerCase();
 
+            if (ingest_shouldSkipAiNoise_(feedObj.url, title, desc)) {
+              stats.skippedAiNoise++;
+              return;
+            }
+
             var theme = "";
             var poi = "";
             var matchedKeywords = [];
@@ -657,6 +673,15 @@ function ingest_importRSS_(daysBack, opts) {
                 stats.skippedNoMatch++;
                 return;
               }
+            }
+
+            var titleKey = ingest_buildTitleDedupKey_(title);
+            if (titleKey) {
+              if (seenTitleKeys.has(titleKey)) {
+                stats.skippedDuplicate++;
+                return;
+              }
+              seenTitleKeys.add(titleKey);
             }
 
             allRowsToWrite.push([
@@ -715,6 +740,21 @@ function ingest_buildExistingLinkSet_() {
   });
   return set;
 }
+
+
+function ingest_buildTitleDedupKey_(title) {
+  var t = String(title || "").toLowerCase();
+  if (!t) return "";
+  t = t
+    .replace(/&amp;/g, " and ")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/(^|\s)(the|a|an|to|for|of|on|in|with|at|by|from|how|why|what|when|where)(\s|$)/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!t) return "";
+  return t.slice(0, 180);
+}
+
 
 /* ========= KEYWORDS / MATCHING ========= */
 
@@ -827,6 +867,42 @@ function ingest_fixGoogleNewsRssUrl_(url) {
     "&gl=" + encodeURIComponent(gl) +
     "&ceid=" + encodeURIComponent(ceid)
   );
+}
+
+function ingest_shouldSkipAiNoise_(feedUrl, title, desc) {
+  var query = ingest_getGoogleNewsQuery_(feedUrl);
+  if (!query) return false;
+
+  var queryLower = String(query || "").toLowerCase();
+  if (!ingest_queryLooksAiFocused_(queryLower)) return false;
+
+  var text = (String(title || "") + " " + String(desc || "")).toLowerCase();
+
+  var hasImpactSignal = /\b(worker|workers|workforce|workplace|employment|job|jobs|hiring|wages?|reskilling|upskilling|training|productivity|labou?r|union|regulat(?:ion|ory)|policy|tripartite|employer|employee|occupations?)\b/i.test(text);
+  if (hasImpactSignal) return false;
+
+  var looksLikeHypeUpdate = /\b(announces?|launch(?:es|ed)?|unveil(?:s|ed)?|rolls?\s+out|introduc(?:es|ed)|major\s+update|feature\s+update|new\s+model|new\s+tool|version\s+\d|funding|valuation|startup\s+raises?|battle\s+heats\s+up|race\s+heats\s+up)\b/i.test(text);
+
+  return looksLikeHypeUpdate;
+}
+
+function ingest_getGoogleNewsQuery_(url) {
+  var raw = String(url || "").trim();
+  if (!/^https?:\/\/news\.google\.com\/rss\/search/i.test(raw)) return "";
+  var m = raw.match(/[?&]q=([^&]*)/i);
+  if (!m) return "";
+  var q = m[1] || "";
+  try {
+    return decodeURIComponent(String(q).replace(/\+/g, "%20"));
+  } catch (e) {
+    return String(q || "");
+  }
+}
+
+function ingest_queryLooksAiFocused_(queryLower) {
+  var q = String(queryLower || "");
+  if (!q) return false;
+  return /(^|[^a-z])(ai|artificial\s+intelligence|gen\s*ai|generative\s+ai|llm|large\s+language\s+model)([^a-z]|$)/i.test(q);
 }
 
 /* ========= RSS/ATOM PARSING ========= */

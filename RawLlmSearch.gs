@@ -9,6 +9,7 @@ const WEEKLY_PICKS_LLM_GUIDE_TEXT = [
   "",
   "Goal:",
   "Given ONE news article (title + url + date + source + text/snippet + existing Theme/POI labels), decide if it is suitable for a weekly workforce/workplace/future-of-work horizon scan. Prefer structural/futures signals, evidence-backed reporting, and clear “levers” (policy/employer/institution actions). Avoid pure politics, celebrity gossip, stock/earnings-only pieces, and generic career self-help.",
+  "For AI-related stories, prioritize real workforce/workplace impact, policy implications, skills demand shifts, adoption outcomes, or operational lessons relevant to MOM. Skip hype-only AI product updates (e.g., model launches, coding tool feature drops, funding chatter) unless they include concrete labour-market or workplace implications.",
   "",
   "The Theme/POI labels are already assigned; DO NOT re-classify or change them. Focus on scoring and recommendation only.",
   "",
@@ -21,6 +22,7 @@ const WEEKLY_PICKS_LLM_GUIDE_TEXT = [
   "1) topic_relevance must be >= 2 (0–3 scale)",
   "2) article is not primarily unrelated politics/celebrity/earnings-only",
   "3) has at least ONE of: lever OR credible evidence OR clear workforce/workplace policy implication",
+  "4) if AI-related, it must include concrete labour-market/workplace/policy implications (not just product news)",
   "",
   "topic_relevance scale:",
   "0 = not about workforce/workplace/future-of-work",
@@ -96,6 +98,7 @@ const RAW_LLM_GUIDE_TEXT = [
   "",
   "Goal:",
   "Given ONE news article (title + url + date + source + text/snippet + existing Theme/POI labels), decide if it is suitable for a weekly workforce/workplace/future-of-work horizon scan. Prefer structural/futures signals, evidence-backed reporting, and clear “levers” (policy/employer/institution actions). Avoid pure politics, celebrity gossip, stock/earnings-only pieces, and generic career self-help.",
+  "For AI-related stories, prioritize real workforce/workplace impact, policy implications, skills demand shifts, adoption outcomes, or operational lessons relevant to MOM. Skip hype-only AI product updates (e.g., model launches, coding tool feature drops, funding chatter) unless they include concrete labour-market or workplace implications.",
   "",
   "The Theme/POI labels are already assigned; DO NOT re-classify or change them. Focus on scoring and recommendation only.",
   "",
@@ -108,6 +111,7 @@ const RAW_LLM_GUIDE_TEXT = [
   "1) topic_relevance must be >= 2 (0–3 scale)",
   "2) article is not primarily unrelated politics/celebrity/earnings-only",
   "3) has at least ONE of: lever OR credible evidence OR clear workforce/workplace policy implication",
+  "4) if AI-related, it must include concrete labour-market/workplace/policy implications (not just product news)",
   "",
   "topic_relevance scale:",
   "0 = not about workforce/workplace/future-of-work",
@@ -183,6 +187,7 @@ const RAW_LLM_SCORE_ONLY_GUIDE_TEXT = [
   "",
   "Goal:",
   "Given ONE news article (title + url + date + source + text/snippet + existing Theme/POI labels), decide if it is suitable for a weekly workforce/workplace/future-of-work horizon scan. Prefer structural/futures signals, evidence-backed reporting, and clear “levers” (policy/employer/institution actions). Avoid pure politics, celebrity gossip, stock/earnings-only pieces, and generic career self-help.",
+  "For AI-related stories, prioritize real workforce/workplace impact, policy implications, skills demand shifts, adoption outcomes, or operational lessons relevant to MOM. Skip hype-only AI product updates (e.g., model launches, coding tool feature drops, funding chatter) unless they include concrete labour-market or workplace implications.",
   "",
   "The Theme/POI labels are already assigned; DO NOT re-classify or change them. Focus on scoring and recommendation only.",
   "",
@@ -195,6 +200,7 @@ const RAW_LLM_SCORE_ONLY_GUIDE_TEXT = [
   "1) topic_relevance must be >= 2 (0–3 scale)",
   "2) article is not primarily unrelated politics/celebrity/earnings-only",
   "3) has at least ONE of: lever OR credible evidence OR clear workforce/workplace policy implication",
+  "4) if AI-related, it must include concrete labour-market/workplace/policy implications (not just product news)",
   "",
   "topic_relevance scale:",
   "0 = not about workforce/workplace/future-of-work",
@@ -376,6 +382,7 @@ function ui_runRawArticlesLlmRank_v2(payload) {
     const fetchText = payload?.fetchText === true;
     const scoreFetchText = fetchText;
     const sectorBy = raw_normalizeSectorBy_(payload?.sectorBy);
+    const onlyMissingLlm = payload?.onlyMissingLlm === true;
 
     const raw = ui_getRawArticles_bootstrap_v1();
     if (!raw || raw.ok !== true) {
@@ -434,6 +441,11 @@ function ui_runRawArticlesLlmRank_v2(payload) {
           }),
           row_index: idx
         });
+        return;
+      }
+
+      if (onlyMissingLlm) {
+        pendingRows.push({ row, row_index: idx, sector: raw_getRowSectorKey_(row, sectorBy) });
         return;
       }
 
