@@ -343,6 +343,9 @@ function ui_rereadRescoreAllRawArticles_v1(payload) {
   if (typeof ui_clearRawArticlesLlmRankCache_v1 === "function") {
     ui_clearRawArticlesLlmRankCache_v1();
   }
+  if (typeof raw_clearLlmRankProgress_ === "function") {
+    raw_clearLlmRankProgress_();
+  }
 
   var prompt = String((payload && payload.prompt) || "").trim();
   if (!prompt) {
@@ -351,10 +354,16 @@ function ui_rereadRescoreAllRawArticles_v1(payload) {
       : "Score each article for executive horizon-scanning relevance and set publish_recommendation to publish, maybe, or skip.";
   }
 
+  var fetchText = true;
+  if (payload && Object.prototype.hasOwnProperty.call(payload, "fetchText")) {
+    fetchText = payload.fetchText !== false;
+  }
+
   var llm = ui_runRawArticlesLlmRank_v2({
     prompt: prompt,
     maxRows: 0,
-    fetchText: false,
+    fetchText: fetchText,
+    onlyMissingLlm: true,
     sectorBy: "theme",
     timeBudgetMs: 45000
   });
@@ -374,7 +383,7 @@ function ui_rereadRescoreAllRawArticles_v1(payload) {
 
   return {
     ok: true,
-    message: "Re-read and rescore all articles started.",
+    message: (fetchText ? "Re-read and rescore all articles started." : "Rescore all articles started (without re-read)."),
     llm: llm,
     _sig: "IngestService.ui_rereadRescoreAllRawArticles_v1 @ 2026-02-20"
   };

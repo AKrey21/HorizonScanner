@@ -382,6 +382,7 @@ function ui_runRawArticlesLlmRank_v2(payload) {
     const fetchText = payload?.fetchText === true;
     const scoreFetchText = fetchText;
     const sectorBy = raw_normalizeSectorBy_(payload?.sectorBy);
+    const onlyMissingLlm = payload?.onlyMissingLlm === true;
 
     const raw = ui_getRawArticles_bootstrap_v1();
     if (!raw || raw.ok !== true) {
@@ -440,6 +441,11 @@ function ui_runRawArticlesLlmRank_v2(payload) {
           }),
           row_index: idx
         });
+        return;
+      }
+
+      if (onlyMissingLlm) {
+        pendingRows.push({ row, row_index: idx, sector: raw_getRowSectorKey_(row, sectorBy) });
         return;
       }
 
