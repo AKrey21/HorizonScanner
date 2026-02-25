@@ -177,7 +177,7 @@ function repo_getFeedsMaxCol_(map) {
   return cols.length ? Math.max(...cols) : 5;
 }
 
-// --- THEME RULES (A:Theme B:POI C:Keywords D:Active) ---
+// --- THEME RULES (A:Theme B:POI C:Keywords D:Active E:Exclude Keywords) ---
 function repo_getActiveThemeRules_() {
   const sh = repo_getSheetOrThrow_(repo_getControlSheetName_());
   const lastRow = sh.getLastRow();
@@ -189,7 +189,9 @@ function repo_getActiveThemeRules_() {
 
   if (lastRow < startRow) return [];
 
-  const rows = sh.getRange(startRow, 1, lastRow - startRow + 1, 4).getValues();
+  // Read 5 columns (E = Exclude Keywords; safe even if sheet has only 4 cols)
+  const numCols = Math.max(5, sh.getLastColumn());
+  const rows = sh.getRange(startRow, 1, lastRow - startRow + 1, Math.min(numCols, 5)).getValues();
 
   return rows
     .filter(r => {
@@ -218,6 +220,18 @@ function repo_getActiveThemeRules_() {
             .filter(x => x.re)
         : [];
 
-      return { theme, poi, keywords, keywordRegexes };
+      // Column E: Exclude / negative keywords (optional)
+      const excludeRaw = String(r[4] || "").trim();
+      const excludeKeywords = excludeRaw
+        ? excludeRaw.split(/[,;\n]/g).map(s => s.trim().toLowerCase()).filter(Boolean)
+        : [];
+
+      const excludeRegexes = (typeof ingest_buildKeywordRegex_ === "function")
+        ? excludeKeywords
+            .map(k => ({ k, re: ingest_buildKeywordRegex_(k) }))
+            .filter(x => x.re)
+        : [];
+
+      return { theme, poi, keywords, keywordRegexes, excludeKeywords, excludeRegexes };
     });
 }

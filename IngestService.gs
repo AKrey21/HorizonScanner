@@ -22,7 +22,16 @@ var ING_CFG = {
   INGEST_DAILY_DAYS_BACK:   7,
   INGEST_PRUNE_DAYS:        7,
   INGEST_MAX_FEED_XML_CHARS: 1200000,
-  INGEST_MAX_ENTRIES_PER_FEED: 80
+  INGEST_MAX_ENTRIES_PER_FEED: 80,
+  // Article body enrichment — fetch full text for articles that didn't match keywords from RSS snippet alone
+  INGEST_ENRICH_BORDERLINE:      true,
+  INGEST_ENRICH_MAX_ARTICLES:    30,
+  INGEST_ENRICH_MIN_BUDGET_MS:   30000,
+  INGEST_ENRICH_FETCH_TIMEOUT_MS: 8000,
+  // LLM relevance pre-filter — ask AI to gate-check matched articles before writing
+  INGEST_LLM_PREFILTER:          true,
+  INGEST_LLM_PREFILTER_BATCH:    15,
+  INGEST_LLM_PREFILTER_MIN_BUDGET_MS: 20000
 };
 
 /* ========= UI ENDPOINTS ========= */
@@ -453,6 +462,10 @@ function ingest_importRSS_(daysBack, opts) {
     skippedNoMatch: 0,
     skippedMissingFields: 0,
     skippedAiNoise: 0,
+    enrichedAttempted: 0,
+    enrichedRecovered: 0,
+    llmPrefilterChecked: 0,
+    llmPrefilterRemoved: 0,
     stoppedEarly: false,
     runtimeMs: 0
   };
@@ -498,6 +511,7 @@ function ingest_importRSS_(daysBack, opts) {
     var seenTitleKeys = new Set();
 
     var allRowsToWrite = [];
+    var pendingEnrich = [];   // articles with no keyword match — candidates for body-text enrichment
     var maxRuntimeMs = Number(opts.maxRuntimeMs || ING_CFG.INGEST_MAX_RUNTIME_MS || 0);
     var batchSize = Math.max(1, ING_CFG.INGEST_FETCH_BATCH_SIZE || 1);
 
@@ -672,6 +686,13 @@ function ingest_importRSS_(daysBack, opts) {
               matchedKeywords = detected[2];
 
               if (!theme) {
+                // No match from RSS title+desc — queue for body-text enrichment if enabled
+                if (ING_CFG.INGEST_ENRICH_BORDERLINE && pendingEnrich.length < (ING_CFG.INGEST_ENRICH_MAX_ARTICLES || 30)) {
+                  pendingEnrich.push({
+                    title: title, rawLink: rawLink, linkKey: linkKey,
+                    pubDateText: pubDateText, source: source, desc: desc
+                  });
+                }
                 stats.skippedNoMatch++;
                 return;
               }
@@ -709,6 +730,51 @@ function ingest_importRSS_(daysBack, opts) {
       });
     }
 
+    /* ── Phase 2: Enrich borderline articles by fetching full body text ── */
+    if (pendingEnrich.length > 0 && ING_CFG.INGEST_ENRICH_BORDERLINE) {
+      var budgetLeft = maxRuntimeMs ? maxRuntimeMs - (Date.now() - t0) : Infinity;
+      var minBudget = Number(ING_CFG.INGEST_ENRICH_MIN_BUDGET_MS || 30000);
+      if (budgetLeft > minBudget) {
+        try {
+          var enrichResult = ingest_enrichBorderlineArticles_(pendingEnrich, themeRules, seenTitleKeys, t0, maxRuntimeMs);
+          if (enrichResult.rows.length) {
+            allRowsToWrite = allRowsToWrite.concat(enrichResult.rows);
+            stats.imported += enrichResult.rows.length;
+            stats.skippedNoMatch -= enrichResult.rows.length;
+          }
+          stats.enrichedAttempted = enrichResult.attempted;
+          stats.enrichedRecovered = enrichResult.rows.length;
+          if (enrichResult.errors.length) {
+            errors = errors.concat(enrichResult.errors.slice(0, 10));
+          }
+        } catch (enrichErr) {
+          errors.push("Enrichment phase error: " + (enrichErr && enrichErr.message ? enrichErr.message : String(enrichErr)));
+        }
+      }
+    }
+
+    /* ── Phase 3: LLM relevance pre-filter ── */
+    if (allRowsToWrite.length > 0 && ING_CFG.INGEST_LLM_PREFILTER) {
+      var budgetLeft2 = maxRuntimeMs ? maxRuntimeMs - (Date.now() - t0) : Infinity;
+      var minBudget2 = Number(ING_CFG.INGEST_LLM_PREFILTER_MIN_BUDGET_MS || 20000);
+      if (budgetLeft2 > minBudget2) {
+        try {
+          var filterResult = ingest_llmPrefilterArticles_(allRowsToWrite, t0, maxRuntimeMs);
+          stats.llmPrefilterChecked = filterResult.checked;
+          stats.llmPrefilterRemoved = filterResult.removed;
+          if (filterResult.filtered.length < allRowsToWrite.length) {
+            stats.imported -= (allRowsToWrite.length - filterResult.filtered.length);
+            allRowsToWrite = filterResult.filtered;
+          }
+          if (filterResult.errors.length) {
+            errors = errors.concat(filterResult.errors.slice(0, 5));
+          }
+        } catch (llmErr) {
+          errors.push("LLM pre-filter error: " + (llmErr && llmErr.message ? llmErr.message : String(llmErr)));
+        }
+      }
+    }
+
     if (allRowsToWrite.length) {
       repo_appendRawArticles_(allRowsToWrite);
     }
@@ -719,6 +785,8 @@ function ingest_importRSS_(daysBack, opts) {
       ok: true,
       message: "RSS import complete: imported " + stats.imported + " articles from " +
         stats.feedsProcessed + "/" + stats.feedsActive + " active feeds in " + ms + "ms." +
+        (stats.enrichedRecovered ? " (" + stats.enrichedRecovered + " recovered via body-text enrichment.)" : "") +
+        (stats.llmPrefilterRemoved ? " (" + stats.llmPrefilterRemoved + " removed by LLM relevance filter.)" : "") +
         (stats.stoppedEarly ? " (Stopped early to avoid execution time limit.)" : ""),
       stats: stats,
       errors: errors.slice(0, 50),
@@ -799,6 +867,18 @@ function ingest_detectFromRules_(textLower, rules) {
 
   for (var i = 0; i < rules.length; i++) {
     var r = rules[i];
+
+    // Check exclusion keywords first — if any match, skip this rule entirely
+    var excludeRegs = r.excludeRegexes || [];
+    var excluded = false;
+    for (var e = 0; e < excludeRegs.length; e++) {
+      if (excludeRegs[e].re.test(textLower)) {
+        excluded = true;
+        break;
+      }
+    }
+    if (excluded) continue;
+
     var score = 0;
     var hits = [];
 
@@ -857,6 +937,194 @@ function ingest_buildKeywordRegex_(kw) {
 
 function ingest_normalizeLink_(link) {
   return normalizeLink_(link);
+}
+
+/* ========= ARTICLE BODY ENRICHMENT =========
+ * Fetches full HTML for articles that didn't match any keyword from RSS title+desc,
+ * re-runs keyword matching with the enriched body text, and returns newly qualifying articles.
+ */
+function ingest_enrichBorderlineArticles_(candidates, themeRules, seenTitleKeys, t0, maxRuntimeMs) {
+  var result = { rows: [], attempted: 0, errors: [] };
+  if (!candidates || !candidates.length) return result;
+
+  var timeout = Number(ING_CFG.INGEST_ENRICH_FETCH_TIMEOUT_MS || 8000);
+  var batchSize = 10; // fetch 10 URLs at a time
+
+  for (var start = 0; start < candidates.length; start += batchSize) {
+    // Check runtime budget
+    if (maxRuntimeMs && (Date.now() - t0) > (maxRuntimeMs - Number(ING_CFG.INGEST_ENRICH_MIN_BUDGET_MS || 15000))) {
+      break;
+    }
+
+    var batch = candidates.slice(start, start + batchSize);
+    var requests = batch.map(function (c) {
+      return {
+        url: c.rawLink,
+        muteHttpExceptions: true,
+        followRedirects: true,
+        timeout: timeout,
+        headers: { "User-Agent": "Mozilla/5.0" }
+      };
+    });
+
+    var responses;
+    try {
+      responses = UrlFetchApp.fetchAll(requests);
+    } catch (batchErr) {
+      result.errors.push("Enrich batch fetch failed: " + (batchErr.message || String(batchErr)));
+      continue;
+    }
+
+    responses.forEach(function (resp, idx) {
+      var c = batch[idx];
+      result.attempted++;
+
+      try {
+        var code = resp.getResponseCode();
+        if (code < 200 || code >= 300) return;
+
+        var html = String(resp.getContentText() || "");
+        if (!html || html.length < 200) return;
+
+        // Extract readable body text (reuse helper from articlefetch.gs)
+        var bodyText = "";
+        if (typeof extractReadableText_ === "function") {
+          bodyText = extractReadableText_(html);
+        } else {
+          // Minimal fallback: strip tags
+          bodyText = html.replace(/<script[\s\S]*?<\/script>/gi, " ")
+            .replace(/<style[\s\S]*?<\/style>/gi, " ")
+            .replace(/<[^>]+>/g, " ")
+            .replace(/\s+/g, " ").trim();
+          if (bodyText.length > 8000) bodyText = bodyText.slice(0, 8000);
+        }
+
+        if (!bodyText || bodyText.length < 50) return;
+
+        // Re-run keyword matching with enriched text
+        var enrichedBlob = (c.title + " " + (c.desc || "") + " " + bodyText).toLowerCase();
+        var detected = ingest_detectFromRules_(enrichedBlob, themeRules);
+        var theme = detected[0];
+        var poi = detected[1];
+        var matchedKeywords = detected[2];
+
+        if (!theme) return;
+
+        // Title dedup check
+        try {
+          var titleKey = ingest_buildTitleDedupKey_(c.title);
+          if (titleKey && seenTitleKeys.has(titleKey)) return;
+          if (titleKey) seenTitleKeys.add(titleKey);
+        } catch (e) {}
+
+        result.rows.push([
+          c.title,
+          c.rawLink,
+          c.pubDateText,
+          c.source,
+          theme,
+          poi,
+          matchedKeywords.join(", ")
+        ]);
+      } catch (e) {
+        // Non-fatal: skip this article
+      }
+    });
+  }
+
+  return result;
+}
+
+/* ========= LLM RELEVANCE PRE-FILTER =========
+ * Sends matched articles to AI for a quick YES/NO relevance check.
+ * Filters out articles where keyword match was coincidental (e.g. "training" in sports context).
+ */
+function ingest_llmPrefilterArticles_(rows, t0, maxRuntimeMs) {
+  var result = { filtered: rows, checked: 0, removed: 0, errors: [] };
+
+  // Bail if AI functions are unavailable
+  if (typeof aiGenerateText_ !== "function") {
+    result.errors.push("aiGenerateText_ not available; skipping LLM pre-filter.");
+    return result;
+  }
+
+  var batchSize = Math.max(5, Math.min(20, Number(ING_CFG.INGEST_LLM_PREFILTER_BATCH || 15)));
+  var keep = [];
+  var minBudget = Number(ING_CFG.INGEST_LLM_PREFILTER_MIN_BUDGET_MS || 10000);
+
+  for (var start = 0; start < rows.length; start += batchSize) {
+    // Check runtime budget before each batch
+    if (maxRuntimeMs && (Date.now() - t0) > (maxRuntimeMs - minBudget)) {
+      // No more time — keep remaining articles unfiltered
+      for (var r = start; r < rows.length; r++) keep.push(rows[r]);
+      break;
+    }
+
+    var batch = rows.slice(start, start + batchSize);
+    var promptLines = [
+      "You are a relevance filter for a workforce/workplace policy horizon-scanning system",
+      "for Singapore's Ministry of Manpower (MOM).",
+      "",
+      "For each numbered article, respond YES if it meaningfully relates to:",
+      "- workforce, workplace, employment, or labour policy",
+      "- skills development, training, reskilling (in a jobs/career context)",
+      "- industrial relations, wages, hiring, layoffs",
+      "- occupational safety & health",
+      "- labour market trends or forecasts",
+      "in ANY country (not just Singapore).",
+      "",
+      "Respond NO if the keyword match appears coincidental (e.g. 'training' about sports/pets,",
+      "'union' about a political union, 'platform' about a tech product, 'labour' about childbirth).",
+      "",
+      "Articles:"
+    ];
+
+    batch.forEach(function (row, idx) {
+      // row: [title, link, date, source, theme, poi, matchedKeywords]
+      promptLines.push((idx + 1) + ". " + String(row[0] || "") + " [Keywords: " + String(row[6] || "") + "]");
+    });
+
+    promptLines.push("");
+    promptLines.push("Respond ONLY as numbered lines like:");
+    promptLines.push("1: YES");
+    promptLines.push("2: NO");
+
+    try {
+      var response = aiGenerateText_(promptLines.join("\n"), {
+        temperature: 0.1,
+        maxOutputTokens: Math.max(100, batch.length * 10)
+      });
+
+      // Parse YES/NO responses
+      var verdicts = {};
+      var lines = String(response || "").split(/\n/);
+      lines.forEach(function (line) {
+        var m = line.match(/^\s*(\d+)\s*[:.\-]\s*(YES|NO)\s*$/i);
+        if (m) {
+          verdicts[Number(m[1])] = String(m[2]).toUpperCase();
+        }
+      });
+
+      batch.forEach(function (row, idx) {
+        var num = idx + 1;
+        result.checked++;
+        var verdict = verdicts[num];
+        // Default to YES (keep) if LLM didn't return a clear answer
+        if (verdict === "NO") {
+          result.removed++;
+        } else {
+          keep.push(row);
+        }
+      });
+    } catch (llmErr) {
+      // On LLM error, keep all articles in this batch (fail open)
+      result.errors.push("LLM pre-filter batch error: " + (llmErr.message || String(llmErr)));
+      batch.forEach(function (row) { keep.push(row); });
+    }
+  }
+
+  result.filtered = keep;
+  return result;
 }
 
 /* ========= GOOGLE NEWS RSS URL FIX ========= */
