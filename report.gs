@@ -26,8 +26,7 @@ function ui_generateFuturescanReportFromLinks(linksText) {
     includePdf
   });
 
-  const tz = Session.getScriptTimeZone();
-  const weekLabel = Utilities.formatDate(new Date(), tz, "dd MMM yyyy");
+  const weekLabel = rpt_getWeekOfMondayLabel_(new Date());
 
   return buildFuturescansPreviewHtml_(topics, weekLabel);
 }
@@ -182,9 +181,8 @@ function rpt_isLlmRecommended_(llm) { return isLlmRecommended_(llm); }
 function ui_buildOutlookEmlFromLinks_v1(linksText) {
   const topics = rpt_buildTopicsFromLinks_(linksText, { includePdf: false });
 
-  const tz = Session.getScriptTimeZone();
-  const weekLabel = Utilities.formatDate(new Date(), tz, "dd MMM yyyy");
-  const subject = `FutureScans@MOM — Week of ${weekLabel}`;
+  const weekLabel = rpt_getWeekOfMondayLabel_(new Date());
+  const subject = `FutureScans@MOM: Week of ${weekLabel}`;
 
   const htmlBody = buildFuturescansEmailHtml_v1_(topics, weekLabel);
 
@@ -211,9 +209,8 @@ function ui_buildOutlookEmlFromLinks_v1(linksText) {
 function ui_buildOutlookEmlFromLinks_v2(linksText) {
   const topics = rpt_buildTopicsFromLinks_(linksText, { includePdf: false });
 
-  const tz = Session.getScriptTimeZone();
-  const weekLabel = Utilities.formatDate(new Date(), tz, "dd MMM yyyy");
-  const subject = `FutureScans@MOM — Week of ${weekLabel}`;
+  const weekLabel = rpt_getWeekOfMondayLabel_(new Date());
+  const subject = `FutureScans@MOM: Week of ${weekLabel}`;
 
   const pkg = buildFuturescansEmailPackage_v3_(subject, topics, weekLabel, {
     makePdf: true,
@@ -257,4 +254,19 @@ function ui_debugBanner_v2() {
   } catch (e) {
     return { ok: false, reason: String(e && e.message ? e.message : e) };
   }
+}
+
+function rpt_getWeekOfMondayLabel_(dateValue) {
+  const tz = Session.getScriptTimeZone();
+  const monday = rpt_startOfWeekMonday_(dateValue, tz);
+  return Utilities.formatDate(monday, tz, "dd MMM yyyy");
+}
+
+function rpt_startOfWeekMonday_(dateValue, tz) {
+  const source = dateValue instanceof Date ? dateValue : new Date(dateValue || Date.now());
+  const safeDate = new Date(source.getTime());
+  const isoDay = Number(Utilities.formatDate(safeDate, tz, "u")) || 1; // Mon=1 ... Sun=7
+  const offset = (isoDay + 6) % 7;
+  safeDate.setDate(safeDate.getDate() - offset);
+  return safeDate;
 }
