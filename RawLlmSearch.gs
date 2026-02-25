@@ -346,10 +346,11 @@ function ui_runRawArticlesLlmRank_v2(payload) {
     });
     const sectorOrder = Array.from(sectors.keys()).sort((a, b) => a.localeCompare(b));
 
-    let sectorCursor = sameJob ? Number(progress?.sectorCursor || 0) : 0;
-    let nextIndex = sameJob ? Number(progress?.nextIndex || 0) : 0;
-    if (!Number.isFinite(sectorCursor) || sectorCursor < 0) sectorCursor = 0;
-    if (!Number.isFinite(nextIndex) || nextIndex < 0) nextIndex = 0;
+    // Always start from cursor 0: previously-scored articles are already excluded
+    // from pendingRows (via sheet data), so the sector list changes between runs.
+    // Restoring a saved cursor/index into a different ordering would skip sectors.
+    let sectorCursor = 0;
+    let nextIndex = 0;
 
     while (sectorCursor < sectorOrder.length) {
       const currentSector = sectorOrder[sectorCursor] || "Unspecified";
@@ -434,7 +435,7 @@ function ui_runRawArticlesLlmRank_v2(payload) {
     if (sectorCursor < sectorOrder.length) {
       const currentSector = sectorOrder[sectorCursor] || "Unspecified";
       try {
-        raw_writeScoredLlmToRawSheet_(scored);
+        raw_writeScoredLlmToRawSheet_(scoredThisRun);
       } catch (err) {
         errors.push(`Sheet write warning: ${String(err?.message || err)}`);
       }
@@ -446,7 +447,7 @@ function ui_runRawArticlesLlmRank_v2(payload) {
         sectorCursor,
         nextIndex,
         promptChars,
-        scored,
+        scored: scoredThisRun,
         errors: errors.slice(0, 50)
       });
       return {
@@ -506,7 +507,7 @@ function ui_runRawArticlesLlmRank_v2(payload) {
       savedAt: new Date().toISOString()
     };
     try {
-      raw_writeScoredLlmToRawSheet_(scored);
+      raw_writeScoredLlmToRawSheet_(scoredThisRun);
     } catch (err) {
       errors.push(`Sheet write warning: ${String(err?.message || err)}`);
     }
@@ -708,12 +709,57 @@ function raw_writeScoredLlmToRawSheet_(scoredItems) {
     });
   });
 
-  updates.forEach((u) => {
-    sh.getRange(u.rowNo, llmCols.score, 1, 1).setValue(u.score);
-    sh.getRange(u.rowNo, llmCols.recommendation, 1, 1).setValue(u.recommendation);
-    sh.getRange(u.rowNo, llmCols.summary, 1, 1).setValue(u.summary);
-    sh.getRange(u.rowNo, llmCols.reasons, 1, 1).setValue(u.reasons);
-  });
+  if (!updates.length) return;
+
+  // Sort by row number so contiguous rows can be batched into single setValues calls.
+  updates.sort((a, b) => a.rowNo - b.rowNo);
+
+  // Batch contiguous rows for fewer GAS API calls.
+  // Only safe when the 4 LLM columns are adjacent (no non-LLM columns in between).
+  const colOrder = [llmCols.score, llmCols.recommendation, llmCols.summary, llmCols.reasons];
+  const minCol = Math.min(...colOrder);
+  const maxCol = Math.max(...colOrder);
+  const colSpan = maxCol - minCol + 1;
+  const colsAreContiguous = colSpan === 4;
+
+  let batchStart = 0;
+  while (batchStart < updates.length) {
+    let batchEnd = batchStart + 1;
+    if (colsAreContiguous) {
+      while (batchEnd < updates.length && updates[batchEnd].rowNo === updates[batchEnd - 1].rowNo + 1) {
+        batchEnd += 1;
+      }
+    }
+
+    const batchLen = batchEnd - batchStart;
+    const firstRow = updates[batchStart].rowNo;
+
+    if (colsAreContiguous && batchLen >= 2) {
+      // Batch write: single setValues call for the contiguous block
+      const values = [];
+      for (let i = batchStart; i < batchEnd; i += 1) {
+        const u = updates[i];
+        const rowVals = new Array(4).fill("");
+        rowVals[llmCols.score - minCol] = u.score;
+        rowVals[llmCols.recommendation - minCol] = u.recommendation;
+        rowVals[llmCols.summary - minCol] = u.summary;
+        rowVals[llmCols.reasons - minCol] = u.reasons;
+        values.push(rowVals);
+      }
+      sh.getRange(firstRow, minCol, batchLen, 4).setValues(values);
+    } else {
+      // Non-contiguous LLM columns or single row: individual setValue calls
+      for (let i = batchStart; i < batchEnd; i += 1) {
+        const u = updates[i];
+        sh.getRange(u.rowNo, llmCols.score, 1, 1).setValue(u.score);
+        sh.getRange(u.rowNo, llmCols.recommendation, 1, 1).setValue(u.recommendation);
+        sh.getRange(u.rowNo, llmCols.summary, 1, 1).setValue(u.summary);
+        sh.getRange(u.rowNo, llmCols.reasons, 1, 1).setValue(u.reasons);
+      }
+    }
+
+    batchStart = batchEnd;
+  }
 }
 
 function raw_findHeaderIndex_(headerValues, names) {
