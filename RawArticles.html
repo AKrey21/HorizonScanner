@@ -1825,7 +1825,7 @@
 
         raw_runRpc(
           "Fresh search step 2/3 (import)",
-          (gs) => gs.ui_importRSS_14days_v1(),
+          (gs) => gs.ui_importRSS_7days_v2(),
           (importRes) => {
             if (!importRes || importRes.ok !== true) {
               raw_setBusyUI(false);

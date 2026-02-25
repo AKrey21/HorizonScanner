@@ -267,7 +267,7 @@ function ui_freshSearchRawArticles_14days_v1() {
     }
   }
 
-  var ingestRes = ingest_importRSS_(14);
+  var ingestRes = ingest_importRSS_(7);
   ingestRes.reset = resetInfo;
 
   if (ingestRes && ingestRes.ok && ingestRes.stats && Number(ingestRes.stats.imported || 0) > 0) {
