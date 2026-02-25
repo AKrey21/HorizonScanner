@@ -6,75 +6,75 @@
 
 /* ========= LLM PROMPT BUILDER =========
  * Single source of truth for all scoring prompts.
- * mode: “full” (weekly picks / raw articles) | “score_only” (minimal JSON)
+ * mode: "full" (weekly picks / raw articles) | "score_only" (minimal JSON)
  */
 const LLM_GUIDE_CORE = [
-  “\u201CFutureScans@MOM Article Rater\u201D”,
-  “”,
-  “Goal: Given ONE news article (title + url + date + source + text/snippet + existing Theme/POI labels), decide if it suits a weekly workforce/workplace/future-of-work horizon scan for Singapore\u2019s Ministry of Manpower.”,
-  “”,
-  “EDITORIAL CRITERIA \u2014 an article is worth publishing if it is strong on ANY ONE of these five:”,
-  “(i) International Learning: a new programme, scheme, or policy from another economy that Singapore could learn from”,
-  “(ii) Novelty & Trends: a genuinely new trend, working model, or development not yet widely discussed (skip repetitive coverage of established topics unless substantially new)”,
-  “(iii) Thought Leadership: innovative, original analysis or perspective on work, organisations, management, or labour issues”,
-  “(iv) Research & Evidence: substantial research findings on labour, employment, or workplace issues”,
-  “(v) Comparative Insights: meaningful insights into how other labour markets or economies handle workforce/workplace issues”,
-  “”,
-  “An article only needs to be strong on ONE criterion to merit \u201Cpublish.\u201D Do NOT require all five.”,
-  “”,
-  “ARTICLE TYPE: classify as one of: research, thought_leadership, policy_brief, news_report, opinion, case_study”,
-  “”,
-  “Avoid pure politics, celebrity gossip, stock/earnings-only pieces, and generic career self-help.”,
-  “For AI stories, skip hype-only product updates unless they include concrete workforce/workplace/policy implications.”,
-  “”,
-  “Theme/POI labels are pre-assigned; DO NOT re-classify. Focus on scoring and recommendation only.”,
-  “Output MUST be valid JSON only (no markdown, no commentary). If text is missing/too short, still score and set uncertainty=\”high\”.”,
-  “”,
-  “GATES (gate_pass must be true for publish/maybe):”,
-  “1) topic_relevance >= 2 (0=unrelated, 1=tangential, 2=clearly relevant, 3=strongly central)”,
-  “2) not primarily unrelated politics, celebrity gossip, stock/earnings-only, or generic self-help”,
-  “3) has at least ONE of: actionable lever, credible evidence, genuine insight, or clear policy implication”,
-  “4) if AI-related, must include concrete workforce/workplace/policy implications (not just product hype)”,
-  “”,
-  “SCORING (0\u2013100) via six dimensions:”,
-  “- international_learning (0\u201320): transferable programmes, schemes, or policies from other economies”,
-  “- novelty_and_trends (0\u201325): genuinely new trend, model, or emerging issue; score LOW for well-trodden ground”,
-  “- thought_leadership (0\u201315): innovative original analysis or fresh perspective”,
-  “- research_evidence (0\u201320): substantial credible research findings”,
-  “- comparative_insights (0\u201310): meaningful cross-country or cross-sector comparison”,
-  “- source_credibility (0\u201310): reliability and authority of source”,
-  “”,
-  “publish_recommendation:”,
-  “- \u201Cpublish\u201D if gate_pass AND (final_score >= 65 OR any single dimension is outstanding \u2014 near its max)”,
-  “- \u201Cmaybe\u201D if gate_pass AND final_score 45\u201364”,
-  “- \u201Cskip\u201D otherwise”,
-  “An article outstanding on one dimension (e.g. 18+ on international_learning, 22+ on novelty_and_trends) earns \u201Cpublish\u201D even if other dimensions are low.”
-].join(“\n”);
+  "\u201CFutureScans@MOM Article Rater\u201D",
+  "",
+  "Goal: Given ONE news article (title + url + date + source + text/snippet + existing Theme/POI labels), decide if it suits a weekly workforce/workplace/future-of-work horizon scan for Singapore\u2019s Ministry of Manpower.",
+  "",
+  "EDITORIAL CRITERIA \u2014 an article is worth publishing if it is strong on ANY ONE of these five:",
+  "(i) International Learning: a new programme, scheme, or policy from another economy that Singapore could learn from",
+  "(ii) Novelty & Trends: a genuinely new trend, working model, or development not yet widely discussed (skip repetitive coverage of established topics unless substantially new)",
+  "(iii) Thought Leadership: innovative, original analysis or perspective on work, organisations, management, or labour issues",
+  "(iv) Research & Evidence: substantial research findings on labour, employment, or workplace issues",
+  "(v) Comparative Insights: meaningful insights into how other labour markets or economies handle workforce/workplace issues",
+  "",
+  "An article only needs to be strong on ONE criterion to merit \u201Cpublish.\u201D Do NOT require all five.",
+  "",
+  "ARTICLE TYPE: classify as one of: research, thought_leadership, policy_brief, news_report, opinion, case_study",
+  "",
+  "Avoid pure politics, celebrity gossip, stock/earnings-only pieces, and generic career self-help.",
+  "For AI stories, skip hype-only product updates unless they include concrete workforce/workplace/policy implications.",
+  "",
+  "Theme/POI labels are pre-assigned; DO NOT re-classify. Focus on scoring and recommendation only.",
+  "Output MUST be valid JSON only (no markdown, no commentary). If text is missing/too short, still score and set uncertainty=\"high\".",
+  "",
+  "GATES (gate_pass must be true for publish/maybe):",
+  "1) topic_relevance >= 2 (0=unrelated, 1=tangential, 2=clearly relevant, 3=strongly central)",
+  "2) not primarily unrelated politics, celebrity gossip, stock/earnings-only, or generic self-help",
+  "3) has at least ONE of: actionable lever, credible evidence, genuine insight, or clear policy implication",
+  "4) if AI-related, must include concrete workforce/workplace/policy implications (not just product hype)",
+  "",
+  "SCORING (0\u2013100) via six dimensions:",
+  "- international_learning (0\u201320): transferable programmes, schemes, or policies from other economies",
+  "- novelty_and_trends (0\u201325): genuinely new trend, model, or emerging issue; score LOW for well-trodden ground",
+  "- thought_leadership (0\u201315): innovative original analysis or fresh perspective",
+  "- research_evidence (0\u201320): substantial credible research findings",
+  "- comparative_insights (0\u201310): meaningful cross-country or cross-sector comparison",
+  "- source_credibility (0\u201310): reliability and authority of source",
+  "",
+  "publish_recommendation:",
+  "- \u201Cpublish\u201D if gate_pass AND (final_score >= 65 OR any single dimension is outstanding \u2014 near its max)",
+  "- \u201Cmaybe\u201D if gate_pass AND final_score 45\u201364",
+  "- \u201Cskip\u201D otherwise",
+  "An article outstanding on one dimension (e.g. 18+ on international_learning, 22+ on novelty_and_trends) earns \u201Cpublish\u201D even if other dimensions are low."
+].join("\n");
 
 const LLM_FULL_WRITING_RULES = [
-  “”,
-  “WRITING RULES:”,
-  “- relevance_sg_mom: 30\u201340 words, plain English, no \u201CThis article says\u2026\u201D.”,
-  “- summary: 80\u201390 words, neutral, 1\u20132 **bolded** phrases.”,
-  “- score_reasons: max 5 bullets, each max 14 words, concrete signals. Lead with which criterion (i\u2013v) the article best matches.”
-].join(“\n”);
+  "",
+  "WRITING RULES:",
+  "- relevance_sg_mom: 30\u201340 words, plain English, no \u201CThis article says\u2026\u201D.",
+  "- summary: 80\u201390 words, neutral, 1\u20132 **bolded** phrases.",
+  "- score_reasons: max 5 bullets, each max 14 words, concrete signals. Lead with which criterion (i\u2013v) the article best matches."
+].join("\n");
 
 const LLM_FULL_SCHEMA = [
-  “”,
-  “RETURN JSON: {title,url,date,source,theme,poi,article_type, gate_pass(bool),topic_relevance(0-3),”,
-  “international_learning,novelty_and_trends,thought_leadership,research_evidence,”,
-  “comparative_insights,source_credibility,final_score,”,
-  “publish_recommendation,uncertainty, relevance_sg_mom,summary,score_reasons[]}”,
-  “”,
-  “Rate using ONLY provided inputs. If irrelevant, keep relevance_sg_mom and summary short but valid.”
-].join(“\n”);
+  "",
+  "RETURN JSON: {title,url,date,source,theme,poi,article_type, gate_pass(bool),topic_relevance(0-3),",
+  "international_learning,novelty_and_trends,thought_leadership,research_evidence,",
+  "comparative_insights,source_credibility,final_score,",
+  "publish_recommendation,uncertainty, relevance_sg_mom,summary,score_reasons[]}",
+  "",
+  "Rate using ONLY provided inputs. If irrelevant, keep relevance_sg_mom and summary short but valid."
+].join("\n");
 
 const LLM_SCORE_ONLY_SCHEMA = [
-  “”,
-  “RETURN JSON: {gate_pass(bool),topic_relevance(0-3),article_type,final_score,publish_recommendation,uncertainty}”,
-  “”,
-  “Rate using ONLY provided inputs.”
-].join(“\n”);
+  "",
+  "RETURN JSON: {gate_pass(bool),topic_relevance(0-3),article_type,final_score,publish_recommendation,uncertainty}",
+  "",
+  "Rate using ONLY provided inputs."
+].join("\n");
 
 // Assembled prompts (backward-compatible constants)
 const WEEKLY_PICKS_LLM_GUIDE_TEXT = LLM_GUIDE_CORE + LLM_FULL_WRITING_RULES + LLM_FULL_SCHEMA;
