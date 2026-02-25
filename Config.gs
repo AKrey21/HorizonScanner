@@ -19,12 +19,22 @@ const INGEST_PRUNE_DAYS = 14;       // daily raw prune retention window
 function normalizeLink_(url) {
   const s = String(url || "").trim();
   if (!s) return "";
+  // Known tracking / analytics parameters to strip for better dedup
+  const TRACKING_PARAMS = [
+    "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "utm_id",
+    "fbclid", "gclid", "gclsrc", "mc_cid", "mc_eid",
+    "msclkid", "twclid", "igshid", "s", "si"
+  ];
   try {
     const u = new URL(s.replace(/^http:\/\//i, "https://"));
     u.hash = "";
+    TRACKING_PARAMS.forEach(p => u.searchParams.delete(p));
     return u.toString().replace(/\/+$/, "");
   } catch (e) {
-    return s.replace(/^http:\/\//i, "https://").replace(/\/+$/, "");
+    var cleaned = s.replace(/^http:\/\//i, "https://");
+    cleaned = cleaned.replace(/[?&](utm_\w+|fbclid|gclid|gclsrc|mc_[ce]id|msclkid|twclid|igshid)=[^&#]*/g, "");
+    cleaned = cleaned.replace(/\?$/, "").replace(/\?&/, "?");
+    return cleaned.replace(/\/+$/, "");
   }
 }
 

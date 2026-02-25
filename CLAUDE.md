@@ -8,8 +8,8 @@ Built for Ministry of Manpower (MOM) Singapore. Runs as a GAS web app + spreadsh
 ```
 Config.gs ─── shared constants, helpers (normalizeLink_, headerMap_, isLlmRecommended_, safeDateMs_)
      │
-     ├── IngestService.gs ─── RSS feed ingestion pipeline (fetch→parse XML→filter by theme rules→dedup→write)
-     │     └── depends on: StorageRepo_Sheets.gs, AIService.gs
+     ├── IngestService.gs ─── RSS feed ingestion pipeline (fetch→parse XML→filter by theme rules→dedup→enrich→LLM filter→write)
+     │     └── depends on: StorageRepo_Sheets.gs, AIService.gs, articlefetch.gs
      │
      ├── FeedDiscovery.gs ─── Auto-discover RSS feeds from homepage URLs (HTML parsing + AI suggestion)
      │     └── depends on: AIService.gs
@@ -44,7 +44,7 @@ Config.gs ─── shared constants, helpers (normalizeLink_, headerMap_, isLlm
 
 | Sheet | Purpose |
 |-------|---------|
-| `ThemeRules` | Theme/POI/Keywords rules (data starts row 5) |
+| `ThemeRules` | Theme/POI/Keywords/Exclude rules (data starts row 5, col E = exclude keywords) |
 | `RSS Feeds` | Feed URLs with Active checkbox |
 | `Raw Articles` | Ingested articles (title, link, date, source, theme, POI, keywords) |
 | `Weekly Picks` | Curated articles for weekly report |
@@ -88,7 +88,7 @@ Single prompt core (`LLM_GUIDE_CORE`) assembled into 3 variants:
 - `SPREADSHEET_ID` (UI.gs) — Google Sheet ID
 - `THEME_RULES_START_ROW = 5` — ThemeRules data starts at row 5
 - `INGEST_PRUNE_DAYS = 14` — raw article retention
-- `ING_CFG` (IngestService.gs) — ingest tuning (batch size, timeouts, max entries)
+- `ING_CFG` (IngestService.gs) — ingest tuning (batch size, timeouts, max entries, enrichment, LLM pre-filter)
 - `SCORING_GROUP_KEYS` (AIService.gs) — scoring config group names (policy, programme, etc.)
 
 ## Legacy / Archive
