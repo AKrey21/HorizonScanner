@@ -700,7 +700,10 @@ function tryFetchImageBlob_(imgUrl) {
     const res = UrlFetchApp.fetch(imgUrl, {
       followRedirects: true,
       muteHttpExceptions: true,
-      headers: { "User-Agent": "Mozilla/5.0" },
+      headers: {
+        "User-Agent": "Mozilla/5.0",
+        "Accept": "image/jpeg,image/png,image/gif,image/*;q=0.5,*/*;q=0.1"
+      },
       timeout: 15000
     });
 
