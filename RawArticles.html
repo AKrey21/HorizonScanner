@@ -179,15 +179,79 @@
       flex-direction:column;
       gap:10px;
     }
-.side{
-  display:grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap:10px;
-  align-items:start;
-}
-    .side .summaryBar{
-      grid-column:1 / -1;
+    /* ===== Collapsible filter drawer ===== */
+    .filter-drawer{
+      border:1px solid var(--fs-border);
+      border-radius:14px;
+      background: rgba(13,34,71,.92);
+      box-shadow: var(--fs-shadow-soft);
+      overflow:hidden;
     }
+    .filter-drawer > summary{
+      padding:10px 14px;
+      font-size:12px;
+      font-weight:600;
+      color:var(--fs-text);
+      cursor:pointer;
+      list-style:none;
+      display:flex;
+      align-items:center;
+      gap:8px;
+      user-select:none;
+    }
+    .filter-drawer > summary::-webkit-details-marker{ display:none; }
+    .filter-drawer > summary::before{
+      content:"▸";
+      font-size:11px;
+      transition:transform .15s ease;
+      color:var(--fs-muted);
+    }
+    .filter-drawer[open] > summary::before{ transform:rotate(90deg); }
+    .filter-drawer > summary .pill{
+      margin-left:auto;
+    }
+    .filter-body{
+      padding:8px 14px 14px;
+      border-top:1px solid var(--fs-border);
+      display:flex;
+      flex-direction:column;
+      gap:10px;
+    }
+    .filter-row{
+      display:flex;
+      gap:8px;
+      flex-wrap:wrap;
+      align-items:center;
+    }
+    .filter-row > select,
+    .filter-row > input[type="date"]{
+      flex:1 1 130px;
+      min-width:110px;
+    }
+    .filter-field{
+      display:flex;
+      gap:4px;
+      align-items:center;
+      flex:1 1 180px;
+      min-width:140px;
+    }
+    .filter-field > input{ flex:1 1 auto; min-width:0; }
+    .filter-field > .btn{ flex:0 0 auto; padding:10px; }
+    .filter-section-label{
+      font-size:10px;
+      font-weight:600;
+      text-transform:uppercase;
+      letter-spacing:.5px;
+      color:var(--fs-muted-weak);
+      flex:0 0 100%;
+    }
+    .filter-chips{
+      display:flex;
+      flex-wrap:wrap;
+      gap:6px;
+    }
+    .filter-chips:empty{ display:none; }
+    .filter-chips .chips{ display:contents; }
     .content{
       min-height:0;
       display:flex;
@@ -633,99 +697,94 @@
 
   <!-- Split area -->
   <div class="main">
-    <!-- Sidebar -->
-    <div class="side">
-      <div class="summaryBar" id="raw-summary">
-        <span>Active filters: <b>none</b></span>
-        <span class="spacer"></span>
-        <span class="pill" id="raw-resultPill">—</span>
-      </div>
+    <!-- Filter summary (always visible) -->
+    <div class="summaryBar" id="raw-summary">
+      <span>Filters: <b>none</b></span>
+      <span class="spacer"></span>
+      <button class="btn mini" onclick="raw_clear()" title="Clear all filters and sort">Clear all</button>
+      <span class="pill" id="raw-resultPill">—</span>
+    </div>
 
-      <div class="box">
-        <div class="boxHead">
-          <div class="label">Sort + Date range (optional)</div>
-          <button class="btn ghost mini" onclick="raw_quickToday()">Today</button>
-          <button class="btn ghost mini" onclick="raw_resetToTwoWeeksView()">Reset 14d</button>
-        </div>
-        <div class="row">
+    <!-- Collapsible filter drawer -->
+    <details class="filter-drawer" id="raw-filterDrawer">
+      <summary>
+        Filters &amp; Sort
+        <span class="pill" id="raw-filterCountPill" style="font-size:10px;">0 active</span>
+      </summary>
+      <div class="filter-body">
+        <!-- Sort + Date + LLM recommended -->
+        <div class="filter-row">
           <select id="raw-sort">
             <option value="dateDesc">Date (newest)</option>
             <option value="dateAsc">Date (oldest)</option>
-            <option value="sourceAsc">Source (A→Z)</option>
-            <option value="themeAsc">Theme (A→Z)</option>
-            <option value="poiAsc">POI (A→Z)</option>
-            <option value="titleAsc">Title (A→Z)</option>
-            <option value="llmScoreDesc" selected>LLM score (high → low)</option>
+            <option value="sourceAsc">Source (A-Z)</option>
+            <option value="themeAsc">Theme (A-Z)</option>
+            <option value="poiAsc">POI (A-Z)</option>
+            <option value="titleAsc">Title (A-Z)</option>
+            <option value="llmScoreDesc" selected>LLM score (high-low)</option>
           </select>
           <input id="raw-dateFrom" type="date" title="Date from"/>
           <input id="raw-dateTo" type="date" title="Date to"/>
-        </div>
-        <div class="row" style="margin-top:6px;">
-          <label class="chk" style="display:flex; align-items:center; gap:8px;">
-            <input type="checkbox" id="raw-llmRecOnly"/>
+          <button class="btn ghost mini" onclick="raw_quickToday()" title="Filter to today only">Today</button>
+          <button class="btn ghost mini" onclick="raw_resetToTwoWeeksView()" title="Reset to last 14 days">14d</button>
+          <label style="display:flex; align-items:center; gap:6px; font-size:12px; white-space:nowrap; cursor:pointer;">
+            <input type="checkbox" id="raw-llmRecOnly" style="accent-color:var(--fs-accent);"/>
             LLM recommended only
           </label>
-          <span class="pill">Uses latest LLM rank cache</span>
         </div>
-        <div class="label" style="margin-top:8px;">Tip: click Theme/Source/POI in cards to quick-filter</div>
-      </div>
 
-      <div class="box">
-        <div class="label">Facets (type to search → Add)</div>
-
-        <div class="label" style="margin-top:6px;">Theme</div>
-        <div class="row tight">
-          <input id="raw-themeAdd" type="text" list="raw-themeList" placeholder="e.g. Future of Work" />
-          <button class="btn mini" onclick="raw_addFacet('theme')">Add</button>
+        <!-- Theme / POI / Source -->
+        <div class="filter-section-label">Filter by category</div>
+        <div class="filter-row">
+          <div class="filter-field">
+            <input id="raw-themeAdd" type="text" list="raw-themeList" placeholder="Theme..." />
+            <button class="btn mini" onclick="raw_addFacet('theme')" title="Add theme filter">+</button>
+          </div>
+          <div class="filter-field">
+            <input id="raw-poiAdd" type="text" list="raw-poiList" placeholder="POI..." />
+            <button class="btn mini" onclick="raw_addFacet('poi')" title="Add POI filter">+</button>
+          </div>
+          <div class="filter-field">
+            <input id="raw-sourceAdd" type="text" list="raw-sourceList" placeholder="Source..." />
+            <button class="btn mini" onclick="raw_addFacet('source')" title="Add source filter">+</button>
+          </div>
         </div>
-        <datalist id="raw-themeList"></datalist>
-        <div class="chips" id="raw-themeChips"></div>
-
-        <div class="label" style="margin-top:10px;">Point of Interest</div>
-        <div class="row tight">
-          <input id="raw-poiAdd" type="text" list="raw-poiList" placeholder="e.g. Jobs/ Employment..." />
-          <button class="btn mini" onclick="raw_addFacet('poi')">Add</button>
+        <div class="filter-chips">
+          <div class="chips" id="raw-themeChips"></div>
+          <div class="chips" id="raw-poiChips"></div>
+          <div class="chips" id="raw-sourceChips"></div>
         </div>
-        <datalist id="raw-poiList"></datalist>
-        <div class="chips" id="raw-poiChips"></div>
 
-        <div class="label" style="margin-top:10px;">Source</div>
-        <div class="row tight">
-          <input id="raw-sourceAdd" type="text" list="raw-sourceList" placeholder="e.g. BBC" />
-          <button class="btn mini" onclick="raw_addFacet('source')">Add</button>
-        </div>
-        <datalist id="raw-sourceList"></datalist>
-        <div class="chips" id="raw-sourceChips"></div>
-      </div>
-
-      <div class="box">
-        <div class="label">Keyword filters</div>
-
-        <div class="row" style="margin-top:6px;">
-          <div class="label" style="margin:0;">Include mode</div>
-          <select id="raw-kwMode" style="min-width:140px; flex:0 0 auto;">
-            <option value="any" selected>ANY</option>
-            <option value="all">ALL</option>
+        <!-- Keywords -->
+        <div class="filter-section-label">Keywords</div>
+        <div class="filter-row">
+          <div class="filter-field">
+            <input id="raw-kwIncAdd" type="text" list="raw-kwList" placeholder="Include keyword..." />
+            <button class="btn mini" onclick="raw_addFacet('kwInc')" title="Add include keyword">+</button>
+          </div>
+          <div class="filter-field">
+            <input id="raw-kwExcAdd" type="text" list="raw-kwList" placeholder="Exclude keyword..." />
+            <button class="btn mini" onclick="raw_addFacet('kwExc')" title="Add exclude keyword">+</button>
+          </div>
+          <select id="raw-kwMode" style="flex:0 0 auto; min-width:100px;" title="How include keywords are matched">
+            <option value="any" selected>Match ANY</option>
+            <option value="all">Match ALL</option>
           </select>
         </div>
-
-        <div class="label" style="margin-top:6px;">Include</div>
-        <div class="row tight">
-          <input id="raw-kwIncAdd" type="text" list="raw-kwList" placeholder="e.g. layoffs" />
-          <button class="btn mini" onclick="raw_addFacet('kwInc')">Add</button>
+        <div class="filter-chips">
+          <div class="chips" id="raw-kwIncChips"></div>
+          <div class="chips" id="raw-kwExcChips"></div>
         </div>
-        <div class="chips" id="raw-kwIncChips"></div>
 
-        <div class="label" style="margin-top:10px;">Exclude</div>
-        <div class="row tight">
-          <input id="raw-kwExcAdd" type="text" list="raw-kwList" placeholder="e.g. crypto" />
-          <button class="btn mini" onclick="raw_addFacet('kwExc')">Add</button>
-        </div>
+        <div style="font-size:11px; color:var(--fs-muted-weak);">Tip: click Theme/Source/POI tags in cards to quick-filter.</div>
+
+        <!-- Hidden datalists -->
+        <datalist id="raw-themeList"></datalist>
+        <datalist id="raw-poiList"></datalist>
+        <datalist id="raw-sourceList"></datalist>
         <datalist id="raw-kwList"></datalist>
-        <div class="chips" id="raw-kwExcChips"></div>
       </div>
-
-    </div>
+    </details>
 
     <!-- Table/content -->
     <div class="content">
@@ -1357,6 +1416,7 @@
     if (sv === "llmScoreDesc") filtered.sort((a,b)=> (Number(b.llmScore || -1) - Number(a.llmScore || -1)));
     rawState.filtered = filtered;
 
+    raw_renderAllChips();
     raw_updateSummary();
     raw_renderPage();
   }
@@ -1372,9 +1432,12 @@
     if ((R("raw-dateFrom").value||"") || (R("raw-dateTo").value||"")) parts.push("Date range");
     if ((R("raw-q").value||"").trim()) parts.push("Search");
     R("raw-summary").querySelector("span").innerHTML =
-      parts.length ? `Active filters: <b>${raw_escape(parts.join(" • "))}</b>` : `Active filters: <b>none</b>`;
+      parts.length ? `Filters: <b>${raw_escape(parts.join(" \u2022 "))}</b>` : `Filters: <b>none</b>`;
 
     R("raw-resultPill").textContent = `Results: ${rawState.filtered.length}`;
+
+    const countPill = R("raw-filterCountPill");
+    if (countPill) countPill.textContent = parts.length ? `${parts.length} active` : `0 active`;
   }
 
   function raw_renderPage(){
