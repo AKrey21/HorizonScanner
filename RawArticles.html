@@ -609,20 +609,157 @@
     .card{
       cursor:pointer;
     }
-    .card-details{
-      display:none;
-      border-top:1px solid var(--fs-border);
-      background: rgba(8,18,38,.75);
-      padding:10px 12px;
-      font-size:12px;
-      color:var(--fs-muted);
-      line-height:1.45;
+    .card.active{
+      border-color: var(--fs-accent);
+      box-shadow: 0 0 0 2px rgba(255,115,0,.25), var(--fs-shadow);
     }
-    .card.expanded .card-details{ display:block; }
-    .detail-title{ color:var(--fs-text); font-weight:600; margin-bottom:4px; }
-    .detail-block{ margin-top:8px; }
-    .reason-list{ margin:6px 0 0 18px; padding:0; }
-    .reason-list li{ margin:3px 0; }
+    /* ===== Side detail panel ===== */
+    .detail-panel-layout{
+      display:flex;
+      gap:0;
+      flex:1 1 auto;
+      min-height:0;
+    }
+    .detail-panel-layout > .main{
+      flex:1 1 auto;
+      min-width:0;
+      transition: margin-right .25s ease;
+    }
+    .detail-panel-layout.panel-open > .main{
+      margin-right: 12px;
+    }
+    .detail-panel{
+      position:sticky;
+      top:12px;
+      align-self:flex-start;
+      flex:0 0 380px;
+      width:380px;
+      max-width:90vw;
+      max-height:calc(100vh - 24px);
+      background: linear-gradient(160deg, #0f2854, #0b1e3f);
+      border:1px solid var(--fs-border);
+      border-radius:16px;
+      display:none;
+      flex-direction:column;
+      overflow:hidden;
+      box-shadow: 0 24px 50px rgba(1,8,24,.45);
+      opacity:0;
+      transform: translateX(20px);
+      transition: opacity .22s ease, transform .22s ease;
+    }
+    .detail-panel-layout.panel-open .detail-panel{
+      display:flex;
+      opacity:1;
+      transform: translateX(0);
+    }
+    .dp-header{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:8px;
+      padding:14px 16px 10px;
+      border-bottom:1px solid var(--fs-border);
+      background: rgba(13,34,71,.92);
+    }
+    .dp-header-title{
+      font-size:12px;
+      font-weight:600;
+      text-transform:uppercase;
+      letter-spacing:.4px;
+      color:var(--fs-muted);
+    }
+    .dp-close{
+      background:none;
+      border:1px solid var(--fs-border);
+      border-radius:999px;
+      color:var(--fs-text);
+      font-size:16px;
+      line-height:1;
+      width:28px;
+      height:28px;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      cursor:pointer;
+      transition: background .15s ease, border-color .15s ease;
+    }
+    .dp-close:hover{
+      background: rgba(255,255,255,.1);
+      border-color: var(--fs-border-strong);
+    }
+    .dp-body{
+      flex:1 1 auto;
+      overflow-y:auto;
+      padding:16px;
+      display:flex;
+      flex-direction:column;
+      gap:16px;
+      font-size:13px;
+      line-height:1.5;
+      color:var(--fs-text);
+    }
+    .dp-article-title{
+      font-size:15px;
+      font-weight:600;
+      line-height:1.35;
+    }
+    .dp-article-title a{
+      color:var(--fs-text);
+      text-decoration:none;
+    }
+    .dp-article-title a:hover{
+      text-decoration:underline;
+      color:var(--fs-accent);
+    }
+    .dp-meta{
+      display:flex;
+      flex-wrap:wrap;
+      gap:6px;
+      align-items:center;
+    }
+    .dp-section{
+      display:flex;
+      flex-direction:column;
+      gap:6px;
+    }
+    .dp-section-label{
+      font-size:10px;
+      font-weight:600;
+      text-transform:uppercase;
+      letter-spacing:.5px;
+      color:var(--fs-muted-weak);
+    }
+    .dp-section-content{
+      font-size:13px;
+      color:var(--fs-muted);
+      line-height:1.55;
+    }
+    .dp-reason-list{
+      margin:4px 0 0 16px;
+      padding:0;
+      list-style:disc;
+      color:var(--fs-muted);
+    }
+    .dp-reason-list li{
+      margin:4px 0;
+    }
+    .dp-kw-wrap{
+      display:flex;
+      flex-wrap:wrap;
+      gap:6px;
+    }
+    .dp-actions{
+      display:flex;
+      gap:6px;
+      flex-wrap:wrap;
+      padding-top:4px;
+      border-top:1px solid var(--fs-border);
+    }
+    .dp-empty{
+      color:var(--fs-muted-weak);
+      font-style:italic;
+      font-size:12px;
+    }
 
     /* Responsive */
     @media (max-width: 980px){
@@ -630,6 +767,24 @@
       .card-footer{ flex-wrap:wrap; }
       .card-kws{ max-height:none; }
       .card-actions-top{ justify-content:flex-start; }
+      .detail-panel{
+        flex:0 0 320px;
+        width:320px;
+      }
+    }
+    @media (max-width: 680px){
+      .detail-panel-layout{
+        flex-direction:column;
+      }
+      .detail-panel-layout.panel-open > .main{
+        margin-right:0;
+      }
+      .detail-panel{
+        flex:0 0 auto;
+        width:100%;
+        max-width:100%;
+        border-radius:16px 16px 0 0;
+      }
     }
   </style>
 
@@ -695,7 +850,8 @@
   </details>
 
 
-  <!-- Split area -->
+  <!-- Split area: detail-panel-layout wraps content + side panel -->
+  <div class="detail-panel-layout" id="raw-panel-layout">
   <div class="main">
     <!-- Filter summary (always visible) -->
     <div class="summaryBar" id="raw-summary">
@@ -824,6 +980,18 @@
     </div>
   </div>
 
+  <!-- Side detail panel -->
+  <div class="detail-panel" id="raw-detail-panel">
+    <div class="dp-header">
+      <span class="dp-header-title">Article Details</span>
+      <button class="dp-close" id="raw-panel-close" title="Close panel">&times;</button>
+    </div>
+    <div class="dp-body" id="raw-panel-body">
+      <div class="dp-empty">Click a card to view details here.</div>
+    </div>
+  </div>
+  </div><!-- /detail-panel-layout -->
+
   <div class="notice" id="raw-notice"></div>
 </div>
 
@@ -849,7 +1017,7 @@
     selSource: new Set(),
     selKwInc: new Set(),
     selKwExc: new Set(),
-    expandedIds: new Set(),
+    activePanelId: null,
     loadingIds: new Set(),
     selectedIds: new Set(),
     selectionOrder: [],
@@ -1322,6 +1490,8 @@
         rawState.selectedIds.clear();
         rawState.selectionOrder = [];
         rawState.reportBusy = false;
+        rawState.activePanelId = null;
+        R("raw-panel-layout").classList.remove("panel-open");
         rawState.page = 1;
 
         raw_fillDatalist("raw-themeList",  res.facets?.themes || []);
@@ -1499,19 +1669,16 @@
 
       const articleId = Number(r.id || 0);
       const isSelected = rawState.selectedIds.has(articleId);
-      const isExpanded = rawState.expandedIds.has(articleId);
+      const isActive = rawState.activePanelId === articleId;
       const isLlmLoading = rawState.loadingIds.has(articleId);
-      const reasonItems = (r.llmReasons || []).map(x => `<li>${raw_escape(x)}</li>`).join("");
       const summaryText = String(r.llmSummary || "").trim();
-      const recommendationLabel = recClass === "publish" ? "Yes" : (recClass === "maybe" ? "Maybe" : "No");
-      const allKeywords = (r.keywordsList || []).map(k => `<span class="kw-pill" title="${raw_escape(k)}">${raw_escape(k)}</span>`).join("");
       const llmBtnLabel = isLlmLoading
         ? "Loading..."
         : (summaryText ? "Refresh LLM" : "Load LLM");
       const llmRereadLabel = isLlmLoading ? "Working..." : "Re-read & rescore";
 
       return `
-        <article class="card ${isExpanded ? "expanded" : ""}" data-id="${articleId}">
+        <article class="card ${isActive ? "active" : ""}" data-id="${articleId}">
           <div class="card-media">
             ${thumb ? `<img class="card-media-img" src="${raw_escape(thumb)}" data-thumb-candidates="${thumbCandidatesAttr}" data-thumb-index="0" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="raw_onThumbError(this)"/>` : ""}
             <label class="card-select" data-stop-card-toggle="1" title="Select article for report generation">
@@ -1539,12 +1706,6 @@
           <div class="card-footer">
             <div class="card-kws">${kws}</div>
           </div>
-          <div class="card-details">
-            <div class="detail-title">Recommendation: ${recommendationLabel} (${raw_escape(recLabel)})</div>
-            <div><b>Why:</b> ${(reasonItems ? `<ul class="reason-list">${reasonItems}</ul>` : "No LLM reasons recorded yet.")}</div>
-            <div class="detail-block"><b>Summary:</b> ${summaryText ? raw_escape(summaryText) : "No summary available yet."}</div>
-            <div class="detail-block"><b>All keyword tags:</b> ${allKeywords || "—"}</div>
-          </div>
         </article>
       `;
     }).join("");
@@ -1555,6 +1716,11 @@
 
     raw_updateSelectionSummary();
     raw_noticeClear();
+
+    // Refresh side panel content if open (e.g. after LLM data loads)
+    if (rawState.activePanelId) {
+      raw_populatePanel(rawState.activePanelId);
+    }
   }
 
   function raw_refreshSearchText(row){
@@ -1785,6 +1951,120 @@
     );
   }
 
+  // ===== Side panel helpers =====
+  function raw_populatePanel(articleId){
+    const id = Number(articleId || 0);
+    const panelBody = R("raw-panel-body");
+    if (!id) {
+      panelBody.innerHTML = '<div class="dp-empty">Click a card to view details here.</div>';
+      return;
+    }
+
+    const row = rawState.allRows.find(r => Number(r?.id || 0) === id);
+    if (!row) {
+      panelBody.innerHTML = '<div class="dp-empty">Article data not found.</div>';
+      return;
+    }
+
+    const title = raw_escape(row.title || "Untitled");
+    const link = (row.link || "").trim();
+    const titleHtml = link
+      ? `<a href="${raw_escape(link)}" target="_blank" rel="noopener noreferrer">${title}</a>`
+      : title;
+
+    const dateLabel = raw_escape(row.dateDisplay || "No date");
+    const srcRaw = raw_escape(row.source || "");
+    const thmRaw = raw_escape(row.theme || "");
+    const poiRaw = raw_escape(row.poi || "");
+
+    const llmScore = Number.isFinite(Number(row.llmScore)) ? Number(row.llmScore).toFixed(1) : "—";
+    const recRaw = String(row.llmRecommendation || "").trim();
+    const recNorm = recRaw ? recRaw.toLowerCase() : "unknown";
+    const recClass = recNorm === "publish" ? "publish" : (recNorm === "maybe" ? "maybe" : (recNorm === "skip" ? "skip" : "unknown"));
+    const recLabel = recRaw || "Unknown";
+
+    const reasonItems = (row.llmReasons || [])
+      .map(x => `<li>${raw_escape(x)}</li>`).join("");
+    const summaryText = String(row.llmSummary || "").trim();
+    const allKeywords = (row.keywordsList || [])
+      .map(k => `<span class="kw-pill" title="${raw_escape(k)}">${raw_escape(k)}</span>`).join("");
+
+    const isLlmLoading = rawState.loadingIds.has(id);
+    const llmBtnLabel = isLlmLoading ? "Loading..." : (summaryText ? "Refresh LLM" : "Load LLM");
+    const llmRereadLabel = isLlmLoading ? "Working..." : "Re-read &amp; rescore";
+
+    panelBody.innerHTML = `
+      <div class="dp-article-title">${titleHtml}</div>
+
+      <div class="dp-meta">
+        <span class="card-date">${dateLabel}</span>
+        <div class="scoreBadge" style="position:static;">LLM<span>${llmScore}</span></div>
+        <span class="llmBadge llmBadge--${recClass}">${raw_escape(recLabel)}</span>
+      </div>
+
+      ${srcRaw || thmRaw || poiRaw ? `
+      <div class="dp-meta">
+        ${srcRaw ? `<span class="tag">${srcRaw}</span>` : ""}
+        ${thmRaw ? `<span class="tag">${thmRaw}</span>` : ""}
+        ${poiRaw ? `<span class="tag">${poiRaw}</span>` : ""}
+      </div>` : ""}
+
+      <div class="dp-section">
+        <div class="dp-section-label">Summary</div>
+        <div class="dp-section-content">${summaryText ? raw_escape(summaryText) : '<span class="dp-empty">No summary available yet.</span>'}</div>
+      </div>
+
+      <div class="dp-section">
+        <div class="dp-section-label">Reasons</div>
+        <div class="dp-section-content">${reasonItems
+          ? `<ul class="dp-reason-list">${reasonItems}</ul>`
+          : '<span class="dp-empty">No LLM reasons recorded yet.</span>'}</div>
+      </div>
+
+      <div class="dp-section">
+        <div class="dp-section-label">Keywords</div>
+        <div class="dp-kw-wrap">${allKeywords || '<span class="dp-empty">—</span>'}</div>
+      </div>
+
+      <div class="dp-actions">
+        <button class="btn mini card-llm-btn" data-action="llm-refresh" data-id="${id}" ${isLlmLoading ? "disabled" : ""} title="Refresh LLM output using the currently saved article text">${llmBtnLabel}</button>
+        <button class="btn mini card-llm-btn" data-action="llm-reread" data-id="${id}" ${isLlmLoading ? "disabled" : ""} title="Fetch article text again, then rerun LLM scoring and summary">${llmRereadLabel}</button>
+      </div>
+    `;
+  }
+
+  function raw_openPanel(articleId){
+    const id = Number(articleId || 0);
+    if (!id) return;
+
+    rawState.activePanelId = id;
+    R("raw-panel-layout").classList.add("panel-open");
+    raw_renderPage(); // will call raw_populatePanel via the refresh hook at end
+  }
+
+  function raw_closePanel(){
+    rawState.activePanelId = null;
+    const layout = R("raw-panel-layout");
+    layout.classList.remove("panel-open");
+    R("raw-panel-body").innerHTML = '<div class="dp-empty">Click a card to view details here.</div>';
+    raw_renderPage();
+  }
+
+  // Panel close button
+  R("raw-panel-close").addEventListener("click", () => raw_closePanel());
+
+  // Handle LLM button clicks inside the panel
+  R("raw-detail-panel").addEventListener("click", (e) => {
+    const llmBtn = e.target.closest('[data-action="llm-refresh"], [data-action="llm-reread"]');
+    if (!llmBtn || !llmBtn.dataset) return;
+    const id = Number(llmBtn.dataset.id || 0);
+    const action = String(llmBtn.dataset.action || "").trim();
+    if (id) {
+      raw_loadLlmThoughtsForCard(id, { fetchText: action === "llm-reread" });
+      // Re-open the panel after LLM loads (the success handler calls raw_apply which calls raw_renderPage)
+    }
+  });
+
   // quick-filter tags + card expand on click
   R("raw-cards").addEventListener("click", (e) => {
     const t = e.target;
@@ -1822,10 +2102,11 @@
     const id = Number(card.getAttribute("data-id") || 0);
     if (!id) return;
 
-    if (rawState.expandedIds.has(id)) rawState.expandedIds.delete(id);
-    else rawState.expandedIds.add(id);
-
-    raw_renderPage();
+    if (rawState.activePanelId === id) {
+      raw_closePanel();
+    } else {
+      raw_openPanel(id);
+    }
   });
 
   R("raw-cards").addEventListener("change", (e) => {
