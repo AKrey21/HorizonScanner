@@ -1,550 +1,688 @@
 <div id="feeds-root" style="padding:12px;">
   <style>
-    .controls{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px; }
+    .controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;}
     .search{
-      flex:1; min-width:220px;
-      display:flex; gap:8px; align-items:center;
-      border:1px solid rgba(255,255,255,.10);
-      background: rgba(255,255,255,.05);
-      border-radius:999px; padding:10px 12px;
-      color:#e8eaf0;
+      flex:1;min-width:220px;display:flex;gap:8px;align-items:center;
+      border:1px solid rgba(255,255,255,.10);background:rgba(255,255,255,.05);
+      border-radius:999px;padding:10px 12px;color:#e8eaf0;
     }
-    .search input{ border:0; outline:0; background:transparent; color:#e8eaf0; width:100%; font-size:13px; }
+    .search input{border:0;outline:0;background:transparent;color:#e8eaf0;width:100%;font-size:13px;}
 
-    .btn, select{
-      border-radius:999px; border:1px solid rgba(255,255,255,.10);
-      background: rgba(255,255,255,.05);
-      color:#e8eaf0;
-      padding:10px 12px; font-size:12px;
+    .btn{
+      border-radius:999px;border:1px solid rgba(255,255,255,.10);
+      background:rgba(255,255,255,.05);color:#e8eaf0;
+      padding:9px 14px;font-size:12px;cursor:pointer;
     }
-    .btn{ cursor:pointer; }
-    .btn.primary{ border-color: rgba(122,162,255,.45); background: rgba(122,162,255,.16); }
-    .btn:disabled{ opacity:.55; cursor:not-allowed; }
+    .btn:hover{background:rgba(255,255,255,.10);}
+    .btn.primary{border-color:rgba(122,162,255,.45);background:rgba(122,162,255,.16);}
+    .btn.primary:hover{background:rgba(122,162,255,.28);}
+    .btn.danger{border-color:rgba(255,100,100,.40);background:rgba(255,100,100,.12);color:#fca5a5;}
+    .btn.danger:hover{background:rgba(255,100,100,.22);}
+    .btn:disabled{opacity:.45;cursor:not-allowed;}
 
-    .meta{ color:#a7afc0; font-size:12px; margin-bottom:8px; }
+    .btn-sm{
+      border-radius:6px;border:1px solid rgba(255,255,255,.10);
+      background:rgba(255,255,255,.05);color:#c9d1e3;
+      padding:3px 9px;font-size:11px;cursor:pointer;white-space:nowrap;
+    }
+    .btn-sm:hover{background:rgba(255,255,255,.12);}
+    .btn-sm.danger{border-color:rgba(255,100,100,.35);background:rgba(255,100,100,.10);color:#fca5a5;}
+    .btn-sm.danger:hover{background:rgba(255,100,100,.22);}
 
-    .wrap{ border:1px solid rgba(255,255,255,.08); border-radius:16px; overflow:auto; max-height:72vh; box-shadow:0 16px 40px rgba(0,0,0,.25); }
-    table{ width:100%; border-collapse:collapse; font-size:12px; min-width:900px; }
-    thead th{
-      position:sticky; top:0; z-index:2;
-      background: rgba(17,21,34,.90);
-      color:#a7afc0; font-weight:600;
-      border-bottom:1px solid rgba(255,255,255,.10);
-      padding:10px;
-      text-align:left;
-      white-space: nowrap;
+    details.panel{
+      border:1px solid rgba(255,255,255,.10);border-radius:14px;
+      background:rgba(255,255,255,.03);margin-bottom:10px;overflow:hidden;
     }
-    tbody td{ border-bottom:1px solid rgba(255,255,255,.06); padding:10px; vertical-align:top; }
-    tbody tr:nth-child(2n) td{ background: rgba(255,255,255,.02); }
-    tbody tr.group-row td{
-      background: rgba(122,162,255,.12);
-      color:#e8eaf0;
-      font-weight:600;
-      border-bottom:1px solid rgba(122,162,255,.30);
-      position:sticky;
-      top:32px;
-      z-index:1;
+    details.panel summary{
+      list-style:none;cursor:pointer;padding:11px 14px;
+      font-size:12px;font-weight:600;color:#c9d1e3;
+      display:flex;align-items:center;gap:8px;user-select:none;
     }
-    .group-title{
-      display:flex;
-      align-items:center;
-      justify-content:space-between;
-      gap:10px;
-    }
-    .group-title small{
-      color:#c9d1e3;
-      font-weight:500;
-      opacity:.85;
-    }
+    details.panel summary::-webkit-details-marker{display:none;}
+    details.panel summary::before{content:"▶";font-size:10px;color:#7aa2ff;transition:transform .15s;display:inline-block;}
+    details.panel[open] summary::before{transform:rotate(90deg);}
+    details.panel summary .hint{color:#a7afc0;font-weight:400;font-size:11px;}
+    .panel-body{padding:12px;}
 
-    input[type="text"], input[type="url"]{
-      width:100%;
-      border:1px solid rgba(255,255,255,.10);
-      background: rgba(255,255,255,.04);
-      color:#e8eaf0;
-      border-radius:10px;
-      padding:8px 10px;
-      font-size:12px;
-      outline:none;
+    input[type="text"],input[type="url"]{
+      width:100%;border:1px solid rgba(255,255,255,.10);
+      background:rgba(255,255,255,.04);color:#e8eaf0;
+      border-radius:8px;padding:7px 10px;font-size:12px;outline:none;
     }
-    input[type="text"]:focus, input[type="url"]:focus{
-      border-color: rgba(122,162,255,.45);
-      box-shadow:0 0 0 2px rgba(122,162,255,.20);
+    input[type="text"]:focus,input[type="url"]:focus{
+      border-color:rgba(122,162,255,.45);box-shadow:0 0 0 2px rgba(122,162,255,.18);
     }
-
-    a{ color:#7aa2ff; text-decoration:none; word-break:break-all; }
-    a:hover{ text-decoration:underline; }
-
-    .pager{ display:flex; gap:8px; align-items:center; margin-top:10px; color:#a7afc0; font-size:12px; flex-wrap: wrap; }
-    .pill{
-      padding: 2px 8px;
-      border-radius: 999px;
-      border: 1px solid rgba(255,255,255,.10);
-      background: rgba(255,255,255,.05);
-      font-size: 11px;
-      color:#a7afc0;
+    select.field-select{
+      width:100%;border:1px solid rgba(255,255,255,.10);
+      background:rgba(255,255,255,.04);color:#e8eaf0;
+      border-radius:8px;padding:7px 10px;font-size:12px;outline:none;
     }
+    .field{display:flex;flex-direction:column;gap:5px;flex:1;min-width:200px;}
+    .field label{font-size:11px;font-weight:600;color:#c9d1e3;}
+    .field .fhint{color:#a7afc0;font-size:11px;}
+    .row-group{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;}
 
     .notice{
-      margin-top:10px;
-      border:1px solid rgba(255,255,255,.10);
-      background: rgba(255,255,255,.04);
-      border-radius:14px;
-      padding:10px 12px;
-      color:#e8eaf0;
-      font-size:12px;
-      white-space:pre-wrap;
-      display:none;
+      margin-top:8px;border:1px solid rgba(255,255,255,.10);
+      background:rgba(255,255,255,.04);border-radius:12px;
+      padding:9px 12px;color:#e8eaf0;font-size:12px;white-space:pre-wrap;display:none;
     }
-    .notice.show{ display:block; }
-    .notice.ok{  border-color: rgba(122,255,170,.30); background: rgba(122,255,170,.10); }
-    .notice.err{ border-color: rgba(255,120,120,.35); background: rgba(255,120,120,.12); }
-    .notice.busy{border-color: rgba(122,162,255,.35); background: rgba(122,162,255,.10); }
-    .source-badge{
-      padding:2px 8px;
-      border-radius:999px;
-      background: rgba(17,21,34,.55);
-      border:1px solid rgba(255,255,255,.12);
-      font-size:11px;
-      color:#dfe6fb;
+    .notice.show{display:block;}
+    .notice.ok{border-color:rgba(122,255,170,.30);background:rgba(122,255,170,.08);}
+    .notice.err{border-color:rgba(255,120,120,.35);background:rgba(255,120,120,.10);}
+    .notice.busy{border-color:rgba(122,162,255,.35);background:rgba(122,162,255,.08);}
+
+    .meta{color:#a7afc0;font-size:12px;margin-bottom:8px;}
+    .wrap{border:1px solid rgba(255,255,255,.08);border-radius:14px;overflow:auto;max-height:68vh;box-shadow:0 14px 36px rgba(0,0,0,.22);}
+    table{width:100%;border-collapse:collapse;font-size:12px;min-width:860px;}
+    thead th{
+      position:sticky;top:0;z-index:3;
+      background:rgba(17,21,34,.95);color:#a7afc0;font-weight:600;
+      border-bottom:1px solid rgba(255,255,255,.10);
+      padding:10px;text-align:left;white-space:nowrap;
     }
-    .helper{
-      margin-left:6px;
-      color:#a7afc0;
-      font-size:11px;
+    tbody td{border-bottom:1px solid rgba(255,255,255,.05);padding:8px 10px;vertical-align:top;}
+    tbody tr:nth-child(4n+3) td,tbody tr:nth-child(4n+4) td{background:rgba(255,255,255,.015);}
+
+    tbody tr.group-row td{
+      background:rgba(17,21,34,.98);
+      border-bottom:1px solid rgba(122,162,255,.25);
+      border-top:1px solid rgba(122,162,255,.15);
+      padding:7px 10px;position:sticky;top:38px;z-index:2;
     }
-    .create-bar{
-      display:flex;
-      flex-wrap:wrap;
-      gap:10px;
-      align-items:center;
-      padding:12px;
-      border:1px solid rgba(255,255,255,.10);
-      background: rgba(255,255,255,.03);
-      border-radius:14px;
-      margin-bottom:10px;
-    }
-    .create-bar label{
-      font-size:12px;
-      color:#c9d1e3;
-      font-weight:600;
-    }
-    .create-bar .field{
-      flex:1;
-      min-width:220px;
-      display:flex;
-      flex-direction:column;
-      gap:6px;
-    }
-    .create-bar .hint{
-      color:#a7afc0;
-      font-size:11px;
-    }
+    .group-title{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;}
+    .group-left{display:flex;align-items:center;gap:8px;}
+    .group-right{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+    .collapse-btn{background:none;border:none;cursor:pointer;color:#7aa2ff;font-size:12px;padding:0 4px;line-height:1;}
+    .group-name{font-weight:600;color:#e8eaf0;font-size:12px;}
+    .pill{padding:2px 7px;border-radius:999px;border:1px solid rgba(255,255,255,.10);background:rgba(255,255,255,.05);font-size:11px;color:#a7afc0;}
+    .pill.on{border-color:rgba(134,239,172,.30);background:rgba(134,239,172,.10);color:#86efac;}
+    .pill.off{border-color:rgba(252,165,165,.25);background:rgba(252,165,165,.08);color:#fca5a5;}
+
+    a{color:#7aa2ff;text-decoration:none;word-break:break-all;}
+    a:hover{text-decoration:underline;}
+
+    .test-result{margin-top:4px;font-size:11px;color:#a7afc0;}
+    .test-result.ok{color:#86efac;}
+    .test-result.err{color:#fca5a5;}
+
+    .mom-table{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px;}
+    .mom-table th{background:rgba(17,21,34,.80);color:#a7afc0;font-weight:600;padding:7px 10px;text-align:left;border-bottom:1px solid rgba(255,255,255,.08);}
+    .mom-table td{padding:7px 10px;border-bottom:1px solid rgba(255,255,255,.05);vertical-align:middle;}
+    .mom-table tr:hover td{background:rgba(255,255,255,.03);}
+    .url-cell{max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#a7afc0;}
   </style>
 
+  <!-- Top controls -->
   <div class="controls">
     <div class="search">
-      <span style="opacity:.8;">🔎</span>
-      <input id="feeds-q" placeholder="Search across all columns..." />
-      <span class="pill" id="feeds-lastRefresh" title="Last refresh time">—</span>
+      <span style="opacity:.8;">&#128270;</span>
+      <input id="feeds-q" placeholder="Search across all feeds..."/>
+      <span class="pill" id="feeds-lastRefresh" title="Last refresh time">&mdash;</span>
     </div>
-
-    <select id="feeds-pageSize" title="Rows per page">
-      <option value="25">25</option>
-      <option value="50" selected>50</option>
-      <option value="100">100</option>
-      <option value="200">200</option>
-    </select>
-
-    <button class="btn primary" onclick="feeds_reload(true)">Search</button>
-    <button class="btn" onclick="feeds_clear()">Clear</button>
-
-    <button class="btn primary" id="feeds-addBtn" onclick="feeds_add()">Create RSS Feed</button>
-    <button class="btn" id="feeds-saveBtn" onclick="feeds_save()">Save</button>
+    <button class="btn" onclick="feeds_reload()">Refresh</button>
+    <button class="btn primary" id="feeds-saveBtn" onclick="feeds_save()">Save All</button>
   </div>
 
-  <div class="create-bar">
-    <div class="field">
-      <label for="feeds-newUrl">Site URL to convert into RSS</label>
-      <input id="feeds-newUrl" type="url" placeholder="https://www.bbc.com/news">
-      <div class="hint">Paste any site link here. Click “Create RSS Feed” and the AI will generate the RSS endpoint.</div>
+  <!-- Add New Feed (AI Discovery) -->
+  <details class="panel" open>
+    <summary>+ Add New Feed <span class="hint">&mdash; paste a site URL and AI discovers the RSS endpoint</span></summary>
+    <div class="panel-body">
+      <div class="row-group">
+        <div class="field">
+          <label>Site URL</label>
+          <input id="feeds-newUrl" type="url" placeholder="https://www.straitstimes.com"/>
+          <div class="fhint">Paste any news site homepage. Leave blank to add an empty row.</div>
+        </div>
+        <div class="field" style="max-width:220px;">
+          <label>Source name (optional)</label>
+          <input id="feeds-newSource" type="text" placeholder="Straits Times"/>
+          <div class="fhint">Auto-derived from URL if left blank.</div>
+        </div>
+        <div style="align-self:flex-end;">
+          <button class="btn primary" id="feeds-discoverBtn" onclick="feeds_add()">Discover &amp; Add</button>
+        </div>
+      </div>
+      <div class="notice" id="feeds-addNotice"></div>
     </div>
-    <div class="field" style="max-width:220px;">
-      <label for="feeds-newSource">Optional source name</label>
-      <input id="feeds-newSource" type="text" placeholder="BBC">
-      <div class="hint">We’ll auto-fill this from the URL if left blank.</div>
-    </div>
-  </div>
+  </details>
 
-  <div class="create-bar">
-    <div class="field">
-      <label for="feeds-keywords">Keywords for Google News search feeds</label>
-      <input id="feeds-keywords" type="text" placeholder="workforce, labor market, hiring, AI jobs">
-      <div class="hint">Used to build keyword-based Google News RSS URLs per active domain.</div>
+  <!-- MOM Keyword Feeds Builder -->
+  <details class="panel">
+    <summary>MOM Keyword Feeds Builder <span class="hint">&mdash; generate fresh, topic-filtered Google News RSS for all active sources</span></summary>
+    <div class="panel-body">
+      <div class="row-group">
+        <div class="field">
+          <label>Keywords (comma-separated, OR'd together)</label>
+          <input id="feeds-momKeywords" type="text"
+            value="Singapore workforce, labour market Singapore, manpower policy, gig economy Singapore, employment Singapore, fair employment Singapore, workplace safety Singapore, skills development Singapore"/>
+          <div class="fhint">One feed per active domain: <code>site:DOMAIN ("kw1" OR "kw2" ...)</code> with freshness window.</div>
+        </div>
+        <div class="field" style="max-width:180px;">
+          <label>Freshness window</label>
+          <select id="feeds-momFreshness" class="field-select">
+            <option value="d">Past day</option>
+            <option value="w" selected>Past week</option>
+            <option value="m">Past month</option>
+          </select>
+        </div>
+        <div style="align-self:flex-end;">
+          <button class="btn primary" id="feeds-momBtn" onclick="feeds_buildMomFeeds()">Generate Feeds</button>
+        </div>
+      </div>
+      <div id="feeds-momOutput"></div>
     </div>
-    <div class="field" style="max-width:280px;">
-      <label for="feeds-sourceFilter">Optional source/domain filter</label>
-      <input id="feeds-sourceFilter" type="text" placeholder="BBC or bbc.com">
-      <div class="hint">Only generate for matching active sources/domains.</div>
-    </div>
-    <div class="field" style="max-width:250px;">
-      <label>&nbsp;</label>
-      <button class="btn" id="feeds-sitemapBtn" onclick="feeds_generateSitemaps()">Generate Sitemaps + Keyword Feeds</button>
-      <div class="hint">Generates from your currently active RSS feed domains.</div>
-    </div>
-  </div>
+  </details>
 
-  <div class="notice" id="feeds-sitemapOutput" style="display:none;"></div>
+  <!-- Meta bar -->
+  <div class="meta" id="feeds-meta">Loading...</div>
 
-  <div class="meta" id="feeds-meta">Loading…</div>
-
+  <!-- Main table -->
   <div class="wrap">
     <table>
       <thead>
         <tr>
-          <th style="min-width:160px;">Source</th>
-          <th style="min-width:320px;">Feed URL</th>
-          <th style="min-width:160px;">Tags</th>
-          <th style="min-width:220px;">Notes</th>
-          <th style="width:90px;">Active</th>
+          <th style="min-width:150px;">Source</th>
+          <th style="min-width:290px;">Feed URL</th>
+          <th style="min-width:115px;">Tags</th>
+          <th style="min-width:150px;">Notes</th>
+          <th style="width:68px;text-align:center;">Active</th>
+          <th style="width:115px;">Actions</th>
         </tr>
       </thead>
       <tbody id="feeds-tbody"></tbody>
     </table>
   </div>
 
-  <div class="pager">
-    <button class="btn" id="feeds-prev" onclick="feeds_prev()">◀ Prev</button>
-    <span id="feeds-pageInfo">Page 1</span>
-    <button class="btn" id="feeds-next" onclick="feeds_next()">Next ▶</button>
-    <span class="pill" id="feeds-showing" title="Rows shown on this page">—</span>
-  </div>
-
-  <div class="notice" id="feeds-notice"></div>
+  <div class="notice" id="feeds-notice" style="margin-top:10px;"></div>
 </div>
 
 <script>
-  window.__init_feeds = function() {
-    feeds_reload(true);
+  window.__init_feeds = function(){ feeds_reload(); };
+
+  /* ---- State ---- */
+  var feedsState = {
+    allRows: [],
+    groupSources: [],
+    collapsedGroups: {},
+    q: ""
   };
 
-  let feedsState = { page: 1, pageSize: 50, q: "", totalMatches: 0, pendingUrl: "", pendingSource: "", pendingSearch: "" };
+  var F = function(id){ return document.getElementById(id); };
 
-  const F = (id) => document.getElementById(id);
+  function esc(s){
+    return String(s||"")
+      .replace(/&/g,"&amp;").replace(/</g,"&lt;")
+      .replace(/>/g,"&gt;").replace(/"/g,"&quot;")
+      .replace(/'/g,"&#039;");
+  }
 
+  /* ---- Notices ---- */
   function feeds_notice(type, msg){
-    const box = F("feeds-notice");
-    box.className = "notice show " + (type || "");
-    box.textContent = msg || "";
+    var b = F("feeds-notice"); b.className = "notice show "+(type||""); b.textContent = msg||"";
   }
   function feeds_noticeClear(){
-    const box = F("feeds-notice");
-    box.className = "notice";
-    box.textContent = "";
+    var b = F("feeds-notice"); b.className = "notice"; b.textContent = "";
+  }
+  function addNotice(type, msg){
+    var b = F("feeds-addNotice"); b.className = "notice show "+(type||""); b.textContent = msg||"";
   }
 
-  function feeds_clear(){
-    F("feeds-q").value = "";
-    feedsState.q = "";
-    feedsState.page = 1;
-    feeds_reload(true);
-  }
-
-  function feeds_prev(){
-    if (feedsState.page > 1) { feedsState.page--; feeds_reload(false); }
-  }
-
-  function feeds_next(){
-    const maxPage = Math.max(1, Math.ceil((feedsState.totalMatches||0) / feedsState.pageSize));
-    if (feedsState.page < maxPage) { feedsState.page++; feeds_reload(false); }
-  }
-
-  function feeds_reload(resetPage){
-    if (resetPage) feedsState.page = 1;
-    feedsState.pageSize = Number(F("feeds-pageSize").value || 50);
-    feedsState.q = (F("feeds-q").value || "").trim();
-
-    feeds_notice("busy", "🔄 Loading RSS feeds…");
-
+  /* ================================================================
+     LOAD — fetch all rows (pageSize 9999 = load everything)
+  ================================================================ */
+  function feeds_reload(){
+    feeds_notice("busy","Loading RSS feeds...");
     google.script.run
-      .withSuccessHandler(res => {
-        if (!res || !res.ok) {
-          feeds_notice("err", "❌ Failed: " + (res?.message || "No response"));
+      .withSuccessHandler(function(res){
+        if(!res||!res.ok){
+          feeds_notice("err","Failed: "+(res&&res.message||"No response"));
           return;
         }
-
-        feedsState.totalMatches = res.totalMatches || 0;
-
-        const maxPage = Math.max(1, Math.ceil((feedsState.totalMatches||0) / feedsState.pageSize));
-        F("feeds-pageInfo").textContent = `Page ${res.page} / ${maxPage}`;
-        const uniqueSources = new Set((res.rows || []).map(r => (r.source || "").trim()).filter(Boolean));
-        F("feeds-meta").textContent =
-          `Sheet: ${res.sheet} • Total rows: ${res.totalRows} • Matches: ${res.totalMatches} • Sources: ${uniqueSources.size}`;
-        F("feeds-showing").textContent = `Showing: ${(res.rows || []).length}`;
-        F("feeds-prev").disabled = (res.page <= 1);
-        F("feeds-next").disabled = (res.page >= maxPage);
-
-        const groupedRows = (res.rows || []).slice().sort((a, b) => {
-          const aSource = (a.source || "").toLowerCase();
-          const bSource = (b.source || "").toLowerCase();
-          if (aSource === bSource) return (a.url || "").localeCompare(b.url || "");
-          return aSource.localeCompare(bSource);
-        });
-        const countsBySource = groupedRows.reduce((acc, row) => {
-          const key = (row.source || "").trim() || "Uncategorized";
-          acc[key] = (acc[key] || 0) + 1;
-          return acc;
-        }, {});
-
-        let currentSource = null;
-        F("feeds-tbody").innerHTML = groupedRows.map(r => {
-          const source = (r.source || "").trim() || "Uncategorized";
-          const urlPreview = r.url ? `<div style="margin-top:6px;"><a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">Open</a></div>` : "";
-          const groupHeader = source !== currentSource ? `
-            <tr class="group-row">
-              <td colspan="5">
-                <div class="group-title">
-                  <span>${esc(source)}</span>
-                  <small>${countsBySource[source] || 0} feed(s)</small>
-                </div>
-              </td>
-            </tr>
-          ` : "";
-          currentSource = source;
-          return `
-            ${groupHeader}
-            <tr data-row="${r.rowIndex}">
-              <td>
-                <div style="display:flex; flex-direction:column; gap:6px;">
-                  <input type="text" value="${esc(r.source)}" data-k="source" placeholder="Source name (e.g. BBC)">
-                  <span class="source-badge">${esc(source)}</span>
-                </div>
-              </td>
-              <td>
-                <input type="url" value="${esc(r.url)}" data-k="url" placeholder="https://example.com/rss.xml">
-                ${urlPreview}
-              </td>
-              <td><input type="text" value="${esc(r.tags)}" data-k="tags" placeholder="e.g. politics, tech"></td>
-              <td><input type="text" value="${esc(r.notes)}" data-k="notes" placeholder="Optional notes"></td>
-              <td style="text-align:center;">
-                <input type="checkbox" ${r.active ? "checked" : ""} data-k="active">
-                <span class="helper">${r.active ? "On" : "Off"}</span>
-              </td>
-            </tr>
-          `;
-        }).join("");
-
+        feedsState.allRows = res.rows||[];
+        feedsState.q = (F("feeds-q").value||"").trim();
         F("feeds-lastRefresh").textContent = new Date().toLocaleTimeString();
-        let showPendingNotice = false;
-        if (feedsState.pendingUrl) {
-          const firstRow = F("feeds-tbody").querySelector("tr[data-row]");
-          if (firstRow) {
-            const urlField = firstRow.querySelector('[data-k="url"]');
-            const sourceField = firstRow.querySelector('[data-k="source"]');
-            if (urlField) urlField.value = feedsState.pendingUrl;
-            if (sourceField) sourceField.value = feedsState.pendingSource || deriveSourceFromUrl(feedsState.pendingUrl);
-            feedsState.pendingUrl = "";
-            feedsState.pendingSource = "";
-            feedsState.pendingSearch = "";
-            feeds_notice("ok", "✅ Added. Review the generated RSS URL and click Save.");
-            showPendingNotice = true;
-          }
-        }
-        if (!showPendingNotice) {
-          feeds_noticeClear();
-        }
+        feeds_render();
+        feeds_noticeClear();
       })
-      .withFailureHandler(err => {
-        const msg = err?.message || (typeof err === "string" ? err : JSON.stringify(err));
-        feeds_notice("err", "❌ Load error: " + msg);
+      .withFailureHandler(function(err){
+        var msg = (err&&err.message)||(typeof err==="string"?err:JSON.stringify(err));
+        feeds_notice("err","Load error: "+msg);
       })
-      .ui_getRssFeeds({ page: feedsState.page, pageSize: feedsState.pageSize, q: feedsState.q });
+      .ui_getRssFeeds({ page:1, pageSize:9999, q:"" });
   }
 
-  function feeds_save(){
-    const btn = F("feeds-saveBtn");
-    if (btn) btn.disabled = true;
-    feeds_notice("busy", "💾 Saving…");
+  /* ================================================================
+     RENDER — build tbody from state
+  ================================================================ */
+  function feeds_render(){
+    var q = feedsState.q.toLowerCase();
+    var searching = q.length > 0;
 
-    const edits = [];
-    F("feeds-tbody").querySelectorAll("tr[data-row]").forEach(tr => {
-      const rowIndex = Number(tr.getAttribute("data-row"));
-      const get = (k) => tr.querySelector(`[data-k="${k}"]`);
-      edits.push({
-        rowIndex,
-        source: get("source")?.value || "",
-        url: get("url")?.value || "",
-        tags: get("tags")?.value || "",
-        notes: get("notes")?.value || "",
-        active: !!get("active")?.checked
+    var filtered = searching
+      ? feedsState.allRows.filter(function(r){
+          return [r.source,r.url,r.tags,r.notes,r.active?"active":""].some(function(v){
+            return String(v||"").toLowerCase().indexOf(q)!==-1;
+          });
+        })
+      : feedsState.allRows;
+
+    // Group by source
+    var groupMap = {};
+    var groupOrder = [];
+    filtered.forEach(function(r){
+      var src = (r.source||"").trim()||"Uncategorized";
+      if(!groupMap[src]){ groupMap[src] = []; groupOrder.push(src); }
+      groupMap[src].push(r);
+    });
+    groupOrder.sort(function(a,b){ return a.toLowerCase().localeCompare(b.toLowerCase()); });
+
+    feedsState.groupSources = groupOrder;
+
+    var totalActive = filtered.filter(function(r){ return r.active; }).length;
+    F("feeds-meta").textContent =
+      filtered.length + " feed" + (filtered.length!==1?"s":"") +
+      " (" + totalActive + " active, " + (filtered.length-totalActive) + " inactive) across " +
+      groupOrder.length + " source" + (groupOrder.length!==1?"s":"") +
+      (searching ? ' — filtered by "'+q+'"' : "");
+
+    var html = "";
+    groupOrder.forEach(function(source, gIdx){
+      var rows = groupMap[source];
+      var activeCount = rows.filter(function(r){ return r.active; }).length;
+      var inactiveCount = rows.length - activeCount;
+      var collapsed = !searching && feedsState.collapsedGroups[source];
+
+      html += '<tr class="group-row">' +
+        '<td colspan="6"><div class="group-title">' +
+          '<div class="group-left">' +
+            '<button class="collapse-btn" title="'+(collapsed?"Expand":"Collapse")+'" onclick="feeds_toggleGroup('+gIdx+')">'+(collapsed?"\u25B6":"\u25BC")+'</button>' +
+            '<span class="group-name">'+esc(source)+'</span>' +
+            '<span class="pill">'+rows.length+' feed'+(rows.length!==1?"s":"")+'</span>' +
+            (activeCount ? '<span class="pill on">\u25CF '+activeCount+' on</span>' : '') +
+            (inactiveCount ? '<span class="pill off">\u25CF '+inactiveCount+' off</span>' : '') +
+          '</div>' +
+          '<div class="group-right">' +
+            '<button class="btn-sm" onclick="feeds_bulkToggle('+gIdx+',true)">Enable All</button>' +
+            '<button class="btn-sm" onclick="feeds_bulkToggle('+gIdx+',false)">Disable All</button>' +
+            '<button class="btn-sm danger" onclick="feeds_deleteGroup('+gIdx+')">\uD83D\uDDD1 Delete Group</button>' +
+          '</div>' +
+        '</div></td></tr>';
+
+      rows.forEach(function(r){
+        var hidden = collapsed ? ' style="display:none;"' : '';
+        html += '<tr data-row="'+r.rowIndex+'" data-group-idx="'+gIdx+'"'+hidden+'>' +
+          '<td><input type="text" value="'+esc(r.source)+'" data-k="source" placeholder="Source name"></td>' +
+          '<td>' +
+            '<input type="url" value="'+esc(r.url)+'" data-k="url" placeholder="https://example.com/rss.xml">' +
+            (r.url ? '<div style="margin-top:4px;"><a href="'+esc(r.url)+'" target="_blank" rel="noopener noreferrer">Open \u2197</a></div>' : '') +
+          '</td>' +
+          '<td><input type="text" value="'+esc(r.tags)+'" data-k="tags" placeholder="e.g. policy, tech"></td>' +
+          '<td><input type="text" value="'+esc(r.notes)+'" data-k="notes" placeholder="Optional notes"></td>' +
+          '<td style="text-align:center;"><input type="checkbox" '+(r.active?"checked":"")+' data-k="active"></td>' +
+          '<td>' +
+            '<div style="display:flex;gap:4px;flex-wrap:wrap;">' +
+              '<button class="btn-sm" onclick="feeds_testRow(this,'+r.rowIndex+')" title="Test feed URL">Test</button>' +
+              '<button class="btn-sm danger" onclick="feeds_deleteRow('+r.rowIndex+')" title="Delete this feed">\uD83D\uDDD1</button>' +
+            '</div>' +
+            '<div class="test-result" id="tr-'+r.rowIndex+'"></div>' +
+          '</td>' +
+        '</tr>';
       });
     });
 
-    google.script.run
-      .withSuccessHandler(res => {
-        if (btn) btn.disabled = false;
-        if (!res || !res.ok) {
-          feeds_notice("err", "❌ Save failed: " + (res?.message || "No response"));
-          return;
-        }
-        feeds_notice("ok", `✅ Saved ${res.saved || 0} row(s).`);
-        feeds_reload(false);
-      })
-      .withFailureHandler(err => {
-        if (btn) btn.disabled = false;
-        const msg = err?.message || (typeof err === "string" ? err : JSON.stringify(err));
-        feeds_notice("err", "❌ Save error: " + msg);
-      })
-      .ui_saveRssFeeds({ edits });
+    F("feeds-tbody").innerHTML = html ||
+      '<tr><td colspan="6" style="padding:20px;text-align:center;color:#a7afc0;">'+(searching?"No feeds match your search.":"No feeds found.")+'</td></tr>';
   }
 
+  /* ================================================================
+     GROUP INTERACTIONS
+  ================================================================ */
+  function feeds_getGroupRows(gIdx){
+    var all = document.querySelectorAll('#feeds-tbody tr[data-group-idx="'+gIdx+'"][data-row]');
+    return Array.prototype.slice.call(all);
+  }
+
+  function feeds_toggleGroup(gIdx){
+    var source = feedsState.groupSources[gIdx];
+    if(!source) return;
+    var collapsed = feedsState.collapsedGroups[source];
+    if(collapsed){
+      delete feedsState.collapsedGroups[source];
+      feeds_getGroupRows(gIdx).forEach(function(tr){ tr.style.display = ""; });
+      var hdrs = document.querySelectorAll("#feeds-tbody tr.group-row");
+      if(hdrs[gIdx]){ var btn = hdrs[gIdx].querySelector(".collapse-btn"); if(btn){ btn.textContent="\u25BC"; btn.title="Collapse"; } }
+    } else {
+      feedsState.collapsedGroups[source] = true;
+      feeds_getGroupRows(gIdx).forEach(function(tr){ tr.style.display = "none"; });
+      var hdrs2 = document.querySelectorAll("#feeds-tbody tr.group-row");
+      if(hdrs2[gIdx]){ var btn2 = hdrs2[gIdx].querySelector(".collapse-btn"); if(btn2){ btn2.textContent="\u25B6"; btn2.title="Expand"; } }
+    }
+  }
+
+  function feeds_bulkToggle(gIdx, enabled){
+    feeds_getGroupRows(gIdx).forEach(function(tr){
+      var cb = tr.querySelector('[data-k="active"]');
+      if(cb) cb.checked = enabled;
+    });
+  }
+
+  function feeds_deleteGroup(gIdx){
+    var source = feedsState.groupSources[gIdx];
+    var rows = feeds_getGroupRows(gIdx);
+    if(!rows.length){ feeds_notice("err","No rows found."); return; }
+    if(!confirm('Delete ALL '+rows.length+' feed(s) from "'+source+'"?\n\nThis cannot be undone.')) return;
+
+    var rowIndices = rows.map(function(tr){ return Number(tr.getAttribute("data-row")); }).filter(Boolean);
+    feeds_notice("busy","Deleting "+rowIndices.length+" feed(s)...");
+
+    google.script.run
+      .withSuccessHandler(function(res){
+        if(!res||!res.ok){ feeds_notice("err","Delete failed: "+(res&&res.message||"No response")); return; }
+        feeds_notice("ok","Deleted "+res.deleted+" feed(s) from \""+source+"\".");
+        delete feedsState.collapsedGroups[source];
+        feeds_reload();
+      })
+      .withFailureHandler(function(err){
+        var msg = (err&&err.message)||(typeof err==="string"?err:JSON.stringify(err));
+        feeds_notice("err","Delete error: "+msg);
+      })
+      .ui_deleteRssFeeds({ rowIndices: rowIndices });
+  }
+
+  /* ================================================================
+     ROW: DELETE
+  ================================================================ */
+  function feeds_deleteRow(rowIndex){
+    if(!confirm("Delete this feed? This cannot be undone.")) return;
+    feeds_notice("busy","Deleting...");
+    google.script.run
+      .withSuccessHandler(function(res){
+        if(!res||!res.ok){ feeds_notice("err","Delete failed: "+(res&&res.message||"No response")); return; }
+        feeds_notice("ok","Feed deleted.");
+        feeds_reload();
+      })
+      .withFailureHandler(function(err){
+        var msg = (err&&err.message)||(typeof err==="string"?err:JSON.stringify(err));
+        feeds_notice("err","Delete error: "+msg);
+      })
+      .ui_deleteRssFeed({ rowIndex: rowIndex });
+  }
+
+  /* ================================================================
+     ROW: TEST
+  ================================================================ */
+  function feeds_testRow(btn, rowIndex){
+    var tr = btn.closest("tr[data-row]");
+    if(!tr) return;
+    var urlInput = tr.querySelector('[data-k="url"]');
+    var url = urlInput ? urlInput.value.trim() : "";
+    if(!url){ feeds_notice("err","No URL to test."); return; }
+
+    btn.disabled = true; btn.textContent = "...";
+    var rd = F("tr-"+rowIndex);
+    if(rd){ rd.className="test-result"; rd.textContent="Testing..."; }
+
+    google.script.run
+      .withSuccessHandler(function(res){
+        btn.disabled = false; btn.textContent = "Test";
+        if(!res||!res.ok){
+          if(rd){ rd.className="test-result err"; rd.textContent="Error: "+(res&&res.message||"?"); }
+          return;
+        }
+        if(res.live){
+          var parts = [];
+          if(res.itemCount!=null) parts.push(res.itemCount+" item"+(res.itemCount!==1?"s":""));
+          if(res.latestDate) parts.push("latest "+res.latestDate);
+          var info = parts.join(" \u00B7 ");
+          if(rd){ rd.className="test-result ok"; rd.textContent="\u2705 Live"+(info?" ("+info+")":""); }
+        } else {
+          if(rd){ rd.className="test-result err"; rd.textContent="\u274C "+(res.error||"Not a valid feed"); }
+        }
+      })
+      .withFailureHandler(function(err){
+        btn.disabled = false; btn.textContent = "Test";
+        var msg = (err&&err.message)||(typeof err==="string"?err:JSON.stringify(err));
+        if(rd){ rd.className="test-result err"; rd.textContent="Error: "+msg; }
+      })
+      .ui_testRssFeed({ url: url });
+  }
+
+  /* ================================================================
+     ADD / DISCOVER FEED
+  ================================================================ */
   function feeds_add(){
-    const btn = F("feeds-addBtn");
-    if (btn) btn.disabled = true;
-    const newUrl = (F("feeds-newUrl")?.value || "").trim();
-    const newSource = (F("feeds-newSource")?.value || "").trim();
-    if (newUrl) {
+    var btn = F("feeds-discoverBtn");
+    var newUrl = (F("feeds-newUrl").value||"").trim();
+    var newSource = (F("feeds-newSource").value||"").trim();
+
+    if(newUrl){
+      if(btn) btn.disabled = true;
       F("feeds-newUrl").value = "";
       F("feeds-newSource").value = "";
-      feeds_notice("busy", "✨ Discovering RSS feeds…");
+      addNotice("busy","Discovering RSS feeds for "+newUrl+" ...");
       google.script.run
-        .withSuccessHandler(res => {
-          if (btn) btn.disabled = false;
-          if (!res || !res.ok) {
-            feeds_notice("err", "❌ Create failed: " + (res?.message || "No response"));
-            return;
-          }
-          const addedCount = res.addedCount || 0;
-          const sourceName = res.sourceName || newSource || newUrl;
-          const warning = res.warning || "";
-          const baseMsg = addedCount
-            ? `✅ Added ${addedCount} feed(s) for ${sourceName}.`
-            : "ℹ️ No new feeds added (already existed).";
-          feeds_notice(warning ? "err" : "ok", warning ? `${baseMsg}\n${warning}` : baseMsg);
-          F("feeds-q").value = sourceName;
-          feeds_reload(true);
+        .withSuccessHandler(function(res){
+          if(btn) btn.disabled = false;
+          if(!res||!res.ok){ addNotice("err","Discovery failed: "+(res&&res.message||"No response")); return; }
+          var cnt = res.addedCount||0;
+          var src = res.sourceName||newSource||newUrl;
+          var warn = res.warning||"";
+          var msg = cnt ? "Added "+cnt+" feed(s) for "+src+"." : "No new feeds added (already existed) for "+src+".";
+          addNotice(warn?"err":"ok", warn ? msg+"\n"+warn : msg);
+          feeds_reload();
         })
-        .withFailureHandler(err => {
-          if (btn) btn.disabled = false;
-          const msg = err?.message || (typeof err === "string" ? err : JSON.stringify(err));
-          feeds_notice("err", "❌ Create error: " + msg);
+        .withFailureHandler(function(err){
+          if(btn) btn.disabled = false;
+          var msg = (err&&err.message)||(typeof err==="string"?err:JSON.stringify(err));
+          addNotice("err","Discovery error: "+msg);
         })
-        .ui_createRssFeedFromUrl({ url: newUrl, sourceName: newSource });
+        .ui_createRssFeedFromUrl({ url:newUrl, sourceName:newSource });
       return;
     }
 
-    feeds_notice("busy", "➕ Adding new feed row…");
+    // No URL — add a blank row
+    if(btn) btn.disabled = true;
+    addNotice("busy","Adding empty feed row...");
     google.script.run
-      .withSuccessHandler(res => {
-        if (btn) btn.disabled = false;
-        if (!res || !res.ok) {
-          feeds_notice("err", "❌ Add failed: " + (res?.message || "No response"));
-          return;
-        }
-        feeds_notice("ok", "✅ New feed row added.");
-        if (feedsState.pendingSearch) {
-          F("feeds-q").value = feedsState.pendingSearch;
-        }
-        feeds_reload(true);
+      .withSuccessHandler(function(res){
+        if(btn) btn.disabled = false;
+        if(!res||!res.ok){ addNotice("err","Add failed: "+(res&&res.message||"No response")); return; }
+        addNotice("ok","Empty row added. Fill in details and click Save All.");
+        feeds_reload();
       })
-      .withFailureHandler(err => {
-        if (btn) btn.disabled = false;
-        const msg = err?.message || (typeof err === "string" ? err : JSON.stringify(err));
-        feeds_notice("err", "❌ Add error: " + msg);
+      .withFailureHandler(function(err){
+        if(btn) btn.disabled = false;
+        var msg = (err&&err.message)||(typeof err==="string"?err:JSON.stringify(err));
+        addNotice("err","Add error: "+msg);
       })
       .ui_addRssFeed();
   }
 
-  function feeds_generateSitemaps(){
-    const btn = F("feeds-sitemapBtn");
-    const out = F("feeds-sitemapOutput");
-    if (btn) btn.disabled = true;
-    if (out) {
-      out.style.display = "block";
-      out.className = "notice show busy";
-      out.textContent = "🔎 Generating verified sitemap URLs from active feeds...";
-    }
+  /* ================================================================
+     SAVE ALL EDITS
+  ================================================================ */
+  function feeds_save(){
+    var btn = F("feeds-saveBtn");
+    if(btn) btn.disabled = true;
+    feeds_notice("busy","Saving...");
 
-    const keywords = (F("feeds-keywords")?.value || "").trim();
-    const sourceQuery = (F("feeds-sourceFilter")?.value || "").trim();
+    var edits = [];
+    F("feeds-tbody").querySelectorAll("tr[data-row]").forEach(function(tr){
+      var rowIndex = Number(tr.getAttribute("data-row"));
+      var get = function(k){ return tr.querySelector('[data-k="'+k+'"]'); };
+      edits.push({
+        rowIndex: rowIndex,
+        source: (get("source")||{}).value||"",
+        url:    (get("url")||{}).value||"",
+        tags:   (get("tags")||{}).value||"",
+        notes:  (get("notes")||{}).value||"",
+        active: !!(get("active")||{}).checked
+      });
+    });
 
     google.script.run
-      .withSuccessHandler(res => {
-        if (btn) btn.disabled = false;
-        if (!res || !res.ok) {
-          if (out) {
-            out.className = "notice show err";
-            out.textContent = "❌ Failed: " + (res?.message || "No response");
-          }
+      .withSuccessHandler(function(res){
+        if(btn) btn.disabled = false;
+        if(!res||!res.ok){ feeds_notice("err","Save failed: "+(res&&res.message||"No response")); return; }
+        feeds_notice("ok","Saved "+(res.saved||0)+" row(s).");
+        feeds_reload();
+      })
+      .withFailureHandler(function(err){
+        if(btn) btn.disabled = false;
+        var msg = (err&&err.message)||(typeof err==="string"?err:JSON.stringify(err));
+        feeds_notice("err","Save error: "+msg);
+      })
+      .ui_saveRssFeeds({ edits: edits });
+  }
+
+  /* ================================================================
+     MOM KEYWORD FEEDS BUILDER
+  ================================================================ */
+  var _momGeneratedFeeds = [];
+
+  function feeds_buildMomFeeds(){
+    var btn = F("feeds-momBtn");
+    var out = F("feeds-momOutput");
+    if(btn) btn.disabled = true;
+    out.innerHTML = '<div class="notice show busy" style="margin-top:0;">Generating keyword feeds for all active source domains...</div>';
+
+    var keywords = (F("feeds-momKeywords").value||"").trim();
+    var freshness = F("feeds-momFreshness").value||"w";
+
+    if(!keywords){
+      if(btn) btn.disabled = false;
+      out.innerHTML='<div class="notice show err" style="margin-top:0;">Please enter at least one keyword.</div>';
+      return;
+    }
+
+    google.script.run
+      .withSuccessHandler(function(res){
+        if(btn) btn.disabled = false;
+        if(!res||!res.ok){
+          out.innerHTML='<div class="notice show err" style="margin-top:0;">'+esc(res&&res.message||"No response")+'</div>';
+          return;
+        }
+        var feeds = Array.isArray(res.feeds)?res.feeds:[];
+        if(!feeds.length){
+          out.innerHTML='<div class="notice show err" style="margin-top:0;">No active domains found. Make sure you have active RSS feeds in the sheet.</div>';
           return;
         }
 
-        const rows = Array.isArray(res.domains) ? res.domains : [];
-        const lines = [];
-        lines.push(`Domains: ${res.totalDomains || 0}`);
-        lines.push(`Domains with verified sitemaps: ${res.domainsWithVerifiedSitemaps || 0}`);
-        if ((res.keywords || []).length) lines.push(`Keywords: ${(res.keywords || []).join(", ")}`);
-        if (res.sourceQuery) lines.push(`Source filter: ${res.sourceQuery}`);
-        lines.push("");
+        _momGeneratedFeeds = feeds;
+        var fl = {"d":"past day","w":"past week","m":"past month"};
+        var freshnessLabel = fl[freshness]||freshness;
 
-        rows.forEach(r => {
-          lines.push(`=== ${r.domain} ===`);
-          if ((r.sources || []).length) lines.push(`Sources: ${(r.sources || []).join(", ")}`);
-          const sitemaps = (r.sitemaps || []);
-          if (sitemaps.length) {
-            lines.push("Sitemaps:");
-            sitemaps.forEach(u => lines.push(`- ${u}`));
-          } else {
-            lines.push("Sitemaps: (none verified)");
-          }
+        var h = '<div style="display:flex;align-items:center;gap:10px;margin:8px 0;flex-wrap:wrap;">' +
+          '<span style="color:#c9d1e3;font-size:12px;font-weight:600;">' +
+            feeds.length+' feed'+(feeds.length!==1?"s":"")+' generated for '+res.totalDomains+' domain'+(res.totalDomains!==1?"s":"")+ ' &mdash; '+freshnessLabel +
+          '</span>' +
+          '<button class="btn primary" style="font-size:11px;" onclick="feeds_addMomSelected()">+ Add Selected to Sheet</button>' +
+          '<label style="font-size:11px;color:#a7afc0;display:flex;align-items:center;gap:5px;">' +
+            '<input type="checkbox" id="mom-selectAll" checked onchange="feeds_momToggleAll(this.checked)"> Select all' +
+          '</label>' +
+        '</div>' +
+        '<div style="border:1px solid rgba(255,255,255,.08);border-radius:10px;overflow:hidden;max-height:340px;overflow-y:auto;">' +
+        '<table class="mom-table"><thead><tr>' +
+          '<th style="width:30px;"></th><th>Domain</th><th>Source</th><th>Feed URL</th><th style="width:80px;"></th>' +
+        '</tr></thead><tbody>';
 
-          const kfeeds = (r.keywordFeeds || []);
-          if (kfeeds.length) {
-            lines.push("Keyword feeds:");
-            kfeeds.forEach(u => lines.push(`- ${u}`));
-          }
-          lines.push("");
+        feeds.forEach(function(f,i){
+          var safeUrl = esc(f.url||"");
+          var shortUrl = safeUrl.length>72 ? safeUrl.slice(0,72)+"..." : safeUrl;
+          h += '<tr>' +
+            '<td style="text-align:center;"><input type="checkbox" class="mom-row-check" data-idx="'+i+'" checked></td>' +
+            '<td><code style="font-size:11px;color:#c9d1e3;">'+esc(f.domain||"")+'</code></td>' +
+            '<td style="color:#e8eaf0;">'+esc(f.source||f.domain||"")+'</td>' +
+            '<td class="url-cell" title="'+safeUrl+'"><a href="'+safeUrl+'" target="_blank" rel="noopener noreferrer">'+shortUrl+'</a></td>' +
+            '<td><button class="btn-sm" onclick="feeds_addOneMomFeed('+i+')" id="mom-add-'+i+'">+ Add</button></td>' +
+          '</tr>';
         });
 
-        if (out) {
-          out.className = "notice show ok";
-          out.textContent = lines.join("\n");
-        }
+        h += '</tbody></table></div>';
+        out.innerHTML = h;
       })
-      .withFailureHandler(err => {
-        if (btn) btn.disabled = false;
-        const msg = err?.message || (typeof err === "string" ? err : JSON.stringify(err));
-        if (out) {
-          out.className = "notice show err";
-          out.textContent = "❌ Generate error: " + msg;
-        }
+      .withFailureHandler(function(err){
+        if(btn) btn.disabled = false;
+        var msg = (err&&err.message)||(typeof err==="string"?err:JSON.stringify(err));
+        out.innerHTML='<div class="notice show err" style="margin-top:0;">Error: '+esc(msg)+'</div>';
       })
-      .ui_getSitemapSuggestionsForExistingFeeds({ keywords, sourceQuery, verifySitemaps: true });
+      .ui_buildMomKeywordFeeds({ keywords:keywords, freshness:freshness });
   }
 
-  function esc(s){
-    return String(s||"")
-      .replaceAll("&","&amp;")
-      .replaceAll("<","&lt;")
-      .replaceAll(">","&gt;")
-      .replaceAll('"',"&quot;")
-      .replaceAll("'","&#039;");
+  function feeds_momToggleAll(checked){
+    var cbs = document.querySelectorAll(".mom-row-check");
+    for(var i=0;i<cbs.length;i++) cbs[i].checked = checked;
   }
 
-  function deriveSourceFromUrl(url){
-    try {
-      const host = new URL(url).hostname.replace(/^www\./, "");
-      const name = host.split(".")[0] || host;
-      return name ? name.charAt(0).toUpperCase() + name.slice(1) : "";
-    } catch (e) {
-      return "";
+  function feeds_addOneMomFeed(idx){
+    var f = _momGeneratedFeeds[idx];
+    if(!f) return;
+    var btn = F("mom-add-"+idx);
+    if(btn){ btn.disabled=true; btn.textContent="Adding..."; }
+
+    google.script.run
+      .withSuccessHandler(function(res){
+        if(!res||!res.ok){
+          if(btn){ btn.disabled=false; btn.textContent="+ Add"; }
+          feeds_notice("err","Add failed: "+(res&&res.message||"No response"));
+          return;
+        }
+        if(btn) btn.textContent = res.added>0 ? "\u2705 Added" : "Already exists";
+        if(res.added>0) feeds_reload();
+      })
+      .withFailureHandler(function(err){
+        if(btn){ btn.disabled=false; btn.textContent="+ Add"; }
+        var msg = (err&&err.message)||(typeof err==="string"?err:JSON.stringify(err));
+        feeds_notice("err",msg);
+      })
+      .ui_addBulkFeeds({ feeds:[{ url:f.url, source:f.source, tags:"", notes:"MOM keyword feed (auto-generated)", active:true }] });
+  }
+
+  function feeds_addMomSelected(){
+    var selected = [];
+    var cbs = document.querySelectorAll(".mom-row-check");
+    for(var i=0;i<cbs.length;i++){
+      if(cbs[i].checked){
+        var idx = Number(cbs[i].getAttribute("data-idx"));
+        var f = _momGeneratedFeeds[idx];
+        if(f) selected.push({ url:f.url, source:f.source, tags:"", notes:"MOM keyword feed (auto-generated)", active:true });
+      }
     }
+    if(!selected.length){ feeds_notice("err","No feeds selected."); return; }
+
+    feeds_notice("busy","Adding "+selected.length+" selected feed(s)...");
+
+    google.script.run
+      .withSuccessHandler(function(res){
+        if(!res||!res.ok){ feeds_notice("err","Add failed: "+(res&&res.message||"No response")); return; }
+        feeds_notice("ok","Added "+res.added+" feed(s). Skipped "+res.skipped+" duplicate(s).");
+        if(res.added>0) feeds_reload();
+      })
+      .withFailureHandler(function(err){
+        var msg = (err&&err.message)||(typeof err==="string"?err:JSON.stringify(err));
+        feeds_notice("err",msg);
+      })
+      .ui_addBulkFeeds({ feeds:selected });
   }
 
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && document.activeElement === F("feeds-q")) feeds_reload(true);
+  /* ================================================================
+     CLIENT-SIDE SEARCH (instant, no server call)
+  ================================================================ */
+  var _searchTimer = null;
+  document.addEventListener("keydown", function(e){
+    if(e.key==="Enter" && document.activeElement===F("feeds-q")){
+      feedsState.q = (F("feeds-q").value||"").trim();
+      feeds_render();
+    }
   });
-  document.addEventListener("change", (e) => {
-    if (e.target && e.target.id === "feeds-pageSize") feeds_reload(true);
+  document.addEventListener("input", function(e){
+    if(e.target && e.target.id==="feeds-q"){
+      clearTimeout(_searchTimer);
+      _searchTimer = setTimeout(function(){
+        feedsState.q = (F("feeds-q").value||"").trim();
+        feeds_render();
+      }, 250);
+    }
   });
 </script>
