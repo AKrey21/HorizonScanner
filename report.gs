@@ -118,17 +118,8 @@ function rpt_getApprovedPicksFromLlm_() {
   const results = Array.isArray(cache?.results) ? cache.results : [];
   if (!results.length) return [];
 
-  // Sort by score descending before applying diversity caps
-  const sorted = results
+  const items = results
     .filter(item => rpt_isLlmRecommended_(item?.llm || {}))
-    .sort((a, b) => Number(b?.llm?.final_score || 0) - Number(a?.llm?.final_score || 0));
-
-  // Apply diversity caps so the report has broad thematic coverage
-  const diversified = (typeof raw_applyDiversityCaps_ === "function")
-    ? raw_applyDiversityCaps_(sorted)
-    : sorted;
-
-  const items = diversified
     .map(item => ({
       title: String(item?.title || item?.llm?.title || "").trim(),
       url: String(item?.url || item?.llm?.url || "").trim()

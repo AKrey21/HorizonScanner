@@ -12,12 +12,6 @@ const PICKS_SHEET   = "Weekly Picks";
 const INGEST_ALL_ARTICLES = false;   // set true to ingest even if no rule matches
 const INGEST_PRUNE_DAYS = 14;       // daily raw prune retention window
 
-// Recommendation diversity caps — prevent any single theme/POI/source
-// from dominating the recommended articles list.
-const DIVERSITY_CAP_PER_THEME  = 3;  // max recommended articles per Theme
-const DIVERSITY_CAP_PER_POI    = 2;  // max recommended articles per POI
-const DIVERSITY_CAP_PER_SOURCE = 2;  // max recommended articles per Source
-
 /* ========= Shared URL normalizer =========
  * Single canonical normalizer used across the codebase.
  * Protocol -> https, trailing slashes stripped, hash removed.
