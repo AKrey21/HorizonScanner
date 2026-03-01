@@ -27,13 +27,6 @@ const LLM_GUIDE_CORE = [
   "Avoid pure politics, celebrity gossip, stock/earnings-only pieces, and generic career self-help.",
   "For AI stories, skip hype-only product updates unless they include concrete workforce/workplace/policy implications.",
   "",
-  "THEMATIC BREADTH: MOM's horizon scan values broad coverage across workforce topics —",
-  "not just AI/automation, but also areas like youth employment, migrant workers, occupational safety,",
-  "hybrid/flexible work, industrial relations, aging workforce, skills & training, gender equity,",
-  "gig/platform work, and disability inclusion. Articles on under-covered topics with genuine policy",
-  "relevance deserve the same fair scoring as trending AI stories. Do NOT default to higher novelty",
-  "scores simply because a topic is trending in the news cycle.",
-  "",
   "Theme/POI labels are pre-assigned; DO NOT re-classify. Focus on scoring and recommendation only.",
   "Output MUST be valid JSON only (no markdown, no commentary). If text is missing/too short, still score and set uncertainty=\"high\".",
   "",
@@ -118,40 +111,6 @@ const RAW_LLM_CARD_RESPONSE_SCHEMA = {
 
 function raw_isLlmRecommended_(llm) {
   return isLlmRecommended_(llm);
-}
-
-
-/* ========= Diversity caps =========
- * Prevents any single theme/POI/source from dominating recommendations.
- * Input must be pre-sorted by score descending.
- * Returns a new array with capped results while preserving score order.
- */
-function raw_applyDiversityCaps_(items, opts) {
-  const capTheme  = (opts && opts.capPerTheme)  || DIVERSITY_CAP_PER_THEME  || 999;
-  const capPoi    = (opts && opts.capPerPOI)     || DIVERSITY_CAP_PER_POI    || 999;
-  const capSource = (opts && opts.capPerSource)  || DIVERSITY_CAP_PER_SOURCE || 999;
-
-  const cTheme  = {};
-  const cPoi    = {};
-  const cSource = {};
-  const out     = [];
-
-  for (const item of items) {
-    const theme  = String(item.theme  || "").trim();
-    const poi    = String(item.poi    || "").trim();
-    const source = String((item.llm && item.llm.source) || item.source || "").trim();
-
-    if (theme  && (cTheme[theme]   || 0) >= capTheme)  continue;
-    if (poi    && (cPoi[poi]       || 0) >= capPoi)    continue;
-    if (source && (cSource[source] || 0) >= capSource) continue;
-
-    out.push(item);
-    if (theme)  cTheme[theme]   = (cTheme[theme]   || 0) + 1;
-    if (poi)    cPoi[poi]       = (cPoi[poi]       || 0) + 1;
-    if (source) cSource[source] = (cSource[source] || 0) + 1;
-  }
-
-  return out;
 }
 
 
@@ -521,10 +480,7 @@ function ui_runRawArticlesLlmRank_v2(payload) {
       .filter((item) => raw_isLlmRecommended_(item?.llm || {}))
       .sort((a, b) => (Number(b?.llm?.final_score || 0) - Number(a?.llm?.final_score || 0)));
 
-    // Apply diversity caps so no single theme/POI/source dominates the list
-    const diversified = raw_applyDiversityCaps_(recommendedCandidates);
-
-    const results = diversified.map((item) => ({
+    const results = recommendedCandidates.map((item) => ({
       key: item?.key || "",
       title: item?.title || "",
       url: item?.url || "",
@@ -539,7 +495,6 @@ function ui_runRawArticlesLlmRank_v2(payload) {
       sector_by: sectorBy,
       sector_total: sectorOrder.length,
       recommended_total: recommendedCandidates.length,
-      recommended_after_diversity: diversified.length,
       scored_total: scored.length,
       scored_top_n: results.length,
       total_rows: rows.length,
