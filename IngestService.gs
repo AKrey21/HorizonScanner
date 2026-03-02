@@ -860,6 +860,21 @@ function ingest_parseKeywords_(s) {
     .filter(function (x) { return !!x; });
 }
 
+/**
+ * Match article text against theme rules using specificity-weighted scoring.
+ *
+ * Scoring formula per rule:
+ *   hitCount       = number of keywords that matched
+ *   hitRatio       = hitCount / totalKeywords  (0..1)
+ *   specificityPct = hitRatio * 100
+ *   score          = hitCount + specificityPct
+ *
+ * This means a rule that matches 2/3 keywords (score = 2 + 66.7 = 68.7)
+ * beats a rule that matches 2/20 keywords (score = 2 + 10 = 12).
+ * Broad catch-all themes with many generic keywords are penalised because
+ * their hit-ratio is low, while focused rules with fewer, precise keywords
+ * get a specificity bonus that pushes them ahead.
+ */
 function ingest_detectFromRules_(textLower, rules) {
   var best = null;
   var bestScore = 0;
@@ -879,17 +894,24 @@ function ingest_detectFromRules_(textLower, rules) {
     }
     if (excluded) continue;
 
-    var score = 0;
+    var hitCount = 0;
     var hits = [];
 
     var regs = r.keywordRegexes || [];
     for (var j = 0; j < regs.length; j++) {
       var obj = regs[j];
       if (obj.re.test(textLower)) {
-        score++;
+        hitCount++;
         hits.push(obj.k);
       }
     }
+
+    if (hitCount < 1) continue;
+
+    // Specificity-weighted score: raw hits + ratio bonus (0-100)
+    var totalKeywords = regs.length || 1;
+    var hitRatio = hitCount / totalKeywords;
+    var score = hitCount + (hitRatio * 100);
 
     if (score > bestScore) {
       bestScore = score;
