@@ -16,6 +16,18 @@
       font-size: 11pt;
       color: #000;
     }
+    /* Word/Outlook margin reset — prevents Word-default paragraph spacing */
+    p, p.MsoNormal, p.MsoListParagraph, li.MsoNormal {
+      margin: 0 !important;
+      padding: 0 !important;
+      mso-para-margin: 0 !important;
+      mso-para-margin-bottom: 0 !important;
+      mso-para-margin-top: 0 !important;
+    }
+    table.MsoNormalTable {
+      mso-cellspacing: 0;
+      mso-padding-alt: 0 0 0 0;
+    }
     a { color: #467886; text-decoration: underline; }
     .fs-section { font-size: 12pt; font-weight: 700; color: #fff; }
     .fs-meta-row {
@@ -36,7 +48,7 @@
              style="width:724.8pt;border-collapse:collapse;">
         <tr>
           <td width="966" colspan="4" valign="top" style="padding:0;">
-            <p class="MsoNormal" align="center" style="text-align:center;">
+            <p class="MsoNormal" align="center" style="text-align:center;margin:0;">
               <img width="966" height="278"
                    src="<?!= bannerSrc ?>"
                    style="height:2.895in;width:10.062in;display:block;border:0;"
@@ -46,16 +58,16 @@
         </tr>
         <tr>
           <td width="114"></td>
-          <td width="853" colspan="3" valign="top" style="padding:0;">
-            <p class="MsoNormal" align="right" style="text-align:right;">
+          <td width="852" colspan="3" valign="top" style="padding:0;">
+            <p class="MsoNormal" align="right" style="text-align:right;margin:0;">
               <b><i><span style="font-size:12.0pt;">Week of <span style="background:yellow;"><?= weekOf ?></span></span></i></b>
             </p>
           </td>
         </tr>
         <tr>
           <td width="966" colspan="4" valign="top" style="background:#E5EEFB;padding:0;">
-            <p class="MsoNormal"><i>FutureScans@MOM is a weekly collection of articles covering topics relevant to MOM's work, curated by the Strategic Planning and Transformation Department (SPTD). The summaries are AI-generated and reviewed by the editorial team.</i></p>
-            <p class="MsoNormal"><i>&nbsp;</i></p>
+            <p class="MsoNormal" style="margin:0 0 2px 0;padding:6px 10px;"><i>FutureScans@MOM is a weekly collection of articles covering topics relevant to MOM's work, curated by the Strategic Planning and Transformation Department (SPTD). The summaries are AI-generated and reviewed by the editorial team.</i></p>
+            <p class="MsoNormal" style="margin:0;padding:0;"><i>&nbsp;</i></p>
           </td>
         </tr>
 
@@ -91,10 +103,10 @@
 
         <tr>
           <td width="966" colspan="4" valign="top" style="border-top:double #000 1.5pt;border-bottom:double #000 4.5pt;padding:0;">
-            <p class="MsoNormal" align="center" style="text-align:center;"><i>&nbsp;</i></p>
-            <p class="MsoNormal" align="center" style="text-align:center;">Have a futures-related article on work that you want the community to know about?</p>
-            <p class="MsoNormal" align="center" style="text-align:center;">Reach out to us at <i><a href="mailto:MOM_SPTD@mom.gov.sg">MOM_SPTD@mom.gov.sg</a>!</i></p>
-            <p class="MsoNormal" align="center" style="text-align:center;"><i>&nbsp;</i></p>
+            <p class="MsoNormal" align="center" style="text-align:center;margin:0;"><i>&nbsp;</i></p>
+            <p class="MsoNormal" align="center" style="text-align:center;margin:0 0 4px 0;">Have a futures-related article on work that you want the community to know about?</p>
+            <p class="MsoNormal" align="center" style="text-align:center;margin:0 0 4px 0;">Reach out to us at <i><a href="mailto:MOM_SPTD@mom.gov.sg">MOM_SPTD@mom.gov.sg</a>!</i></p>
+            <p class="MsoNormal" align="center" style="text-align:center;margin:0;"><i>&nbsp;</i></p>
           </td>
         </tr>
         <tr>
@@ -106,9 +118,9 @@
       </table>
     </div>
 
-    <p class="MsoNormal">&nbsp;</p>
-    <p class="MsoNormal">Best regards,</p>
-    <p class="MsoNormal">FutureScans@MOM Team</p>
+    <p class="MsoNormal" style="margin:0;">&nbsp;</p>
+    <p class="MsoNormal" style="margin:0 0 2px 0;">Best regards,</p>
+    <p class="MsoNormal" style="margin:0;">FutureScans@MOM Team</p>
   </div>
 </body>
 </html>
