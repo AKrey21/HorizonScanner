@@ -31,6 +31,9 @@ const FS_BANNER_DATA_URI = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2
 const FS_BANNER_FILE_ID = "13g5m1yI6V5Fcjvl57aEUZcHYq1lfnk6g"; // Banner.jpg in Drive
 const FS_BANNER_FOLDER_ID = "1yuFMdayHpj9UB2qM14CORFii6LUCVJxp"; // Banner folder in Drive
 
+// CID domain for RFC 2392-compliant Content-ID headers (Outlook requires this)
+const EML_CID_DOMAIN = "futurescans.local";
+
 // Browser-ish UA for image fetch fallback
 const EMAIL_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36";
@@ -258,31 +261,39 @@ function buildEmailFromWordTemplate_v2_(topics, weekLabel, options) {
 
   const inlineImages = [];
   const attachments = []; // PDFs live here
-  let bannerInlineSrc = "cid:fs_banner";
-
+  // ---- Banner → always CID (Outlook cannot render data-URI <img> src) ----
+  let bannerInlineSrc = "";
   const bannerDataUri = getBannerDataUri_();
-  if (!bannerDataUri) {
-    // ---- Banner (Drive asset → CID) ----
-    // Always attach banner, and force JPG mime so Outlook renders it reliably.
-    try {
-      let bannerBlob = getFsBannerBlob_();
-      if (!bannerBlob) throw new Error("No banner file found.");
-      // Force correct metadata (Drive sometimes returns application/octet-stream)
-      bannerBlob = bannerBlob
-        .setName("fs_banner.jpg")
-        .setContentType("image/jpeg");
-
-      const bannerMime = (bannerBlob.getContentType && bannerBlob.getContentType()) || "image/jpeg";
-      const bannerFilename = buildInlineFilename_("fs_banner", bannerMime);
-      inlineImages.push({
-        cid: "fs_banner",
-        blob: bannerBlob,
-        filename: bannerFilename
-      });
-      bannerInlineSrc = "cid:fs_banner";
-    } catch (e) {
-      Logger.log("[BANNER] Failed to attach banner: " + formatErr_(e));
+  try {
+    let bannerBlob = null;
+    // If data-URI is available, decode it to a blob for CID embedding
+    if (bannerDataUri) {
+      const m = bannerDataUri.match(/^data:([^;]+);base64,(.+)$/);
+      if (m) {
+        bannerBlob = Utilities.newBlob(Utilities.base64Decode(m[2]), m[1], "fs_banner.jpg");
+      }
     }
+    // Fallback: fetch from Drive
+    if (!bannerBlob) bannerBlob = getFsBannerBlob_();
+    if (!bannerBlob) throw new Error("No banner file found.");
+    // Force correct metadata (Drive sometimes returns application/octet-stream)
+    bannerBlob = bannerBlob
+      .setName("fs_banner.jpg")
+      .setContentType("image/jpeg");
+
+    const bannerCid = "fs_banner@" + EML_CID_DOMAIN;
+    const bannerMime = (bannerBlob.getContentType && bannerBlob.getContentType()) || "image/jpeg";
+    const bannerFilename = buildInlineFilename_("fs_banner", bannerMime);
+    inlineImages.push({
+      cid: bannerCid,
+      blob: bannerBlob,
+      filename: bannerFilename
+    });
+    bannerInlineSrc = "cid:" + bannerCid;
+  } catch (e) {
+    Logger.log("[BANNER] Failed to attach banner: " + formatErr_(e));
+    // Last resort: fall back to data URI (works in browser preview, not Outlook desktop)
+    bannerInlineSrc = bannerDataUri || "";
   }
 
   // ---- Section labels for template ----
@@ -354,8 +365,8 @@ function buildEmailFromWordTemplate_v2_(topics, weekLabel, options) {
       }
 
       if (useBlob) {
-        imgCid = `fs_img_${topicNo}`;
-        inlineImages.push({ cid: imgCid, blob: useBlob, filename: buildInlineFilename_(imgCid, useMime) });
+        imgCid = `fs_img_${topicNo}@${EML_CID_DOMAIN}`;
+        inlineImages.push({ cid: imgCid, blob: useBlob, filename: buildInlineFilename_(`fs_img_${topicNo}`, useMime) });
       }
     }
 
@@ -427,7 +438,7 @@ function buildEmailFromWordTemplate_v2_(topics, weekLabel, options) {
   // ---- Render EmailTemplateBody.html as Apps Script Template ----
   const tpl = HtmlService.createTemplateFromFile("EmailTemplateBody");
   tpl.weekOf = weekLabel;
-  tpl.bannerSrc = bannerDataUri || bannerInlineSrc;
+  tpl.bannerSrc = bannerInlineSrc;
   tpl.topics = tplTopics;
 
   // ✅ Post-process: strip Word cruft + enforce typography
@@ -608,6 +619,7 @@ function buildEmlMultipartRelated_v2_(subject, htmlBody, inlineImages) {
       `Content-Type: ${contentType}; name="${filename}"${CRLF}` +
       `Content-Transfer-Encoding: base64${CRLF}` +
       `Content-ID: <${it.cid}>${CRLF}` +
+      `X-Attachment-Id: ${it.cid}${CRLF}` +
       `Content-Location: ${filename}${CRLF}` +
       `Content-Disposition: inline; filename="${filename}"${CRLF}${CRLF}` +
       b64 + CRLF;
@@ -660,7 +672,8 @@ function buildEmlMultipartMixed_v3_(subject, htmlBody, inlineImages, attachments
       `Content-Type: ${contentType}; name="${filename}"${CRLF}` +
       `Content-Transfer-Encoding: base64${CRLF}` +
       `Content-ID: <${it.cid}>${CRLF}` +
-      `Content-Location: ${filename}${CRLF}` +              // ✅ ADDED
+      `X-Attachment-Id: ${it.cid}${CRLF}` +
+      `Content-Location: ${filename}${CRLF}` +
       `Content-Disposition: inline; filename="${filename}"${CRLF}${CRLF}` +
       b64 + CRLF;
   });
