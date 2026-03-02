@@ -338,13 +338,17 @@ function buildEmailFromWordTemplate_v2_(topics, weekLabel, options) {
               useMime = proxyMime;
             }
           }
-          // If proxy also failed, embed the original blob anyway — WebP
-          // renders in Outlook 365/2019+ and is better than a blocked
-          // external URL that never displays.
+          // If proxy also failed, actually convert the image to JPEG.
+          // blob.setContentType() only relabels — it does NOT convert the bytes.
+          // blob.getAs() performs real transcoding so Outlook can render it.
           if (!useBlob) {
-            useBlob = blob.setContentType("image/jpeg");
-            useMime = "image/jpeg";
-            Logger.log(`[IMG] Topic ${topicNo}: Forcing JPEG content-type for ${mime} blob (proxy unavailable)`);
+            try {
+              useBlob = blob.getAs("image/jpeg");
+              useMime = "image/jpeg";
+              Logger.log(`[IMG] Topic ${topicNo}: Converted ${mime} → JPEG via getAs()`);
+            } catch (convErr) {
+              Logger.log(`[IMG] Topic ${topicNo}: Failed to convert ${mime} to JPEG: ${formatErr_(convErr)}`);
+            }
           }
         }
       }
@@ -358,8 +362,12 @@ function buildEmailFromWordTemplate_v2_(topics, weekLabel, options) {
             useBlob = proxied;
             useMime = proxyMime;
           } else if (proxyMime.startsWith("image/")) {
-            useBlob = proxied.setContentType("image/jpeg");
-            useMime = "image/jpeg";
+            try {
+              useBlob = proxied.getAs("image/jpeg");
+              useMime = "image/jpeg";
+            } catch (convErr) {
+              Logger.log(`[IMG] Topic ${topicNo}: Failed to convert proxy ${proxyMime} to JPEG: ${formatErr_(convErr)}`);
+            }
           }
         }
       }
