@@ -73,6 +73,52 @@ function enforceFsTypography_(html) {
   return out;
 }
 
+/**
+ * Strip Word/Outlook HTML artifacts that cause margin & layout problems.
+ * Applied after template rendering to remove:
+ *  - <o:p> Office paragraph markers (add phantom whitespace)
+ *  - mso-* CSS properties that override spacing/widths
+ *  - Word-injected <style> blocks that redefine MsoNormal
+ * Preserves Word-compatible class names and namespace declarations
+ * needed for Outlook rendering.
+ */
+function cleanWordHtmlCruft_(html) {
+  let out = String(html || "");
+
+  // 1. Remove <o:p> tags (keep inner text)
+  out = out.replace(/<o:p[^>]*>[\s\S]*?<\/o:p>/gi, "");
+
+  // 2. Strip mso-* properties that cause spacing/width problems
+  out = out.replace(
+    /\b(mso-para-margin(?:-(?:top|bottom|left|right))?)\s*:\s*[^;"]+;?/gi, ""
+  );
+  out = out.replace(
+    /\b(mso-cellwidth|mso-width-source|mso-width-alt)\s*:\s*[^;"]+;?/gi, ""
+  );
+  out = out.replace(
+    /\b(mso-line-height-rule|mso-line-height-alt|mso-pagination)\s*:\s*[^;"]+;?/gi, ""
+  );
+  out = out.replace(
+    /\b(mso-style-name|mso-style-parent|mso-style-type|mso-ansi-language)\s*:\s*[^;"]+;?/gi, ""
+  );
+
+  // 3. Remove Word-injected <style> blocks that redefine MsoNormal
+  //    (preserve our own blocks that contain fs-section / FS_TYPO_GUARD)
+  out = out.replace(
+    /<style[^>]*>([^<]*(?:(?!<\/style>)<[^<]*)*)<\/style>/gi,
+    function (match, inner) {
+      if (/fs-section|FS_TYPO_GUARD/i.test(inner)) return match;
+      if (/\.MsoNormal\s*\{/i.test(inner)) return "";
+      return match;
+    }
+  );
+
+  // 4. Clean up empty style attributes left behind
+  out = out.replace(/\sstyle="\s*"/gi, "");
+
+  return out;
+}
+
 /* =========================================================================
  * EMAIL HTML (Outlook-friendly): v1 (simple)
  * - Updated to match template typography: Aptos, 12pt headers, 11pt body
@@ -384,8 +430,9 @@ function buildEmailFromWordTemplate_v2_(topics, weekLabel, options) {
   tpl.bannerSrc = bannerDataUri || bannerInlineSrc;
   tpl.topics = tplTopics;
 
-  // ✅ Post-process safety net (prevents Calibri + enforces 11/12pt if needed)
+  // ✅ Post-process: strip Word cruft + enforce typography
   let htmlBody = tpl.evaluate().getContent();
+  htmlBody = cleanWordHtmlCruft_(htmlBody);
   htmlBody = enforceFsTypography_(htmlBody);
 
   return { htmlBody, inlineImages, attachments };
@@ -439,7 +486,10 @@ function buildFuturescansPreviewHtml_(topics, weekLabel, options) {
   tpl.bannerSrc = opts.bannerSrc;
   tpl.topics = tplTopics;
 
-  return tpl.evaluate().getContent();
+  let htmlOut = tpl.evaluate().getContent();
+  htmlOut = cleanWordHtmlCruft_(htmlOut);
+  htmlOut = enforceFsTypography_(htmlOut);
+  return htmlOut;
 }
 
 function email_titleWithPublication_(title, publicationName) {
