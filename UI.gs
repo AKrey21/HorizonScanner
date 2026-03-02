@@ -138,14 +138,16 @@ function ui_getThemeRules() {
     const lastRow = sh.getLastRow();
     if (lastRow < startRow) return { ok: true, rows: [], totalRows: 0, sheet: sheetName };
 
-    const values = sh.getRange(startRow, 1, lastRow - startRow + 1, 4).getValues();
+    const numCols = Math.max(5, sh.getLastColumn());
+    const values = sh.getRange(startRow, 1, lastRow - startRow + 1, Math.min(numCols, 5)).getValues();
     const rows = values.reduce((acc, row, idx) => {
       const theme = String(row[0] || "").trim();
       const poi = String(row[1] || "").trim();
       const keywords = String(row[2] || "").trim();
       const active = row[3] === true || row[3] === 1 || String(row[3]).trim().toLowerCase() === "true";
+      const excludeKeywords = String(row[4] || "").trim();
       if (theme || poi || keywords || active) {
-        acc.push({ rowIndex: startRow + idx, theme, poi, keywords, active });
+        acc.push({ rowIndex: startRow + idx, theme, poi, keywords, active, excludeKeywords });
       }
       return acc;
     }, []);
@@ -186,11 +188,12 @@ function ui_saveThemeRules(payload) {
     edits.forEach(edit => {
       const rowIndex = Number(edit?.rowIndex);
       if (!rowIndex || rowIndex < 1) return;
-      sh.getRange(rowIndex, 1, 1, 4).setValues([[
+      sh.getRange(rowIndex, 1, 1, 5).setValues([[
         String(edit?.theme || "").trim(),
         String(edit?.poi || "").trim(),
         String(edit?.keywords || "").trim(),
-        edit?.active === true
+        edit?.active === true,
+        String(edit?.excludeKeywords || "").trim()
       ]]);
       sh.getRange(rowIndex, 4, 1, 1).insertCheckboxes();
       saved += 1;
@@ -206,7 +209,7 @@ function ui_addThemeRule() {
     const { sh, startRow } = getThemeRulesSheet_();
 
     sh.insertRowBefore(startRow);
-    sh.getRange(startRow, 1, 1, 4).setValues([["", "", "", false]]);
+    sh.getRange(startRow, 1, 1, 5).setValues([["", "", "", false, ""]]);
     sh.getRange(startRow, 4, 1, 1).insertCheckboxes();
 
     return {
@@ -216,9 +219,44 @@ function ui_addThemeRule() {
         theme: "",
         poi: "",
         keywords: "",
-        active: false
+        active: false,
+        excludeKeywords: ""
       }
     };
+  } catch (err) {
+    return { ok: false, message: err?.message || String(err) };
+  }
+}
+
+/** Return theme distribution from Raw Articles for the ThemeRules overview panel. */
+function ui_getThemeDistribution() {
+  try {
+    const sh = getSpreadsheet_().getSheetByName(RAW_SHEET);
+    if (!sh) return { ok: true, distribution: [], total: 0 };
+
+    const lastRow = sh.getLastRow();
+    if (lastRow < 2) return { ok: true, distribution: [], total: 0 };
+
+    const headerRow = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+    const map = headerMap_(headerRow);
+    const themeCol = map["theme"] || 0;
+    if (!themeCol) return { ok: true, distribution: [], total: 0, note: "No 'Theme' column found" };
+
+    const values = sh.getRange(2, themeCol, lastRow - 1, 1).getValues();
+    const counts = {};
+    let total = 0;
+    values.forEach(row => {
+      const t = String(row[0] || "").trim();
+      if (!t) return;
+      counts[t] = (counts[t] || 0) + 1;
+      total++;
+    });
+
+    const distribution = Object.keys(counts)
+      .map(k => ({ theme: k, count: counts[k], pct: total ? Math.round((counts[k] / total) * 100) : 0 }))
+      .sort((a, b) => b.count - a.count);
+
+    return { ok: true, distribution, total };
   } catch (err) {
     return { ok: false, message: err?.message || String(err) };
   }
