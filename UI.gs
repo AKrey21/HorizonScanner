@@ -944,6 +944,12 @@ function ui_getRssFeeds(params) {
 
     const totalMatches = filtered.length;
 
+    // Sort by source name then URL (server-side so group boundaries never split across pages)
+    filtered.sort((a, b) => {
+      const s = (a.source || "").toLowerCase().localeCompare((b.source || "").toLowerCase());
+      return s !== 0 ? s : (a.url || "").localeCompare(b.url || "");
+    });
+
     // Paging
     const startIdx = (page - 1) * pageSize;
     const pageRows = filtered.slice(startIdx, startIdx + pageSize);
@@ -1244,4 +1250,216 @@ function rss_buildGoogleNewsSearchFeed_(query) {
     "?q=" + encodeURIComponent(String(query || "").trim()) +
     "&hl=en-SG&gl=SG&ceid=SG:en"
   );
+}
+
+/** ====== RSS Feeds — Delete / Test / Bulk helpers ====== */
+
+/**
+ * DELETE a single RSS feed row.
+ * payload: { rowIndex: number }
+ */
+function ui_deleteRssFeed(payload) {
+  try {
+    payload = payload || {};
+    const rowIndex = Number(payload.rowIndex);
+    const startRow = rss_getRssFeedsStartRow_();
+    if (!rowIndex || rowIndex < startRow) return { ok: false, message: "Invalid rowIndex." };
+
+    const ss = rss_getSpreadsheetSafe_();
+    const sh = ss.getSheetByName(rss_getRssFeedsSheetName_());
+    if (!sh) return { ok: false, message: `Sheet not found: "${rss_getRssFeedsSheetName_()}"` };
+
+    sh.deleteRow(rowIndex);
+    return { ok: true, deleted: rowIndex };
+  } catch (err) {
+    return { ok: false, message: err?.message || String(err) };
+  }
+}
+
+/**
+ * DELETE multiple RSS feed rows in a single call (batch).
+ * Deletes in descending row order so earlier deletes don't shift later indices.
+ * payload: { rowIndices: number[] }
+ */
+function ui_deleteRssFeeds(payload) {
+  try {
+    payload = payload || {};
+    const startRow = rss_getRssFeedsStartRow_();
+    const rowIndices = (Array.isArray(payload.rowIndices) ? payload.rowIndices : [])
+      .map(Number)
+      .filter(n => !isNaN(n) && n >= startRow)
+      .sort((a, b) => b - a); // descending — deleting from bottom up avoids row-shift bugs
+
+    if (!rowIndices.length) return { ok: true, deleted: 0 };
+
+    const ss = rss_getSpreadsheetSafe_();
+    const sh = ss.getSheetByName(rss_getRssFeedsSheetName_());
+    if (!sh) return { ok: false, message: `Sheet not found: "${rss_getRssFeedsSheetName_()}"` };
+
+    rowIndices.forEach(idx => sh.deleteRow(idx));
+    return { ok: true, deleted: rowIndices.length };
+  } catch (err) {
+    return { ok: false, message: err?.message || String(err) };
+  }
+}
+
+/**
+ * TEST a single RSS feed URL — checks reachability and whether it returns valid RSS/Atom.
+ * payload: { url: string }
+ * Returns: { ok, live, httpCode?, itemCount?, latestDate?, error? }
+ */
+function ui_testRssFeed(payload) {
+  try {
+    payload = payload || {};
+    const url = String(payload.url || "").trim();
+    if (!url) return { ok: false, message: "Missing URL." };
+
+    let res;
+    try {
+      res = UrlFetchApp.fetch(url, {
+        muteHttpExceptions: true,
+        followRedirects: true,
+        headers: {
+          "User-Agent": "Mozilla/5.0",
+          "Accept": "application/rss+xml,application/xml,text/xml,*/*"
+        }
+      });
+    } catch (e) {
+      return { ok: true, live: false, error: String(e.message || e) };
+    }
+
+    const code = res.getResponseCode();
+    if (code < 200 || code >= 300) {
+      return { ok: true, live: false, httpCode: code, error: `HTTP ${code}` };
+    }
+
+    const txt = (res.getContentText() || "").trim();
+    const snippet = txt.slice(0, 3000).toLowerCase();
+    const isRss =
+      snippet.includes("<rss") ||
+      snippet.includes("<feed") ||
+      snippet.includes("<channel") ||
+      snippet.includes("<rdf:rdf");
+
+    if (!isRss) {
+      return { ok: true, live: false, httpCode: code, error: "Not a valid RSS/Atom feed." };
+    }
+
+    const itemCount =
+      (txt.match(/<item[\s>]/gi) || []).length +
+      (txt.match(/<entry[\s>]/gi) || []).length;
+
+    // Extract the most recent publish date across all items
+    const dateRe = /<(?:pubDate|updated|dc:date)[^>]*>([^<]+)<\/(?:pubDate|updated|dc:date)>/gi;
+    const dates = [];
+    let dm;
+    while ((dm = dateRe.exec(txt)) !== null) {
+      const d = new Date(dm[1].trim());
+      if (!isNaN(d.getTime())) dates.push(d);
+    }
+    dates.sort((a, b) => b - a);
+    const latestDate = dates.length ? dates[0].toISOString().slice(0, 10) : null;
+
+    return { ok: true, live: true, httpCode: code, itemCount, latestDate };
+  } catch (err) {
+    return { ok: false, message: err?.message || String(err) };
+  }
+}
+
+/**
+ * BUILD MOM-relevant Google News keyword feeds for every active feed domain.
+ * Generates one combined feed URL per domain: site:DOMAIN + (kw1 OR kw2 ...) with freshness filter.
+ * payload: { keywords: "Singapore workforce, labour market", freshness: "w" }
+ * Returns: { ok, feeds: [{domain, source, url}], keywords, freshness, totalDomains }
+ */
+function ui_buildMomKeywordFeeds(payload) {
+  try {
+    payload = payload || {};
+    const keywords = rss_parseKeywordList_(payload.keywords);
+    const validFreshness = ["d", "w", "m", "y"];
+    const freshness = validFreshness.includes(String(payload.freshness || "w")) ? String(payload.freshness) : "w";
+
+    if (!keywords.length) return { ok: false, message: "No keywords provided." };
+
+    const activeFeeds = repo_getActiveFeeds_();
+    const domainMeta = new Map();
+    activeFeeds.forEach(feed => {
+      const sourceName = String(feed.sourceName || "").trim();
+      const domain = rss_extractDomainFromUrl_(feed.url);
+      if (!domain) return;
+      if (!domainMeta.has(domain)) domainMeta.set(domain, { domain, sources: new Set() });
+      if (sourceName) domainMeta.get(domain).sources.add(sourceName);
+    });
+
+    const feeds = [];
+    domainMeta.forEach(({ domain, sources }) => {
+      const sourceName = Array.from(sources).sort().join(" / ") || domain;
+      // Build: site:DOMAIN ("kw1" OR "kw2" OR ...)
+      const kwQuery = keywords.map(k => `"${k}"`).join(" OR ");
+      const query = `site:${domain} (${kwQuery})`;
+      const feedUrl =
+        "https://news.google.com/rss/search" +
+        "?q=" + encodeURIComponent(query) +
+        "&tbs=qdr:" + freshness +
+        "&hl=en-SG&gl=SG&ceid=SG:en";
+      feeds.push({ domain, source: sourceName, url: feedUrl });
+    });
+
+    // Sort alphabetically by domain
+    feeds.sort((a, b) => a.domain.localeCompare(b.domain));
+
+    return { ok: true, feeds, keywords, freshness, totalDomains: feeds.length };
+  } catch (err) {
+    return { ok: false, message: err?.message || String(err) };
+  }
+}
+
+/**
+ * ADD multiple RSS feeds in bulk (skips duplicates).
+ * payload: { feeds: [{url, source, tags, notes, active}] }
+ * Returns: { ok, added, skipped }
+ */
+function ui_addBulkFeeds(payload) {
+  try {
+    payload = payload || {};
+    const feeds = Array.isArray(payload.feeds) ? payload.feeds : [];
+    if (!feeds.length) return { ok: true, added: 0, skipped: 0 };
+
+    const ss = rss_getSpreadsheetSafe_();
+    const sheetName = rss_getRssFeedsSheetName_();
+    const sh = ss.getSheetByName(sheetName);
+    if (!sh) return { ok: false, message: `Sheet not found: "${sheetName}"` };
+
+    const startRow = rss_getRssFeedsStartRow_();
+    const columnMap = rss_getFeedColumnMap_(sh, startRow);
+    const maxCol = rss_getFeedMaxCol_(columnMap) || rss_getRssFeedsCols_();
+    const existing = loadExistingFeedUrls_(sh);
+
+    const toAdd = feeds.filter(f => {
+      const url = String(f.url || "").trim();
+      return url && !existing.has(normalizeUrlKey_(url));
+    });
+
+    if (!toAdd.length) return { ok: true, added: 0, skipped: feeds.length };
+
+    const lastRow = Math.max(sh.getLastRow(), startRow - 1);
+    const rows = toAdd.map(f => {
+      const row = new Array(maxCol).fill("");
+      if (columnMap.source) row[columnMap.source - 1] = String(f.source || "").trim();
+      if (columnMap.url)    row[columnMap.url - 1]    = String(f.url || "").trim();
+      if (columnMap.tags)   row[columnMap.tags - 1]   = String(f.tags || "").trim();
+      if (columnMap.notes)  row[columnMap.notes - 1]  = String(f.notes || "auto-generated").trim();
+      if (columnMap.active) row[columnMap.active - 1] = f.active !== false;
+      return row;
+    });
+
+    sh.getRange(lastRow + 1, 1, rows.length, maxCol).setValues(rows);
+    if (columnMap.active) {
+      sh.getRange(lastRow + 1, columnMap.active, rows.length, 1).insertCheckboxes();
+    }
+
+    return { ok: true, added: toAdd.length, skipped: feeds.length - toAdd.length };
+  } catch (err) {
+    return { ok: false, message: err?.message || String(err) };
+  }
 }
