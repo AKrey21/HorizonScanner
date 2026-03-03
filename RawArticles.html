@@ -761,6 +761,95 @@
       font-size:12px;
     }
 
+    /* Custom article badge */
+    .customBadge{
+      display:inline-flex;
+      align-items:center;
+      gap:4px;
+      padding:2px 8px;
+      border-radius:999px;
+      font-size:10px;
+      font-weight:700;
+      text-transform:uppercase;
+      letter-spacing:.4px;
+      background: rgba(99,102,241,.2);
+      color:#c7d2fe;
+      border:1px solid rgba(99,102,241,.5);
+    }
+    .card.card--custom{
+      border-color: rgba(99,102,241,.45);
+    }
+    .card.card--custom .card-media::after{
+      background: linear-gradient(135deg, rgba(99,102,241,.18), rgba(6,16,36,.34));
+    }
+
+    /* Custom article modal */
+    .modal-overlay{
+      position:fixed;
+      inset:0;
+      z-index:9999;
+      background: rgba(4,10,24,.75);
+      backdrop-filter: blur(4px);
+      display:none;
+      align-items:center;
+      justify-content:center;
+    }
+    .modal-overlay.show{
+      display:flex;
+    }
+    .modal-box{
+      width:460px;
+      max-width:92vw;
+      background: linear-gradient(160deg, #0f2854, #0b1e3f);
+      border:1px solid var(--fs-border-strong);
+      border-radius:18px;
+      box-shadow: 0 24px 60px rgba(1,8,24,.6);
+      padding:24px;
+      display:flex;
+      flex-direction:column;
+      gap:16px;
+    }
+    .modal-header{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+    }
+    .modal-title{
+      font-size:16px;
+      font-weight:600;
+    }
+    .modal-field{
+      display:flex;
+      flex-direction:column;
+      gap:4px;
+    }
+    .modal-field label{
+      font-size:11px;
+      font-weight:600;
+      text-transform:uppercase;
+      letter-spacing:.4px;
+      color:var(--fs-muted-weak);
+    }
+    .modal-field input,
+    .modal-field select{
+      border-radius:10px;
+      border:1px solid var(--fs-border);
+      background: rgba(9,26,56,.85);
+      color:var(--fs-text);
+      padding:10px 12px;
+      font-size:13px;
+    }
+    .modal-field input:focus,
+    .modal-field select:focus{
+      outline:2px solid rgba(99,102,241,.4);
+      outline-offset:1px;
+    }
+    .modal-actions{
+      display:flex;
+      gap:8px;
+      justify-content:flex-end;
+    }
+
     /* Responsive */
     @media (max-width: 980px){
       .side{ grid-template-columns: 1fr; }
@@ -795,6 +884,7 @@
         <div class="page-sub">Unified view for raw article ingestion, scoring, and review.</div>
       </div>
       <div class="head-actions">
+        <button class="btn primary" onclick="raw_openCustomModal()" title="Add an article manually by URL">+ Custom Article</button>
         <span class="stat-pill">Live feed</span>
         <span class="stat-pill">Rapid filters</span>
       </div>
@@ -993,6 +1083,37 @@
   </div><!-- /detail-panel-layout -->
 
   <div class="notice" id="raw-notice"></div>
+
+  <!-- Custom article modal -->
+  <div class="modal-overlay" id="raw-customModal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <span class="modal-title">Add Custom Article</span>
+        <button class="dp-close" onclick="raw_closeCustomModal()" title="Close">&times;</button>
+      </div>
+      <div class="modal-field">
+        <label for="raw-customUrl">Article URL *</label>
+        <input id="raw-customUrl" type="text" placeholder="https://example.com/article..." />
+      </div>
+      <div class="modal-field">
+        <label for="raw-customTheme">Theme (optional)</label>
+        <input id="raw-customTheme" type="text" list="raw-themeList" placeholder="Select or type a theme..." />
+      </div>
+      <div class="modal-field">
+        <label for="raw-customPoi">Point of Interest (optional)</label>
+        <input id="raw-customPoi" type="text" list="raw-poiList" placeholder="Select or type a POI..." />
+      </div>
+      <div class="modal-field">
+        <label for="raw-customKeywords">Keywords (optional, comma-separated)</label>
+        <input id="raw-customKeywords" type="text" placeholder="keyword1, keyword2..." />
+      </div>
+      <div id="raw-customStatus" style="font-size:12px; color:var(--fs-muted); min-height:18px;"></div>
+      <div class="modal-actions">
+        <button class="btn" onclick="raw_closeCustomModal()">Cancel</button>
+        <button class="btn primary" id="raw-customSubmitBtn" onclick="raw_submitCustomArticle()">Add Article</button>
+      </div>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -1050,6 +1171,72 @@
     if (R("raw-llmPrompt")) R("raw-llmPrompt").value = RAW_LLM_DEFAULT_PROMPT;
     raw_notice("ok", "✅ Using default LLM prompt.");
   }
+  // ===== Custom article modal =====
+  function raw_openCustomModal(){
+    R("raw-customUrl").value = "";
+    R("raw-customTheme").value = "";
+    R("raw-customPoi").value = "";
+    R("raw-customKeywords").value = "";
+    R("raw-customStatus").textContent = "";
+    R("raw-customSubmitBtn").disabled = false;
+    R("raw-customModal").classList.add("show");
+    R("raw-customUrl").focus();
+  }
+
+  function raw_closeCustomModal(){
+    R("raw-customModal").classList.remove("show");
+  }
+
+  function raw_submitCustomArticle(){
+    const url = (R("raw-customUrl").value || "").trim();
+    if (!url) {
+      R("raw-customStatus").textContent = "Please enter an article URL.";
+      R("raw-customStatus").style.color = "#ffc7c7";
+      return;
+    }
+
+    R("raw-customSubmitBtn").disabled = true;
+    R("raw-customStatus").textContent = "Fetching article metadata...";
+    R("raw-customStatus").style.color = "var(--fs-muted)";
+
+    const opts = {
+      url: url,
+      theme: (R("raw-customTheme").value || "").trim(),
+      poi: (R("raw-customPoi").value || "").trim(),
+      keywords: (R("raw-customKeywords").value || "").trim()
+    };
+
+    google.script.run
+      .withSuccessHandler(function(res){
+        R("raw-customSubmitBtn").disabled = false;
+        if (!res || !res.ok) {
+          R("raw-customStatus").textContent = res?.message || "Failed to add article.";
+          R("raw-customStatus").style.color = "#ffc7c7";
+          return;
+        }
+        R("raw-customStatus").textContent = "Article added!";
+        R("raw-customStatus").style.color = "#baf7d4";
+        raw_notice("ok", "Custom article added: " + (res.article?.title || url));
+        setTimeout(function(){
+          raw_closeCustomModal();
+          raw_bootstrap();
+        }, 800);
+      })
+      .withFailureHandler(function(err){
+        R("raw-customSubmitBtn").disabled = false;
+        R("raw-customStatus").textContent = err?.message || "Error adding article.";
+        R("raw-customStatus").style.color = "#ffc7c7";
+      })
+      .ui_addCustomArticle_v1(opts);
+  }
+
+  // Allow Enter key in the modal URL field to submit
+  document.addEventListener("keydown", function(e){
+    if (e.key === "Enter" && document.activeElement === R("raw-customUrl")) {
+      raw_submitCustomArticle();
+    }
+  });
+
   function raw_escape(str){
     return String(str)
       .replaceAll("&","&amp;")
@@ -1671,6 +1858,7 @@
       const isSelected = rawState.selectedIds.has(articleId);
       const isActive = rawState.activePanelId === articleId;
       const isLlmLoading = rawState.loadingIds.has(articleId);
+      const isCustom = !!r.isCustom;
       const summaryText = String(r.llmSummary || "").trim();
       const llmBtnLabel = isLlmLoading
         ? "Loading..."
@@ -1678,13 +1866,14 @@
       const llmRereadLabel = isLlmLoading ? "Working..." : "Re-read & rescore";
 
       return `
-        <article class="card ${isActive ? "active" : ""}" data-id="${articleId}">
+        <article class="card ${isActive ? "active" : ""} ${isCustom ? "card--custom" : ""}" data-id="${articleId}">
           <div class="card-media">
             ${thumb ? `<img class="card-media-img" src="${raw_escape(thumb)}" data-thumb-candidates="${thumbCandidatesAttr}" data-thumb-index="0" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="raw_onThumbError(this)"/>` : ""}
             <label class="card-select" data-stop-card-toggle="1" title="Select article for report generation">
               <input class="raw-card-select" type="checkbox" data-id="${articleId}" ${isSelected ? "checked" : ""}/>
               <span>Select</span>
             </label>
+            ${isCustom ? '<span class="customBadge">Custom</span>' : ""}
             <span class="card-date">${dateLabel}</span>
             <div class="scoreBadge">LLM<span>${llmScore}</span></div>
           </div>
@@ -1993,10 +2182,13 @@
     const llmBtnLabel = isLlmLoading ? "Loading..." : (summaryText ? "Refresh LLM" : "Load LLM");
     const llmRereadLabel = isLlmLoading ? "Working..." : "Re-read &amp; rescore";
 
+    const isCustomPanel = !!row.isCustom;
+
     panelBody.innerHTML = `
       <div class="dp-article-title">${titleHtml}</div>
 
       <div class="dp-meta">
+        ${isCustomPanel ? '<span class="customBadge">Custom</span>' : ""}
         <span class="card-date">${dateLabel}</span>
         <div class="scoreBadge" style="position:static;">LLM<span>${llmScore}</span></div>
         <span class="llmBadge llmBadge--${recClass}">${raw_escape(recLabel)}</span>

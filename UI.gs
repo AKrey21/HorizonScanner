@@ -581,6 +581,52 @@ function ui_getRawArticles_v4(opts) {
   }
 }
 
+/** Add a custom article by URL. Fetches metadata and writes to Raw Articles sheet. */
+function ui_addCustomArticle_v1(opts) {
+  try {
+    const url = String(opts?.url || "").trim();
+    if (!url) return { ok: false, message: "URL is required." };
+
+    const normalized = normalizeLink_(url);
+    if (!normalized) return { ok: false, message: "Invalid URL." };
+
+    // Check for duplicates
+    const existingLinks = repo_getRawArticleLinks_();
+    const isDup = existingLinks.some(l => normalizeLink_(l) === normalized);
+    if (isDup) return { ok: false, message: "This article already exists." };
+
+    // Fetch article metadata
+    let meta = {};
+    try {
+      if (typeof fetchArticleMeta_ === "function") {
+        meta = fetchArticleMeta_(url);
+      }
+    } catch (e) {
+      // If fetch fails, use URL as fallback title
+      meta = { title: "", url: url };
+    }
+
+    const title = String(meta.title || url).trim();
+    const now = new Date();
+    const dateStr = now.toUTCString();
+    const source = "Custom";
+    const theme = String(opts?.theme || "").trim();
+    const poi = String(opts?.poi || "").trim();
+    const keywords = String(opts?.keywords || "").trim();
+
+    const row = [title, normalized, dateStr, source, theme, poi, keywords];
+    repo_appendRawArticles_([row]);
+
+    return {
+      ok: true,
+      message: "Custom article added.",
+      article: { title, link: normalized, date: dateStr, source, theme, poi, keywords }
+    };
+  } catch (err) {
+    return { ok: false, message: err?.message || String(err) };
+  }
+}
+
 /**
  * NEW endpoint for revamped UI:
  * - returns rows as objects (title/link/date/source/theme/poi/keywords)
@@ -760,6 +806,8 @@ function ui_getRawArticles_bootstrap_v1() {
       inc(sourceCounts, source);
       kwList.forEach(k => inc(keywordCounts, k));
 
+      const isCustom = source.toLowerCase() === "custom";
+
       return {
         id: rowNo,
         title,
@@ -776,6 +824,7 @@ function ui_getRawArticles_bootstrap_v1() {
         llmRecommended,
         llmSummary,
         llmReasons,
+        isCustom,
         searchText: (title + " " + link + " " + source + " " + theme + " " + poi + " " + kwS + " " + llmRecommendation + " " + llmSummary + " " + llmReasons.join(" ")).toLowerCase()
       };
     });
