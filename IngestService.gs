@@ -662,7 +662,11 @@ function ingest_importRSS_(daysBack, opts) {
               feedObj.sourceName ||
               "Unknown";
 
-            var blob = (title + " " + desc).toLowerCase();
+            // Strip HTML tags and cap desc length to avoid false keyword hits
+            // from full-article content in RSS <content>/<content:encoded> fields
+            var cleanDesc = ingest_stripHtmlForMatching_(desc);
+            if (cleanDesc.length > 600) cleanDesc = cleanDesc.slice(0, 600);
+            var blob = (title + " " + cleanDesc).toLowerCase();
 
             var skipAiNoise = false;
             try {
@@ -753,30 +757,28 @@ function ingest_importRSS_(daysBack, opts) {
       }
     }
 
-    /* ── Phase 3: LLM relevance pre-filter ── */
-    if (allRowsToWrite.length > 0 && ING_CFG.INGEST_LLM_PREFILTER) {
-      var budgetLeft2 = maxRuntimeMs ? maxRuntimeMs - (Date.now() - t0) : Infinity;
-      var minBudget2 = Number(ING_CFG.INGEST_LLM_PREFILTER_MIN_BUDGET_MS || 20000);
-      if (budgetLeft2 > minBudget2) {
-        try {
-          var filterResult = ingest_llmPrefilterArticles_(allRowsToWrite, t0, maxRuntimeMs);
-          stats.llmPrefilterChecked = filterResult.checked;
-          stats.llmPrefilterRemoved = filterResult.removed;
-          if (filterResult.filtered.length < allRowsToWrite.length) {
-            stats.imported -= (allRowsToWrite.length - filterResult.filtered.length);
-            allRowsToWrite = filterResult.filtered;
-          }
-          if (filterResult.errors.length) {
-            errors = errors.concat(filterResult.errors.slice(0, 5));
-          }
-        } catch (llmErr) {
-          errors.push("LLM pre-filter error: " + (llmErr && llmErr.message ? llmErr.message : String(llmErr)));
-        }
-      }
+    /* ── Write articles to sheet first (data safe before LLM phase) ── */
+    var writeResult = { count: 0, firstRow: -1 };
+    if (allRowsToWrite.length) {
+      writeResult = repo_appendRawArticles_(allRowsToWrite);
     }
 
-    if (allRowsToWrite.length) {
-      repo_appendRawArticles_(allRowsToWrite);
+    /* ── Phase 3: LLM relevance pre-filter (runs after write; deletes rejected rows) ── */
+    if (allRowsToWrite.length > 0 && ING_CFG.INGEST_LLM_PREFILTER) {
+      try {
+        var filterResult = ingest_llmPrefilterArticles_(allRowsToWrite, t0, maxRuntimeMs);
+        stats.llmPrefilterChecked = filterResult.checked;
+        stats.llmPrefilterRemoved = filterResult.removed;
+        if (filterResult.removed > 0 && writeResult.firstRow > 0) {
+          repo_shrinkRawArticleRange_(writeResult.firstRow, writeResult.count, filterResult.filtered);
+          stats.imported -= filterResult.removed;
+        }
+        if (filterResult.errors.length) {
+          errors = errors.concat(filterResult.errors.slice(0, 5));
+        }
+      } catch (llmErr) {
+        errors.push("LLM pre-filter error: " + (llmErr && llmErr.message ? llmErr.message : String(llmErr)));
+      }
     }
 
     var ms = Date.now() - t0;
@@ -904,7 +906,11 @@ function ingest_detectFromRules_(textLower, rules) {
       }
     }
 
-    if (hitCount < 1) continue;
+    // Broad rules (5+ keywords) require at least 2 keyword hits to reduce
+    // false positives from single coincidental matches like "work" in unrelated articles.
+    // Focused rules (<5 keywords) still pass with 1 hit since their keywords are specific.
+    var minHits = (regs.length >= 5) ? 2 : 1;
+    if (hitCount < minHits) continue;
 
     // Specificity-weighted score: raw hits + ratio bonus (0-100)
     var totalKeywords = regs.length || 1;
@@ -937,6 +943,22 @@ function ingest_detectFromRules_(textLower, rules) {
 
   var matchedKeywords = Object.keys(keywordMap);
   return [themes.join(" | "), pois.join(" | "), matchedKeywords];
+}
+
+/**
+ * Strip HTML tags, script/style blocks, and HTML entities from a string.
+ * Used to clean RSS description/content before keyword matching so that
+ * HTML markup doesn't cause false keyword hits.
+ */
+function ingest_stripHtmlForMatching_(html) {
+  if (!html) return "";
+  return String(html)
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&[a-z0-9#]+;/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 function ingest_escapeRegex_(s) {
@@ -1038,8 +1060,10 @@ function ingest_enrichBorderlineArticles_(candidates, themeRules, seenTitleKeys,
 
         if (!bodyText || bodyText.length < 50) return;
 
-        // Re-run keyword matching with enriched text
-        var enrichedBlob = (c.title + " " + (c.desc || "") + " " + bodyText).toLowerCase();
+        // Re-run keyword matching with enriched text (clean desc, bodyText is already clean)
+        var cleanEnrichDesc = ingest_stripHtmlForMatching_(c.desc || "");
+        if (cleanEnrichDesc.length > 600) cleanEnrichDesc = cleanEnrichDesc.slice(0, 600);
+        var enrichedBlob = (c.title + " " + cleanEnrichDesc + " " + bodyText).toLowerCase();
         var detected = ingest_detectFromRules_(enrichedBlob, themeRules);
         var theme = detected[0];
         var poi = detected[1];
@@ -1075,9 +1099,11 @@ function ingest_enrichBorderlineArticles_(candidates, themeRules, seenTitleKeys,
 /* ========= LLM RELEVANCE PRE-FILTER =========
  * Sends matched articles to AI for a quick YES/NO relevance check.
  * Filters out articles where keyword match was coincidental (e.g. "training" in sports context).
+ * Always starts (never skipped), but gracefully keeps remaining articles unfiltered
+ * if the runtime budget runs low — prevents GAS 6-min timeout from losing all ingested data.
  */
 function ingest_llmPrefilterArticles_(rows, t0, maxRuntimeMs) {
-  var result = { filtered: rows, checked: 0, removed: 0, errors: [] };
+  var result = { filtered: rows, checked: 0, removed: 0, kept_unfiltered: 0, errors: [] };
 
   // Bail if AI functions are unavailable
   if (typeof aiGenerateText_ !== "function") {
@@ -1087,13 +1113,16 @@ function ingest_llmPrefilterArticles_(rows, t0, maxRuntimeMs) {
 
   var batchSize = Math.max(5, Math.min(20, Number(ING_CFG.INGEST_LLM_PREFILTER_BATCH || 15)));
   var keep = [];
-  var minBudget = Number(ING_CFG.INGEST_LLM_PREFILTER_MIN_BUDGET_MS || 10000);
+  // Data is already written to the sheet before this phase runs.
+  // Reserve 5s for the post-filter row cleanup (shrink/delete).
+  var safetyMarginMs = 5000;
 
   for (var start = 0; start < rows.length; start += batchSize) {
-    // Check runtime budget before each batch
-    if (maxRuntimeMs && (Date.now() - t0) > (maxRuntimeMs - minBudget)) {
-      // No more time — keep remaining articles unfiltered
+    // If running low on time, keep remaining articles unfiltered.
+    // Data is already safe in the sheet — worst case is some unfiltered rows remain.
+    if (maxRuntimeMs && t0 && (Date.now() - t0) > (maxRuntimeMs - safetyMarginMs)) {
       for (var r = start; r < rows.length; r++) keep.push(rows[r]);
+      result.kept_unfiltered = rows.length - start;
       break;
     }
 

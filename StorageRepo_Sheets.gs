@@ -39,11 +39,28 @@ function repo_resetRawArticles_() {
 }
 
 function repo_appendRawArticles_(rows) {
-  if (!rows || !rows.length) return 0;
+  if (!rows || !rows.length) return { count: 0, firstRow: -1 };
   const sh = repo_getOrCreateSheet_(repo_getRawSheetName_());
   repo_ensureRawArticlesHeader_(sh);
-  sh.getRange(sh.getLastRow() + 1, 1, rows.length, 7).setValues(rows);
-  return rows.length;
+  const firstRow = sh.getLastRow() + 1;
+  sh.getRange(firstRow, 1, rows.length, 7).setValues(rows);
+  return { count: rows.length, firstRow: firstRow };
+}
+
+/**
+ * After writing N rows starting at firstRow, overwrite with only the kept rows
+ * and delete the leftover empty rows. Used after LLM pre-filter rejects some articles.
+ */
+function repo_shrinkRawArticleRange_(firstRow, originalCount, keptRows) {
+  if (originalCount <= 0 || keptRows.length >= originalCount) return;
+  const sh = repo_getOrCreateSheet_(repo_getRawSheetName_());
+  if (keptRows.length > 0) {
+    sh.getRange(firstRow, 1, keptRows.length, 7).setValues(keptRows);
+  }
+  var leftover = originalCount - keptRows.length;
+  if (leftover > 0) {
+    sh.deleteRows(firstRow + keptRows.length, leftover);
+  }
 }
 
 function repo_getRawArticleLinks_() {
