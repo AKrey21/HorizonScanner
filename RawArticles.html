@@ -1723,8 +1723,23 @@
     let filtered = [];
     try {
       filtered = rawState.allRows.filter(r => {
-        if (themes.size && !themes.has(r.theme)) return false;
-        if (pois.size && !pois.has(r.poi)) return false;
+        const rowThemes = Array.isArray(r.themeList) && r.themeList.length
+          ? r.themeList
+          : (String(r.theme || "").trim() ? [String(r.theme || "").trim()] : []);
+        const rowPois = Array.isArray(r.poiList) && r.poiList.length
+          ? r.poiList
+          : (String(r.poi || "").trim() ? [String(r.poi || "").trim()] : []);
+
+        if (themes.size) {
+          let themeMatch = false;
+          themes.forEach(t => { if (rowThemes.includes(t)) themeMatch = true; });
+          if (!themeMatch) return false;
+        }
+        if (pois.size) {
+          let poiMatch = false;
+          pois.forEach(p => { if (rowPois.includes(p)) poiMatch = true; });
+          if (!poiMatch) return false;
+        }
         if (sources.size && !sources.has(r.source)) return false;
 
         if (fromMs && r.dateMs && r.dateMs < fromMs) return false;

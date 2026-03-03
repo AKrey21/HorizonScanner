@@ -738,6 +738,10 @@ function ui_getRawArticles_bootstrap_v1() {
     });
 
     const inc = (obj, key) => { if (!key) return; obj[key] = (obj[key] || 0) + 1; };
+    const splitMulti = (s) => String(s || "")
+      .split(/[|,;\n]/g)
+      .map(x => String(x || "").trim())
+      .filter(Boolean);
 
     const themeCounts = {};
     const poiCounts = {};
@@ -800,9 +804,11 @@ function ui_getRawArticles_bootstrap_v1() {
         : false;
 
       const kwList = splitKeywords(kwS);
+      const themeList = splitMulti(theme);
+      const poiList = splitMulti(poi);
 
-      inc(themeCounts, theme);
-      inc(poiCounts, poi);
+      (themeList.length ? themeList : [theme]).forEach(t => inc(themeCounts, t));
+      (poiList.length ? poiList : [poi]).forEach(p => inc(poiCounts, p));
       inc(sourceCounts, source);
       kwList.forEach(k => inc(keywordCounts, k));
 
@@ -816,7 +822,9 @@ function ui_getRawArticles_bootstrap_v1() {
         dateMs: parseDateMs(dateS),
         source,
         theme,
+        themeList,
         poi,
+        poiList,
         keywords: kwS,
         keywordsList: kwList,
         llmScore,
