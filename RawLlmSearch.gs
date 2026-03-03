@@ -6,7 +6,7 @@
 
 /* ========= LLM PROMPT BUILDER =========
  * Single source of truth for all scoring prompts.
- * mode: "full" (weekly picks / raw articles) | "score_only" (minimal JSON)
+ * mode: "full" (raw articles) | "score_only" (minimal JSON)
  */
 const LLM_GUIDE_CORE = [
   "“FutureScans@MOM Article Rater”",
@@ -77,9 +77,8 @@ const LLM_SCORE_ONLY_SCHEMA = [
   "Rate using ONLY provided inputs."
 ].join("\n");
 
-// Assembled prompts (backward-compatible constants)
-const WEEKLY_PICKS_LLM_GUIDE_TEXT = LLM_GUIDE_CORE + LLM_FULL_WRITING_RULES + LLM_FULL_SCHEMA;
-const RAW_LLM_GUIDE_TEXT          = WEEKLY_PICKS_LLM_GUIDE_TEXT; // identical prompt
+// Assembled prompt
+const RAW_LLM_GUIDE_TEXT          = LLM_GUIDE_CORE + LLM_FULL_WRITING_RULES + LLM_FULL_SCHEMA;
 const RAW_LLM_SCORE_ONLY_GUIDE_TEXT = LLM_GUIDE_CORE + LLM_SCORE_ONLY_SCHEMA;
 
 const RAW_LLM_MAX_TEXT_CHARS = 6000;
@@ -154,65 +153,6 @@ function raw_normalizeScoredLlmPayload_(parsed, fallback) {
     summary: summary,
     score_reasons: reasonsSafe
   });
-}
-
-function ui_runWeeklyPicksLlmRank_v1(payload) {
-  try {
-    const prompt = String(payload?.prompt || "").trim();
-    if (!prompt) return { ok: false, message: "Missing prompt." };
-
-    const rows = Array.isArray(payload?.rows) ? payload.rows : [];
-    const maxRows = Math.max(1, Math.min(60, Number(payload?.maxRows || rows.length || 20)));
-    const fetchText = payload?.fetchText === true;
-
-    const results = [];
-    const errors = [];
-    const target = rows.slice(0, maxRows);
-    let promptChars = 0;
-
-    target.forEach((row) => {
-      try {
-        const article = weekly_buildLlmArticle_(row, fetchText);
-        const llmPrompt = weekly_buildLlmPrompt_(prompt, article);
-        promptChars += llmPrompt.length;
-        const responseText = aiGenerateJson_(llmPrompt, { maxOutputTokens: 1200 });
-        const parsed = feeds_safeParseJsonObject_(responseText);
-        if (!parsed) {
-          errors.push(`No JSON parsed for: ${article.url || article.title}`);
-          return;
-        }
-
-        const finalScore = Number(parsed.final_score);
-        const llm = Object.assign({}, parsed, {
-          final_score: Number.isFinite(finalScore) ? finalScore : 0
-        });
-
-        results.push({
-          key: row.key,
-          title: article.title,
-          url: article.url,
-          llm
-        });
-      } catch (err) {
-        errors.push(String(err?.message || err));
-      }
-    });
-
-    return {
-      ok: true,
-      meta: {
-        prompt,
-        requested: target.length,
-        scored: results.length,
-        prompt_chars_total: promptChars,
-        tokens_estimate: estimateTokensFromChars_(promptChars)
-      },
-      results,
-      errors
-    };
-  } catch (err) {
-    return { ok: false, message: err?.message || String(err) };
-  }
 }
 
 function ui_runRawArticlesLlmRank_v2(payload) {
@@ -1127,7 +1067,7 @@ function raw_readLlmRankSheet_() {
 }
 
 /**
- * Unified article builder for LLM prompts. Used by both weekly picks and raw article scoring.
+ * Unified article builder for LLM prompts.
  * Extracts metadata fields from row, optionally fetches full article text.
  */
 function buildLlmArticle_(row, fetchText) {
@@ -1161,8 +1101,6 @@ function buildLlmArticle_(row, fetchText) {
   return { title, url, date, source, theme, poi, text: textSnippet };
 }
 
-// Backward-compatible aliases
-function weekly_buildLlmArticle_(row, fetchText) { return buildLlmArticle_(row, fetchText); }
 function raw_buildLlmArticle_(row, fetchText)    { return buildLlmArticle_(row, fetchText); }
 
 function raw_buildFallbackSummary_(article, row) {
@@ -1201,10 +1139,8 @@ function buildLlmPrompt_(userPrompt, article, guide) {
   ].join("\n");
 }
 
-// Backward-compatible aliases
 function raw_buildLlmPrompt_(userPrompt, article)      { return buildLlmPrompt_(userPrompt, article); }
 function raw_buildLlmScorePrompt_(userPrompt, article)  { return buildLlmPrompt_(userPrompt, article); }
-function weekly_buildLlmPrompt_(userPrompt, article)    { return buildLlmPrompt_(userPrompt, article, WEEKLY_PICKS_LLM_GUIDE_TEXT); }
 
 function clampText_(text, maxChars) {
   const limit = Number(maxChars);
