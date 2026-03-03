@@ -35,6 +35,7 @@ const LLM_GUIDE_CORE = [
   "2) not primarily unrelated politics, celebrity gossip, stock/earnings-only, or generic self-help",
   "3) has at least ONE of: actionable lever, credible evidence, genuine insight, or clear policy implication",
   "4) if AI-related, must include concrete workforce/workplace/policy implications (not just product hype)",
+  "5) NOT primarily about Singapore — this scanner seeks international/overseas articles that Singapore could learn from. Articles focused on Singapore domestic news, Singapore government announcements, or Singapore-specific events should FAIL this gate. Exception: articles that compare Singapore with other countries as part of a broader international analysis may pass.",
   "",
   "SCORING (0–100) via six dimensions:",
   "- international_learning (0–20): transferable programmes, schemes, or policies from other economies",

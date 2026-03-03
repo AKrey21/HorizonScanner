@@ -1138,9 +1138,14 @@ function ingest_llmPrefilterArticles_(rows, t0, maxRuntimeMs) {
       "- new programmes, schemes, or policy experiments from any economy",
       "- comparative insights into how different countries handle work/employment",
       "",
-      "Respond NO ONLY if the keyword match is clearly coincidental (e.g. 'training' about",
-      "sports/pets, 'union' about a political union, 'platform' about a tech product,",
-      "'labour' about childbirth). When in doubt, say YES.",
+      "Respond NO if:",
+      "- the keyword match is clearly coincidental (e.g. 'training' about sports/pets,",
+      "  'union' about a political union, 'platform' about a tech product, 'labour' about childbirth)",
+      "- the article is primarily about Singapore domestic news, Singapore government policy,",
+      "  or Singapore-specific events. This scanner seeks INTERNATIONAL/overseas articles that",
+      "  Singapore could learn from — not coverage of Singapore itself.",
+      "",
+      "When in doubt about topic relevance, say YES. But be strict about excluding Singapore-focused articles.",
       "",
       "Articles:"
     ];
