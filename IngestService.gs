@@ -876,9 +876,7 @@ function ingest_parseKeywords_(s) {
  * get a specificity bonus that pushes them ahead.
  */
 function ingest_detectFromRules_(textLower, rules) {
-  var best = null;
-  var bestScore = 0;
-  var matchedKeywords = [];
+  var matches = [];
 
   for (var i = 0; i < rules.length; i++) {
     var r = rules[i];
@@ -913,15 +911,32 @@ function ingest_detectFromRules_(textLower, rules) {
     var hitRatio = hitCount / totalKeywords;
     var score = hitCount + (hitRatio * 100);
 
-    if (score > bestScore) {
-      bestScore = score;
-      best = r;
-      matchedKeywords = hits;
-    }
+    matches.push({ rule: r, score: score, hits: hits });
   }
 
-  if (!best || bestScore < 1) return [null, null, []];
-  return [best.theme, best.poi, matchedKeywords];
+  if (!matches.length) return [null, null, []];
+
+  // Keep multiple rule matches so one article can carry multiple themes.
+  // Sort by specificity score to keep output stable and most-relevant-first.
+  matches.sort(function (a, b) { return b.score - a.score; });
+
+  var themes = [];
+  var pois = [];
+  var keywordMap = {};
+
+  matches.forEach(function (m) {
+    var theme = String((m.rule && m.rule.theme) || "").trim();
+    var poi = String((m.rule && m.rule.poi) || "").trim();
+    if (theme && themes.indexOf(theme) === -1) themes.push(theme);
+    if (poi && pois.indexOf(poi) === -1) pois.push(poi);
+
+    (m.hits || []).forEach(function (k) {
+      if (k) keywordMap[k] = true;
+    });
+  });
+
+  var matchedKeywords = Object.keys(keywordMap);
+  return [themes.join(" | "), pois.join(" | "), matchedKeywords];
 }
 
 function ingest_escapeRegex_(s) {
