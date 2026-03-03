@@ -757,15 +757,21 @@ function ingest_importRSS_(daysBack, opts) {
       }
     }
 
-    /* ── Phase 3: LLM relevance pre-filter (always runs when enabled) ── */
+    /* ── Write articles to sheet first (data safe before LLM phase) ── */
+    var writeResult = { count: 0, firstRow: -1 };
+    if (allRowsToWrite.length) {
+      writeResult = repo_appendRawArticles_(allRowsToWrite);
+    }
+
+    /* ── Phase 3: LLM relevance pre-filter (runs after write; deletes rejected rows) ── */
     if (allRowsToWrite.length > 0 && ING_CFG.INGEST_LLM_PREFILTER) {
       try {
         var filterResult = ingest_llmPrefilterArticles_(allRowsToWrite, t0, maxRuntimeMs);
         stats.llmPrefilterChecked = filterResult.checked;
         stats.llmPrefilterRemoved = filterResult.removed;
-        if (filterResult.filtered.length < allRowsToWrite.length) {
-          stats.imported -= (allRowsToWrite.length - filterResult.filtered.length);
-          allRowsToWrite = filterResult.filtered;
+        if (filterResult.removed > 0 && writeResult.firstRow > 0) {
+          repo_shrinkRawArticleRange_(writeResult.firstRow, writeResult.count, filterResult.filtered);
+          stats.imported -= filterResult.removed;
         }
         if (filterResult.errors.length) {
           errors = errors.concat(filterResult.errors.slice(0, 5));
@@ -773,10 +779,6 @@ function ingest_importRSS_(daysBack, opts) {
       } catch (llmErr) {
         errors.push("LLM pre-filter error: " + (llmErr && llmErr.message ? llmErr.message : String(llmErr)));
       }
-    }
-
-    if (allRowsToWrite.length) {
-      repo_appendRawArticles_(allRowsToWrite);
     }
 
     var ms = Date.now() - t0;
@@ -1111,12 +1113,13 @@ function ingest_llmPrefilterArticles_(rows, t0, maxRuntimeMs) {
 
   var batchSize = Math.max(5, Math.min(20, Number(ING_CFG.INGEST_LLM_PREFILTER_BATCH || 15)));
   var keep = [];
-  // Reserve 15s for the final sheet write after this phase
-  var safetyMarginMs = 15000;
+  // Data is already written to the sheet before this phase runs.
+  // Reserve 5s for the post-filter row cleanup (shrink/delete).
+  var safetyMarginMs = 5000;
 
   for (var start = 0; start < rows.length; start += batchSize) {
-    // If running low on time, keep remaining articles unfiltered rather than
-    // risking a GAS timeout that would lose all ingested data
+    // If running low on time, keep remaining articles unfiltered.
+    // Data is already safe in the sheet — worst case is some unfiltered rows remain.
     if (maxRuntimeMs && t0 && (Date.now() - t0) > (maxRuntimeMs - safetyMarginMs)) {
       for (var r = start; r < rows.length; r++) keep.push(rows[r]);
       result.kept_unfiltered = rows.length - start;
