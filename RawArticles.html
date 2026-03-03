@@ -414,6 +414,21 @@
       color:var(--fs-text);
       white-space:nowrap;
     }
+    .tag--source{
+      background:rgba(20,120,120,.22);
+      border-color:rgba(45,180,180,.45);
+      color:#a8ecec;
+    }
+    .tag--theme{
+      background:rgba(99,80,180,.22);
+      border-color:rgba(130,110,220,.45);
+      color:#cfc5f7;
+    }
+    .tag--poi{
+      background:rgba(180,130,40,.20);
+      border-color:rgba(210,165,60,.45);
+      color:#f5dfa0;
+    }
 
     .card-footer{
       padding:0 14px 12px;
@@ -452,11 +467,11 @@
       display:inline-block;
       padding:2px 8px;
       border-radius:999px;
-      border:1px solid var(--fs-border);
-      background: var(--fs-surface-2);
+      border:1px solid rgba(140,160,200,.35);
+      background:rgba(100,130,180,.14);
       margin:0;
       font-size: 11px;
-      color:var(--fs-muted);
+      color:#b0c4e8;
       white-space: nowrap;
       max-width: 100%;
       overflow:hidden;
@@ -1974,7 +1989,7 @@
         .map(k => `<span class="kw-pill" title="${raw_escape(k)}">${raw_escape(k)}</span>`).join("");
 
       const tag = (kind, value) => value
-        ? `<span class="tag clickable" data-kind="${kind}" data-v="${raw_attr(value)}">${raw_escape(value)}</span>`
+        ? `<span class="tag tag--${kind} clickable" data-kind="${kind}" data-v="${raw_attr(value)}">${raw_escape(value)}</span>`
         : "—";
       const tags = (kind, value) => {
         const parts = String(value || "").split(/\s*\|\s*/).map(s => s.trim()).filter(Boolean);
@@ -2342,9 +2357,9 @@
 
       ${srcRaw || thmRaw || poiRaw ? `
       <div class="dp-meta">
-        ${srcRaw ? `<span class="tag">${srcRaw}</span>` : ""}
-        ${thmParts.map(t => `<span class="tag">${raw_escape(t)}</span>`).join("") || ""}
-        ${poiParts.map(p => `<span class="tag">${raw_escape(p)}</span>`).join("") || ""}
+        ${srcRaw ? `<span class="tag tag--source">${srcRaw}</span>` : ""}
+        ${thmParts.map(t => `<span class="tag tag--theme">${raw_escape(t)}</span>`).join("") || ""}
+        ${poiParts.map(p => `<span class="tag tag--poi">${raw_escape(p)}</span>`).join("") || ""}
       </div>` : ""}
 
       <div class="dp-section">
