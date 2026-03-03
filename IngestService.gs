@@ -760,7 +760,7 @@ function ingest_importRSS_(daysBack, opts) {
     /* ── Phase 3: LLM relevance pre-filter (always runs when enabled) ── */
     if (allRowsToWrite.length > 0 && ING_CFG.INGEST_LLM_PREFILTER) {
       try {
-        var filterResult = ingest_llmPrefilterArticles_(allRowsToWrite);
+        var filterResult = ingest_llmPrefilterArticles_(allRowsToWrite, t0, maxRuntimeMs);
         stats.llmPrefilterChecked = filterResult.checked;
         stats.llmPrefilterRemoved = filterResult.removed;
         if (filterResult.filtered.length < allRowsToWrite.length) {
@@ -1097,9 +1097,11 @@ function ingest_enrichBorderlineArticles_(candidates, themeRules, seenTitleKeys,
 /* ========= LLM RELEVANCE PRE-FILTER =========
  * Sends matched articles to AI for a quick YES/NO relevance check.
  * Filters out articles where keyword match was coincidental (e.g. "training" in sports context).
+ * Always starts (never skipped), but gracefully keeps remaining articles unfiltered
+ * if the runtime budget runs low — prevents GAS 6-min timeout from losing all ingested data.
  */
-function ingest_llmPrefilterArticles_(rows) {
-  var result = { filtered: rows, checked: 0, removed: 0, errors: [] };
+function ingest_llmPrefilterArticles_(rows, t0, maxRuntimeMs) {
+  var result = { filtered: rows, checked: 0, removed: 0, kept_unfiltered: 0, errors: [] };
 
   // Bail if AI functions are unavailable
   if (typeof aiGenerateText_ !== "function") {
@@ -1109,8 +1111,18 @@ function ingest_llmPrefilterArticles_(rows) {
 
   var batchSize = Math.max(5, Math.min(20, Number(ING_CFG.INGEST_LLM_PREFILTER_BATCH || 15)));
   var keep = [];
+  // Reserve 15s for the final sheet write after this phase
+  var safetyMarginMs = 15000;
 
   for (var start = 0; start < rows.length; start += batchSize) {
+    // If running low on time, keep remaining articles unfiltered rather than
+    // risking a GAS timeout that would lose all ingested data
+    if (maxRuntimeMs && t0 && (Date.now() - t0) > (maxRuntimeMs - safetyMarginMs)) {
+      for (var r = start; r < rows.length; r++) keep.push(rows[r]);
+      result.kept_unfiltered = rows.length - start;
+      break;
+    }
+
     var batch = rows.slice(start, start + batchSize);
     var promptLines = [
       "You are a relevance filter for a workforce/workplace horizon-scanning system",
