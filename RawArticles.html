@@ -501,6 +501,32 @@
       font-size:12px;
       color:var(--fs-muted);
     }
+    .report-selection-list{
+      margin-top:4px;
+      border:1px dashed var(--fs-border);
+      border-radius:10px;
+      background: rgba(6,20,50,.45);
+      padding:8px 10px;
+    }
+    .report-selection-list ol{
+      margin:0;
+      padding-left:22px;
+      display:flex;
+      flex-direction:column;
+      gap:4px;
+      max-height:130px;
+      overflow:auto;
+    }
+    .report-selection-list li{
+      color:var(--fs-text);
+      font-size:12px;
+      line-height:1.35;
+    }
+    .report-selection-list li a{ color:var(--fs-link,#8fb8ff); }
+    .report-selection-empty{
+      font-size:12px;
+      color:var(--fs-muted);
+    }
     .report-preview{
       border:1px solid var(--fs-border);
       border-radius:12px;
@@ -571,6 +597,21 @@
       color:var(--fs-accent);
       font-weight:800;
       margin-left:6px;
+    }
+
+    .selectionOrderBadge{
+      position:absolute;
+      top:10px;
+      left:10px;
+      padding:4px 9px;
+      border-radius:999px;
+      font-size:11px;
+      font-weight:700;
+      letter-spacing:.2px;
+      background: rgba(0,42,123,.9);
+      color:#fff;
+      border:1px solid rgba(255,255,255,.25);
+      box-shadow:0 4px 12px rgba(0,0,0,.35);
     }
 
     .card-media{
@@ -1045,6 +1086,9 @@
           <button class="btn mini" id="raw-downloadSelectedBtn" onclick="raw_downloadEmlFromSelection()">Download .eml</button>
         </div>
         <div class="report-flow-status" id="raw-reportStatus">Pick 3–5 articles, then generate report preview right here.</div>
+        <div class="report-selection-list" id="raw-selectionList">
+          <div class="report-selection-empty">No selected articles yet.</div>
+        </div>
       </div>
 
       <div class="meta" id="raw-meta"></div>
@@ -1342,9 +1386,34 @@
       .filter(r => r && rawState.selectedIds.has(Number(r.id || 0)));
   }
 
+  function raw_renderSelectionList(rows){
+    const box = R("raw-selectionList");
+    if (!box) return;
+
+    if (!rows.length) {
+      box.innerHTML = '<div class="report-selection-empty">No selected articles yet.</div>';
+      return;
+    }
+
+    const items = rows.map((r) => {
+      const title = raw_escape(String(r.title || "Untitled"));
+      const link = String(r.link || "").trim();
+      const source = raw_escape(String(r.source || ""));
+      const detail = source ? ` <span style="color:var(--fs-muted);">(${source})</span>` : "";
+      if (link) {
+        return `<li><a href="${raw_escape(link)}" target="_blank" rel="noopener noreferrer">${title}</a>${detail}</li>`;
+      }
+      return `<li>${title}${detail}</li>`;
+    }).join("");
+
+    box.innerHTML = `<ol>${items}</ol>`;
+  }
+
   function raw_updateSelectionSummary(msg){
-    const rows = raw_getSelectedRowsOrdered().filter(r => String(r.link || "").trim());
+    const selectedRows = raw_getSelectedRowsOrdered();
+    const rows = selectedRows.filter(r => String(r.link || "").trim());
     const count = rows.length;
+    raw_renderSelectionList(selectedRows);
     if (R("raw-selectedPill")) R("raw-selectedPill").textContent = `Selected: ${count}`;
     const status = R("raw-reportStatus");
     if (status) {
@@ -1871,6 +1940,7 @@
 
       const articleId = Number(r.id || 0);
       const isSelected = rawState.selectedIds.has(articleId);
+      const selectionNumber = isSelected ? (rawState.selectionOrder.indexOf(articleId) + 1) : 0;
       const isActive = rawState.activePanelId === articleId;
       const isLlmLoading = rawState.loadingIds.has(articleId);
       const isCustom = !!r.isCustom;
@@ -1888,6 +1958,7 @@
               <input class="raw-card-select" type="checkbox" data-id="${articleId}" ${isSelected ? "checked" : ""}/>
               <span>Select</span>
             </label>
+            ${selectionNumber ? `<span class="selectionOrderBadge">#${selectionNumber}</span>` : ""}
             ${isCustom ? '<span class="customBadge">Custom</span>' : ""}
             <span class="card-date">${dateLabel}</span>
             <div class="scoreBadge">LLM<span>${llmScore}</span></div>
