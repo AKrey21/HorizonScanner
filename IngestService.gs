@@ -906,11 +906,7 @@ function ingest_detectFromRules_(textLower, rules) {
       }
     }
 
-    // Broad rules (5+ keywords) require at least 2 keyword hits to reduce
-    // false positives from single coincidental matches like "work" in unrelated articles.
-    // Focused rules (<5 keywords) still pass with 1 hit since their keywords are specific.
-    var minHits = (regs.length >= 5) ? 2 : 1;
-    if (hitCount < minHits) continue;
+    if (hitCount < 1) continue;
 
     // Specificity-weighted score: raw hits + ratio bonus (0-100)
     var totalKeywords = regs.length || 1;
