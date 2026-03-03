@@ -757,25 +757,21 @@ function ingest_importRSS_(daysBack, opts) {
       }
     }
 
-    /* ── Phase 3: LLM relevance pre-filter ── */
+    /* ── Phase 3: LLM relevance pre-filter (always runs when enabled) ── */
     if (allRowsToWrite.length > 0 && ING_CFG.INGEST_LLM_PREFILTER) {
-      var budgetLeft2 = maxRuntimeMs ? maxRuntimeMs - (Date.now() - t0) : Infinity;
-      var minBudget2 = Number(ING_CFG.INGEST_LLM_PREFILTER_MIN_BUDGET_MS || 20000);
-      if (budgetLeft2 > minBudget2) {
-        try {
-          var filterResult = ingest_llmPrefilterArticles_(allRowsToWrite, t0, maxRuntimeMs);
-          stats.llmPrefilterChecked = filterResult.checked;
-          stats.llmPrefilterRemoved = filterResult.removed;
-          if (filterResult.filtered.length < allRowsToWrite.length) {
-            stats.imported -= (allRowsToWrite.length - filterResult.filtered.length);
-            allRowsToWrite = filterResult.filtered;
-          }
-          if (filterResult.errors.length) {
-            errors = errors.concat(filterResult.errors.slice(0, 5));
-          }
-        } catch (llmErr) {
-          errors.push("LLM pre-filter error: " + (llmErr && llmErr.message ? llmErr.message : String(llmErr)));
+      try {
+        var filterResult = ingest_llmPrefilterArticles_(allRowsToWrite);
+        stats.llmPrefilterChecked = filterResult.checked;
+        stats.llmPrefilterRemoved = filterResult.removed;
+        if (filterResult.filtered.length < allRowsToWrite.length) {
+          stats.imported -= (allRowsToWrite.length - filterResult.filtered.length);
+          allRowsToWrite = filterResult.filtered;
         }
+        if (filterResult.errors.length) {
+          errors = errors.concat(filterResult.errors.slice(0, 5));
+        }
+      } catch (llmErr) {
+        errors.push("LLM pre-filter error: " + (llmErr && llmErr.message ? llmErr.message : String(llmErr)));
       }
     }
 
@@ -1102,7 +1098,7 @@ function ingest_enrichBorderlineArticles_(candidates, themeRules, seenTitleKeys,
  * Sends matched articles to AI for a quick YES/NO relevance check.
  * Filters out articles where keyword match was coincidental (e.g. "training" in sports context).
  */
-function ingest_llmPrefilterArticles_(rows, t0, maxRuntimeMs) {
+function ingest_llmPrefilterArticles_(rows) {
   var result = { filtered: rows, checked: 0, removed: 0, errors: [] };
 
   // Bail if AI functions are unavailable
@@ -1113,16 +1109,8 @@ function ingest_llmPrefilterArticles_(rows, t0, maxRuntimeMs) {
 
   var batchSize = Math.max(5, Math.min(20, Number(ING_CFG.INGEST_LLM_PREFILTER_BATCH || 15)));
   var keep = [];
-  var minBudget = Number(ING_CFG.INGEST_LLM_PREFILTER_MIN_BUDGET_MS || 10000);
 
   for (var start = 0; start < rows.length; start += batchSize) {
-    // Check runtime budget before each batch
-    if (maxRuntimeMs && (Date.now() - t0) > (maxRuntimeMs - minBudget)) {
-      // No more time — keep remaining articles unfiltered
-      for (var r = start; r < rows.length; r++) keep.push(rows[r]);
-      break;
-    }
-
     var batch = rows.slice(start, start + batchSize);
     var promptLines = [
       "You are a relevance filter for a workforce/workplace horizon-scanning system",
