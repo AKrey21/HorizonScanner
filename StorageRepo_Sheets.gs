@@ -67,7 +67,8 @@ function repo_pruneRawArticlesByAge_(maxAgeDays) {
   const cutoff = new Date();
   cutoff.setDate(cutoff.getDate() - days);
 
-  const data = sh.getRange(2, 1, lastRow - 1, 7).getValues();
+  const totalCols = Math.max(7, sh.getLastColumn());
+  const data = sh.getRange(2, 1, lastRow - 1, totalCols).getValues();
   const kept = [];
   let removed = 0;
 
@@ -88,12 +89,11 @@ function repo_pruneRawArticlesByAge_(maxAgeDays) {
   });
 
   if (kept.length) {
-    sh.getRange(2, 1, kept.length, 7).setValues(kept);
+    sh.getRange(2, 1, kept.length, totalCols).setValues(kept);
   }
   const clearStart = 2 + kept.length;
   if (clearStart <= lastRow) {
-    const colsToClear = Math.max(7, sh.getLastColumn());
-    sh.getRange(clearStart, 1, lastRow - clearStart + 1, colsToClear).clearContent();
+    sh.getRange(clearStart, 1, lastRow - clearStart + 1, totalCols).clearContent();
   }
 
   return { removed: removed, kept: kept.length };
