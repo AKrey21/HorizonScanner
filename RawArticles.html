@@ -1976,6 +1976,10 @@
       const tag = (kind, value) => value
         ? `<span class="tag clickable" data-kind="${kind}" data-v="${raw_attr(value)}">${raw_escape(value)}</span>`
         : "—";
+      const tags = (kind, value) => {
+        const parts = String(value || "").split(/\s*\|\s*/).map(s => s.trim()).filter(Boolean);
+        return parts.length ? parts.map(v => tag(kind, v)).join(" ") : "—";
+      };
 
       const llmScore = Number.isFinite(Number(r.llmScore)) ? Number(r.llmScore).toFixed(1) : "—";
       const recRaw = String(r.llmRecommendation || "").trim();
@@ -2027,8 +2031,8 @@
             <div class="card-actions-note">Refresh = use saved text • Re-read = fetch article again</div>
             <div class="card-tags">
               ${tag("source", srcRaw)}
-              ${tag("theme", thmRaw)}
-              ${tag("poi", poiRaw)}
+              ${tags("theme", thmRaw)}
+              ${tags("poi", poiRaw)}
               <span class="llmBadge llmBadge--${recClass}">${raw_escape(recLabel)}</span>
             </div>
           </div>
@@ -2303,8 +2307,10 @@
 
     const dateLabel = raw_escape(row.dateDisplay || "No date");
     const srcRaw = raw_escape(row.source || "");
-    const thmRaw = raw_escape(row.theme || "");
-    const poiRaw = raw_escape(row.poi || "");
+    const thmRaw = row.theme || "";
+    const poiRaw = row.poi || "";
+    const thmParts = thmRaw.split(/\s*\|\s*/).map(s => s.trim()).filter(Boolean);
+    const poiParts = poiRaw.split(/\s*\|\s*/).map(s => s.trim()).filter(Boolean);
 
     const llmScore = Number.isFinite(Number(row.llmScore)) ? Number(row.llmScore).toFixed(1) : "—";
     const recRaw = String(row.llmRecommendation || "").trim();
@@ -2337,8 +2343,8 @@
       ${srcRaw || thmRaw || poiRaw ? `
       <div class="dp-meta">
         ${srcRaw ? `<span class="tag">${srcRaw}</span>` : ""}
-        ${thmRaw ? `<span class="tag">${thmRaw}</span>` : ""}
-        ${poiRaw ? `<span class="tag">${poiRaw}</span>` : ""}
+        ${thmParts.map(t => `<span class="tag">${raw_escape(t)}</span>`).join("") || ""}
+        ${poiParts.map(p => `<span class="tag">${raw_escape(p)}</span>`).join("") || ""}
       </div>` : ""}
 
       <div class="dp-section">
