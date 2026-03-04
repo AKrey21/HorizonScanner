@@ -86,6 +86,7 @@ const RAW_LLM_SCORE_MAX_TEXT_CHARS = 1200;
 const RAW_LLM_RANK_CACHE_KEY = "RAW_LLM_RANK_CACHE_V1";
 const RAW_LLM_RANK_PROGRESS_KEY = "RAW_LLM_RANK_PROGRESS_V1";
 const RAW_LLM_RANK_TIME_BUDGET_MS = 250000;
+const RAW_LLM_PARALLEL_BATCH_SIZE = 5;
 const RAW_LLM_RANK_SHEET = "Raw LLM Rank Cache";
 const RAW_LLM_RANK_META_SHEET = "Raw LLM Rank Meta";
 const RAW_LLM_RANK_PROGRESS_SHEET = "Raw LLM Rank Progress";
@@ -293,6 +294,8 @@ function ui_runRawArticlesLlmRank_v2(payload) {
     let sectorCursor = 0;
     let nextIndex = 0;
 
+    const parallelBatchSize = Math.max(1, RAW_LLM_PARALLEL_BATCH_SIZE || 5);
+
     while (sectorCursor < sectorOrder.length) {
       const currentSector = sectorOrder[sectorCursor] || "Unspecified";
       const sectorRows = sectors.get(currentSector) || [];
@@ -302,65 +305,133 @@ function ui_runRawArticlesLlmRank_v2(payload) {
         continue;
       }
 
-      for (let i = nextIndex; i < sectorRows.length; i += 1) {
+      for (let i = nextIndex; i < sectorRows.length; /* advanced inside */) {
         if (Date.now() - startedAt > effectiveTimeBudgetMs) {
           nextIndex = i;
           break;
         }
 
-        const entry = sectorRows[i] || {};
-        const row = entry.row || {};
-        let article = raw_buildLlmArticle_(row, scoreFetchText);
-        let parsed = null;
+        // --- Collect a batch of articles to score in parallel ---
+        const batchEnd = Math.min(i + parallelBatchSize, sectorRows.length);
+        const batchEntries = [];
+        const batchArticles = [];
+        const batchPrompts = [];
 
-        try {
+        for (let b = i; b < batchEnd; b++) {
+          const entry = sectorRows[b] || {};
+          const row = entry.row || {};
+          const article = raw_buildLlmArticle_(row, scoreFetchText);
           const llmPrompt = raw_buildLlmScorePrompt_(prompt, article);
           promptChars += llmPrompt.length;
-          const responseText = aiGenerateJson_(llmPrompt, { maxOutputTokens: 1200, responseSchema: RAW_LLM_CARD_RESPONSE_SCHEMA });
-          parsed = feeds_safeParseJsonObject_(responseText);
-        } catch (err) {
-          errors.push(`[${currentSector}] First-pass scoring failed: ${String(err?.message || err)}`);
+          batchEntries.push(entry);
+          batchArticles.push(article);
+          batchPrompts.push(llmPrompt);
         }
 
-        if (!parsed && !scoreFetchText) {
-          try {
-            article = raw_buildLlmArticle_(row, true);
-            const retryPrompt = raw_buildLlmScorePrompt_(prompt, article);
+        // --- Fire all LLM requests in parallel ---
+        let batchResults;
+        try {
+          batchResults = aiGenerateJsonBatch_(batchPrompts, { maxOutputTokens: 1200, responseSchema: RAW_LLM_CARD_RESPONSE_SCHEMA });
+        } catch (err) {
+          errors.push(`[${currentSector}] Parallel batch scoring failed: ${String(err?.message || err)}`);
+          batchResults = batchPrompts.map(() => ({ ok: false, text: null, error: String(err?.message || err) }));
+        }
+
+        // --- Collect failed items for retry with text fetch ---
+        const retryIndices = [];
+        const retryArticles = [];
+        const retryPrompts = [];
+        const parsedResults = new Array(batchEntries.length);
+
+        for (let r = 0; r < batchEntries.length; r++) {
+          const res = batchResults[r] || {};
+          let parsed = null;
+          if (res.ok && res.text) {
+            parsed = feeds_safeParseJsonObject_(res.text);
+          }
+          if (!parsed && res.error) {
+            errors.push(`[${currentSector}] First-pass scoring failed: ${res.error}`);
+          }
+
+          if (!parsed && !scoreFetchText) {
+            // Queue for retry with full article text
+            const entry = batchEntries[r];
+            const row = entry.row || {};
+            const retryArticle = raw_buildLlmArticle_(row, true);
+            const retryPrompt = raw_buildLlmScorePrompt_(prompt, retryArticle);
             promptChars += retryPrompt.length;
-            const retryResponse = aiGenerateJson_(retryPrompt, { maxOutputTokens: 1200, responseSchema: RAW_LLM_CARD_RESPONSE_SCHEMA });
-            parsed = feeds_safeParseJsonObject_(retryResponse);
-          } catch (err) {
-            errors.push(`[${currentSector}] Retry scoring failed: ${String(err?.message || err)}`);
+            retryIndices.push(r);
+            retryArticles.push(retryArticle);
+            retryPrompts.push(retryPrompt);
+          } else {
+            parsedResults[r] = parsed;
           }
         }
 
-        if (!parsed) {
-          errors.push(`[${currentSector}] No JSON parsed for: ${article.url || article.title}`);
-          parsed = {
-            final_score: 0,
-            publish_recommendation: "skip",
-            summary: raw_buildFallbackSummary_(article, row),
-            score_reasons: ["LLM output unavailable; defaulted to skip. Please review manually."]
-          };
+        // --- Retry failed items in parallel (with fetched text) ---
+        if (retryPrompts.length > 0) {
+          let retryResults;
+          try {
+            retryResults = aiGenerateJsonBatch_(retryPrompts, { maxOutputTokens: 1200, responseSchema: RAW_LLM_CARD_RESPONSE_SCHEMA });
+          } catch (err) {
+            errors.push(`[${currentSector}] Parallel retry scoring failed: ${String(err?.message || err)}`);
+            retryResults = retryPrompts.map(() => ({ ok: false, text: null, error: String(err?.message || err) }));
+          }
+
+          for (let ri = 0; ri < retryIndices.length; ri++) {
+            const origIdx = retryIndices[ri];
+            const res = retryResults[ri] || {};
+            let parsed = null;
+            if (res.ok && res.text) {
+              parsed = feeds_safeParseJsonObject_(res.text);
+            }
+            if (!parsed && res.error) {
+              errors.push(`[${currentSector}] Retry scoring failed: ${res.error}`);
+            }
+            if (parsed) {
+              parsedResults[origIdx] = parsed;
+              batchArticles[origIdx] = retryArticles[ri];
+            }
+          }
         }
 
-        const llm = raw_normalizeScoredLlmPayload_(parsed, {
-          summary: raw_buildFallbackSummary_(article, row)
-        });
+        // --- Finalize all results in the batch ---
+        for (let f = 0; f < batchEntries.length; f++) {
+          const entry = batchEntries[f];
+          const row = entry.row || {};
+          const article = batchArticles[f];
+          let parsed = parsedResults[f];
 
-        const scoredRowIndex = Number(entry.row_index || 0);
-        const scoredItem = {
-          key: row.link || row.title,
-          title: article.title,
-          url: article.url,
-          theme: article.theme,
-          poi: article.poi,
-          llm,
-          row_index: scoredRowIndex
-        };
-        pushScored(scoredItem);
-        scoredThisRun.push(scoredItem);
-        nextIndex = i + 1;
+          if (!parsed) {
+            errors.push(`[${currentSector}] No JSON parsed for: ${article.url || article.title}`);
+            parsed = {
+              final_score: 0,
+              publish_recommendation: "skip",
+              summary: raw_buildFallbackSummary_(article, row),
+              score_reasons: ["LLM output unavailable; defaulted to skip. Please review manually."]
+            };
+          }
+
+          const llm = raw_normalizeScoredLlmPayload_(parsed, {
+            summary: raw_buildFallbackSummary_(article, row)
+          });
+
+          const scoredRowIndex = Number(entry.row_index || 0);
+          const scoredItem = {
+            key: row.link || row.title,
+            title: article.title,
+            url: article.url,
+            theme: article.theme,
+            poi: article.poi,
+            llm,
+            row_index: scoredRowIndex
+          };
+          pushScored(scoredItem);
+          scoredThisRun.push(scoredItem);
+        }
+
+        i = batchEnd;
+        nextIndex = batchEnd;
       }
 
       if (Date.now() - startedAt > effectiveTimeBudgetMs) {

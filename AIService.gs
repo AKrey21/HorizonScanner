@@ -211,6 +211,166 @@ function aiGenerateJson_(prompt, opts) {
   });
 }
 
+/**
+ * Batch parallel JSON generation using UrlFetchApp.fetchAll().
+ * Sends multiple prompts to the AI provider simultaneously.
+ *
+ * @param {string[]} prompts - Array of prompt strings
+ * @param {object} opts - Same opts as aiGenerateJson_ (model, temperature, maxOutputTokens, responseSchema)
+ * @returns {Array<{ok: boolean, text: string|null, error: string|null}>}
+ */
+function aiGenerateJsonBatch_(prompts, opts) {
+  if (!Array.isArray(prompts) || prompts.length === 0) return [];
+  opts = opts || {};
+
+  const provider = String(opts.provider || getAiProvider_()).toLowerCase();
+  const temperature = (opts.temperature != null) ? opts.temperature : 0.4;
+  const maxOutputTokens = getAiMaxOutputTokens_((opts.maxOutputTokens != null) ? opts.maxOutputTokens : 700);
+
+  if (provider === "openai") {
+    return aiGenerateJsonBatchOpenAI_(prompts, opts, temperature, maxOutputTokens);
+  }
+  return aiGenerateJsonBatchGemini_(prompts, opts, temperature, maxOutputTokens);
+}
+
+function aiGenerateJsonBatchGemini_(prompts, opts, temperature, maxOutputTokens) {
+  const model = getAiModel_("gemini", opts.model);
+  const apiKey = getGeminiApiKey_();
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+
+  const genConfig = {
+    temperature: temperature,
+    maxOutputTokens: maxOutputTokens,
+    responseMimeType: "application/json"
+  };
+  if (opts.responseSchema) genConfig.responseSchema = opts.responseSchema;
+
+  const requests = prompts.map(function (prompt) {
+    return {
+      url: url,
+      method: "post",
+      contentType: "application/json",
+      headers: { "x-goog-api-key": apiKey },
+      payload: JSON.stringify({
+        contents: [{ role: "user", parts: [{ text: String(prompt || "") }] }],
+        generationConfig: genConfig
+      }),
+      muteHttpExceptions: true
+    };
+  });
+
+  var responses;
+  try {
+    responses = UrlFetchApp.fetchAll(requests);
+  } catch (batchErr) {
+    // Fallback: sequential fetch if fetchAll fails
+    responses = requests.map(function (req) {
+      try {
+        return UrlFetchApp.fetch(req.url, {
+          method: req.method,
+          contentType: req.contentType,
+          headers: req.headers,
+          payload: req.payload,
+          muteHttpExceptions: true
+        });
+      } catch (singleErr) {
+        return { __error: singleErr };
+      }
+    });
+  }
+
+  return responses.map(function (res, idx) {
+    if (res && res.__error) {
+      return { ok: false, text: null, error: String(res.__error.message || res.__error) };
+    }
+    try {
+      var code = res.getResponseCode();
+      var body = res.getContentText();
+      if (code >= 300) {
+        return { ok: false, text: null, error: "Gemini error " + code + ": " + body.slice(0, 300) };
+      }
+      var json = JSON.parse(body);
+      var text = (json.candidates && json.candidates[0] && json.candidates[0].content &&
+        json.candidates[0].content.parts)
+        ? json.candidates[0].content.parts.map(function (p) { return p.text; }).join("")
+        : "";
+      return { ok: true, text: text, error: null };
+    } catch (parseErr) {
+      return { ok: false, text: null, error: "Parse error: " + String(parseErr.message || parseErr) };
+    }
+  });
+}
+
+function aiGenerateJsonBatchOpenAI_(prompts, opts, temperature, maxOutputTokens) {
+  var model = getAiModel_("openai", opts.model);
+  var apiKey = getOpenAiApiKey_();
+  var responseFormat = opts.responseSchema
+    ? { type: "json_schema", json_schema: { name: "response", schema: opts.responseSchema, strict: true } }
+    : { type: "json_object" };
+
+  var requests = prompts.map(function (prompt) {
+    var payload = {
+      model: model,
+      input: [
+        { role: "user", content: [{ type: "text", text: String(prompt || "") }] }
+      ],
+      temperature: temperature,
+      max_output_tokens: maxOutputTokens,
+      response_format: responseFormat
+    };
+    return {
+      url: "https://api.openai.com/v1/responses",
+      method: "post",
+      contentType: "application/json",
+      headers: { "Authorization": "Bearer " + apiKey },
+      payload: JSON.stringify(payload),
+      muteHttpExceptions: true
+    };
+  });
+
+  var responses;
+  try {
+    responses = UrlFetchApp.fetchAll(requests);
+  } catch (batchErr) {
+    responses = requests.map(function (req) {
+      try {
+        return UrlFetchApp.fetch(req.url, {
+          method: req.method,
+          contentType: req.contentType,
+          headers: req.headers,
+          payload: req.payload,
+          muteHttpExceptions: true
+        });
+      } catch (singleErr) {
+        return { __error: singleErr };
+      }
+    });
+  }
+
+  return responses.map(function (res) {
+    if (res && res.__error) {
+      return { ok: false, text: null, error: String(res.__error.message || res.__error) };
+    }
+    try {
+      var code = res.getResponseCode();
+      var body = res.getContentText();
+      if (code >= 300) {
+        return { ok: false, text: null, error: "OpenAI error " + code + ": " + body.slice(0, 300) };
+      }
+      var json = JSON.parse(body);
+      if (json && typeof json.output_text === "string") {
+        return { ok: true, text: json.output_text, error: null };
+      }
+      var output = Array.isArray(json.output) ? json.output : [];
+      var content = output.flatMap(function (o) { return Array.isArray(o.content) ? o.content : []; });
+      var text = content.map(function (c) { return c.text || ""; }).join("");
+      return { ok: true, text: text || "", error: null };
+    } catch (parseErr) {
+      return { ok: false, text: null, error: "Parse error: " + String(parseErr.message || parseErr) };
+    }
+  });
+}
+
 /* =========================
  * AI Scoring Config Generator
  * ========================= */
