@@ -38,13 +38,16 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
     } catch (e) { /* cache miss or parse error — rebuild */ }
   }
 
+  // Pre-resolve all Google News URLs in batch (single HTTP call instead of N)
+  var batchResolved = resolveGoogleNewsUrlsBatch_(links);
+
   const topics = [];
 
   for (let i = 0; i < links.length; i++) {
     const idx = i + 1;
     const inputUrl = links[i];
 
-    const resolved = resolveUrlIfGoogleNews_(inputUrl);
+    const resolved = batchResolved[inputUrl] || resolveUrlIfGoogleNews_(inputUrl);
     const finalUrl = resolved || inputUrl;
 
     // Look up stored article data as fallback for unresolved Google News URLs
@@ -214,10 +217,18 @@ function resolveUrlIfGoogleNews_(url) {
   var token = extractGoogleNewsToken_(u);
   if (!token) return u;
 
+  // --- Check cache first ---
+  var cached = gnews_getCachedResolution_(token);
+  if (cached) {
+    Logger.log("resolveUrlIfGoogleNews_: cache hit -> " + cached);
+    return cached;
+  }
+
   // --- Strategy 1: Simple offline decode (fast, free, handles old-style tokens) ---
   var simple = decodeGoogleNewsTokenSimple_(token);
   if (simple.url) {
     Logger.log("resolveUrlIfGoogleNews_: resolved via simple decode -> " + simple.url);
+    gnews_cacheResolution_(token, simple.url);
     return simple.url;
   }
 
@@ -227,6 +238,7 @@ function resolveUrlIfGoogleNews_(url) {
     var decoded = decodeGoogleNewsTokenToUrl_(token);
     if (isGoodResolvedPublisherUrl_(decoded)) {
       Logger.log("resolveUrlIfGoogleNews_: resolved via complex decode -> " + decoded);
+      gnews_cacheResolution_(token, decoded);
       return decoded;
     }
   }
@@ -236,11 +248,108 @@ function resolveUrlIfGoogleNews_(url) {
   var viaBatch = callBatchexecuteDirect_(token);
   if (isGoodResolvedPublisherUrl_(viaBatch)) {
     Logger.log("resolveUrlIfGoogleNews_: resolved via batchexecute -> " + viaBatch);
+    gnews_cacheResolution_(token, viaBatch);
     return viaBatch;
   }
 
   Logger.log("resolveUrlIfGoogleNews_: ALL strategies failed for " + u);
   return u;
+}
+
+/**
+ * Cache a resolved Google News token → URL mapping.
+ * Uses CacheService with 6-hour TTL.
+ */
+function gnews_cacheResolution_(token, resolvedUrl) {
+  try {
+    var cache = CacheService.getScriptCache();
+    var key = "gn_" + token.substring(0, 200);
+    cache.put(key, resolvedUrl, 21600); // 6 hours
+  } catch (e) { /* best-effort */ }
+}
+
+/**
+ * Look up a cached resolution for a Google News token.
+ * Returns the resolved URL or empty string if not cached.
+ */
+function gnews_getCachedResolution_(token) {
+  try {
+    var cache = CacheService.getScriptCache();
+    var key = "gn_" + token.substring(0, 200);
+    var val = cache.get(key);
+    return val || "";
+  } catch (e) { return ""; }
+}
+
+/**
+ * Batch-resolve an array of URLs that may contain Google News wrappers.
+ * Uses offline decode first, then batches all remaining unresolved tokens
+ * into a single batchexecute call to minimize HTTP requests and avoid 429s.
+ *
+ * @param {string[]} urls - Array of article URLs (mix of Google News and regular)
+ * @returns {Object} Map of { inputUrl: resolvedUrl } for Google News URLs that were resolved
+ */
+function resolveGoogleNewsUrlsBatch_(urls) {
+  var result = {};
+  if (!urls || !urls.length) return result;
+
+  // Phase 1: Identify Google News URLs, check cache, try offline decode
+  var needBatch = []; // { inputUrl, token }
+  for (var i = 0; i < urls.length; i++) {
+    var u = String(urls[i] || "").trim();
+    if (!isGoogleNewsWrapper_(u)) continue;
+
+    var token = extractGoogleNewsToken_(u);
+    if (!token) continue;
+
+    // Check cache
+    var cached = gnews_getCachedResolution_(token);
+    if (cached) {
+      result[u] = cached;
+      continue;
+    }
+
+    // Try offline decode (simple)
+    var simple = decodeGoogleNewsTokenSimple_(token);
+    if (simple.url) {
+      result[u] = simple.url;
+      gnews_cacheResolution_(token, simple.url);
+      continue;
+    }
+
+    // Try offline decode (complex) — skip for new-style tokens
+    if (!simple.isNewStyle) {
+      var decoded = decodeGoogleNewsTokenToUrl_(token);
+      if (isGoodResolvedPublisherUrl_(decoded)) {
+        result[u] = decoded;
+        gnews_cacheResolution_(token, decoded);
+        continue;
+      }
+    }
+
+    // Needs network resolution
+    needBatch.push({ inputUrl: u, token: token });
+  }
+
+  // Phase 2: Batch-resolve all remaining tokens in a single HTTP call
+  if (needBatch.length > 0) {
+    var tokens = needBatch.map(function(item) { return item.token; });
+    Logger.log("resolveGoogleNewsUrlsBatch_: batch-resolving " + tokens.length + " tokens in single request");
+
+    var batchResults = callBatchexecuteDirectBatch_(tokens);
+
+    for (var j = 0; j < needBatch.length; j++) {
+      var item = needBatch[j];
+      var resolved = batchResults[item.token] || "";
+      if (resolved) {
+        result[item.inputUrl] = resolved;
+        gnews_cacheResolution_(item.token, resolved);
+      }
+    }
+  }
+
+  Logger.log("resolveGoogleNewsUrlsBatch_: resolved " + Object.keys(result).length + "/" + urls.length + " URLs");
+  return result;
 }
 
 function isGoogleNewsWrapper_(u) {
@@ -298,32 +407,14 @@ function tryResolveGoogleNewsViaBatchexecute_(googleNewsUrl) {
  */
 function callBatchexecuteDirect_(articleId) {
   try {
-    // Inner payload matches the garturlreq format from Google News's own JS
-    var innerPayload = '["garturlreq",' +
-      '[[' +
-        '["en-US","US",["FINANCE_TOP_INDICES","WEB_TEST_1_0_0"],null,null,1,1,"US:en",null,180,null,null,null,null,null,0,null,null,[1608992183,723341000]],' +
-        '"en-US","US",1,[2,3,4,8],1,0,"655000234",0,0,null,0' +
-      '],' +
-      '"' + articleId + '"' +
-    ']';
+    var innerPayload = buildBatchexecuteInnerPayload_(articleId);
 
     var fReq = JSON.stringify([
       [["Fbv4je", innerPayload, null, "generic"]]
     ]);
 
-    var post = UrlFetchApp.fetch(
-      "https://news.google.com/_/DotsSplashUi/data/batchexecute?rpcids=Fbv4je", {
-      method: "post",
-      muteHttpExceptions: true,
-      followRedirects: true,
-      contentType: "application/x-www-form-urlencoded;charset=UTF-8",
-      headers: {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36",
-        "Referer": "https://news.google.com/"
-      },
-      payload: "f.req=" + encodeURIComponent(fReq),
-      timeout: 20000
-    });
+    var post = batchexecutePostWithRetry_("f.req=" + encodeURIComponent(fReq));
+    if (!post) return "";
 
     var postCode = post.getResponseCode();
     Logger.log("callBatchexecuteDirect_: HTTP " + postCode + " for articleId " + articleId.slice(0, 30) + "...");
@@ -333,6 +424,153 @@ function callBatchexecuteDirect_(articleId) {
     Logger.log("callBatchexecuteDirect_ error: " + (e && e.message ? e.message : e));
     return "";
   }
+}
+
+/**
+ * Build the inner garturlreq payload for a single article ID.
+ */
+function buildBatchexecuteInnerPayload_(articleId) {
+  return '["garturlreq",' +
+    '[[' +
+      '["en-US","US",["FINANCE_TOP_INDICES","WEB_TEST_1_0_0"],null,null,1,1,"US:en",null,180,null,null,null,null,null,0,null,null,[1608992183,723341000]],' +
+      '"en-US","US",1,[2,3,4,8],1,0,"655000234",0,0,null,0' +
+    '],' +
+    '"' + articleId + '"' +
+  ']';
+}
+
+/**
+ * POST to batchexecute with retry on 429 (exponential backoff: 2s, 4s, 8s).
+ * Returns the HTTPResponse or null if all retries failed.
+ */
+function batchexecutePostWithRetry_(payloadStr) {
+  var maxRetries = 3;
+  var backoffMs = 2000;
+
+  for (var attempt = 0; attempt <= maxRetries; attempt++) {
+    if (attempt > 0) {
+      Logger.log("batchexecutePostWithRetry_: retry " + attempt + " after " + backoffMs + "ms backoff");
+      Utilities.sleep(backoffMs);
+      backoffMs *= 2;
+    }
+
+    try {
+      var post = UrlFetchApp.fetch(
+        "https://news.google.com/_/DotsSplashUi/data/batchexecute?rpcids=Fbv4je", {
+        method: "post",
+        muteHttpExceptions: true,
+        followRedirects: true,
+        contentType: "application/x-www-form-urlencoded;charset=UTF-8",
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36",
+          "Referer": "https://news.google.com/"
+        },
+        payload: payloadStr,
+        timeout: 20000
+      });
+
+      var code = post.getResponseCode();
+      if (code !== 429) return post;
+
+      Logger.log("batchexecutePostWithRetry_: HTTP 429 on attempt " + (attempt + 1));
+    } catch (e) {
+      Logger.log("batchexecutePostWithRetry_: fetch error on attempt " + (attempt + 1) + ": " + (e && e.message ? e.message : e));
+    }
+  }
+
+  Logger.log("batchexecutePostWithRetry_: all " + (maxRetries + 1) + " attempts failed with 429");
+  return null;
+}
+
+/**
+ * Batch-resolve multiple Google News article IDs in a single batchexecute POST.
+ * Sends all IDs as separate Fbv4je envelopes in one request — avoids per-article 429s.
+ *
+ * @param {string[]} articleIds - Array of base64 article tokens
+ * @returns {Object} Map of { articleId: resolvedUrl } (empty string if unresolved)
+ */
+function callBatchexecuteDirectBatch_(articleIds) {
+  var result = {};
+  if (!articleIds || !articleIds.length) return result;
+
+  // Initialize all IDs with empty string
+  for (var k = 0; k < articleIds.length; k++) {
+    result[articleIds[k]] = "";
+  }
+
+  try {
+    // Build one envelope per article ID
+    var envelopes = [];
+    for (var i = 0; i < articleIds.length; i++) {
+      var inner = buildBatchexecuteInnerPayload_(articleIds[i]);
+      envelopes.push(["Fbv4je", inner, null, "generic"]);
+    }
+
+    var fReq = JSON.stringify([envelopes]);
+    var post = batchexecutePostWithRetry_("f.req=" + encodeURIComponent(fReq));
+    if (!post) return result;
+
+    var postCode = post.getResponseCode();
+    Logger.log("callBatchexecuteDirectBatch_: HTTP " + postCode + " for " + articleIds.length + " article IDs");
+
+    var body = String(post.getContentText() || "");
+    if (!body) return result;
+
+    // Parse multi-article response: find all garturlres markers + extract URLs
+    var urls = parseBatchexecuteResponseMulti_(body);
+    Logger.log("callBatchexecuteDirectBatch_: extracted " + urls.length + " URLs from response");
+
+    // Map resolved URLs back to article IDs by position
+    for (var j = 0; j < Math.min(urls.length, articleIds.length); j++) {
+      if (urls[j] && isGoodResolvedPublisherUrl_(urls[j])) {
+        result[articleIds[j]] = urls[j];
+      }
+    }
+
+    return result;
+  } catch (e) {
+    Logger.log("callBatchexecuteDirectBatch_ error: " + (e && e.message ? e.message : e));
+    return result;
+  }
+}
+
+/**
+ * Parse a batch response containing multiple garturlres results.
+ * Returns an array of resolved URLs in order.
+ */
+function parseBatchexecuteResponseMulti_(body) {
+  var urls = [];
+  if (!body) return urls;
+
+  // Strategy A: find all garturlres markers and extract URLs
+  var re = /garturlres\\?",\\?"(https?:\/\/[^"\\]+)/g;
+  var m;
+  while ((m = re.exec(body)) !== null) {
+    if (m[1] && isGoodResolvedPublisherUrl_(m[1])) {
+      urls.push(m[1]);
+    }
+  }
+  if (urls.length > 0) return urls;
+
+  // Strategy B: split by double newline and parse each chunk
+  var cleaned = body.replace(/^\)\]\}'\s*/, "");
+  var parts = cleaned.split("\n\n");
+  for (var p = 0; p < parts.length; p++) {
+    var url = tryParseOneBatchPart_(parts[p]);
+    if (url) urls.push(url);
+  }
+  if (urls.length > 0) return urls;
+
+  // Strategy C: scan for all non-Google-News URLs
+  var allUrls = body.match(/"(https?:\/\/(?!news\.google\.com)[^"]+)"/g) || [];
+  for (var i = 0; i < allUrls.length; i++) {
+    var candidate = allUrls[i].replace(/^"|"$/g, "");
+    if (isGoodResolvedPublisherUrl_(candidate)) {
+      urls.push(candidate);
+    }
+  }
+
+  return urls;
 }
 
 /**
@@ -477,6 +715,9 @@ function extractGoogleNewsToken_(u) {
   if (m && m[1]) return m[1];
 
   m = String(u).match(/\/articles\/([^?]+)/i);
+  if (m && m[1]) return m[1];
+
+  m = String(u).match(/\/read\/([^?]+)/i);
   if (m && m[1]) return m[1];
 
   return "";
