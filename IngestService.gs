@@ -809,34 +809,6 @@ function ingest_importRSS_(daysBack, opts) {
       }
     }
 
-    /* ── Phase 2b: Resolve any remaining Google News wrapper URLs via network ── */
-    if (allRowsToWrite.length && typeof resolveUrlIfGoogleNews_ === "function" &&
-        typeof isGoogleNewsWrapper_ === "function") {
-      var gnBudgetLeft = maxRuntimeMs ? maxRuntimeMs - (Date.now() - t0) : Infinity;
-      // Need at least 60s remaining to attempt network resolution
-      if (gnBudgetLeft > 60000) {
-        var gnCount = 0;
-        for (var ri = 0; ri < allRowsToWrite.length; ri++) {
-          var rowLink = String(allRowsToWrite[ri][1] || "");
-          if (!isGoogleNewsWrapper_(rowLink)) continue;
-          // Check time budget before each network call
-          if (maxRuntimeMs && (Date.now() - t0) > maxRuntimeMs - 45000) break;
-          try {
-            var resolved = resolveUrlIfGoogleNews_(rowLink);
-            if (resolved && resolved !== rowLink) {
-              allRowsToWrite[ri][1] = resolved;
-              gnCount++;
-            }
-          } catch (gnErr) {
-            // non-fatal: keep original wrapper URL
-          }
-        }
-        if (gnCount) {
-          stats.googleNewsResolved = gnCount;
-        }
-      }
-    }
-
     /* ── Write articles to sheet first (data safe before LLM phase) ── */
     ingest_setProgress_("write", "Writing " + allRowsToWrite.length + " articles to sheet…");
     var writeResult = { count: 0, firstRow: -1 };
