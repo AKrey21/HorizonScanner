@@ -429,16 +429,16 @@ function buildEmailFromWordTemplate_v2_(topics, weekLabel, options) {
 
     tplTopics.push({
       topicNo,
-      sectionTitle,
+      sectionTitle: escapeHtml_(sectionTitle),
       barColor,
-      title: formattedTitle,
-      relevance20: t.relevance20 || "",
+      title: escapeHtml_(formattedTitle),
+      relevance20: escapeHtml_(t.relevance20 || ""),
       summaryHtml: sanitizeHtmlBasic_(t.summaryHtml || ""),
       articleUrl: t.articleUrl || "#",
       imgCid,
       imgSrc: imgInlineSrc || (imgCid ? `cid:${imgCid}` : fallbackImgSrc),
       hasPdf,
-      attachmentLabel,
+      attachmentLabel: escapeHtml_(attachmentLabel),
       pdfError
     });
   });
@@ -489,14 +489,14 @@ function buildFuturescansPreviewHtml_(topics, weekLabel, options) {
 
     return {
       topicNo,
-      sectionTitle,
+      sectionTitle: escapeHtml_(sectionTitle),
       barColor,
-      title: formattedTitle,
-      relevance20: t.relevance20 || "",
+      title: escapeHtml_(formattedTitle),
+      relevance20: escapeHtml_(t.relevance20 || ""),
       summaryHtml: sanitizeHtmlBasic_(t.summaryHtml || ""),
       articleUrl: t.articleUrl || "#",
       imgSrc: t.imageUrl || opts.imagePlaceholderSrc,
-      attachmentLabel
+      attachmentLabel: escapeHtml_(attachmentLabel)
     };
   });
 
