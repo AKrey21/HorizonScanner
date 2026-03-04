@@ -11,6 +11,8 @@ Built for Ministry of Manpower (MOM) Singapore. Runs as a GAS web app + spreadsh
 - **No testing framework** — no test runner, no unit tests. Validate logic manually or via `Logger.log()`
 - **Deploy**: Copy .gs/.html files to GAS editor (script.google.com) or use `clasp push`
 - **6-min execution limit**: GAS hard cap. Long operations use time budgets (`t0 + maxRuntimeMs`)
+- **Timezone**: Asia/Singapore (configured in appscript.json)
+- **OAuth scopes**: `script.external_request`, `drive.readonly`, `spreadsheets`
 
 ## Architecture
 
@@ -18,7 +20,7 @@ Built for Ministry of Manpower (MOM) Singapore. Runs as a GAS web app + spreadsh
 Config.gs ─── shared constants, helpers (normalizeLink_, headerMap_, isLlmRecommended_, safeDateMs_)
      │
      ├── IngestService.gs ─── RSS feed ingestion pipeline (fetch→parse XML→filter by theme rules→dedup→enrich→LLM filter→write)
-     │     └── depends on: StorageRepo_Sheets.gs, AIService.gs, articlefetch.gs
+     │     └── depends on: StorageRepo_Sheets.gs, AIService.gs, articlefetch.gs, ReportLib.gs (Google News decode)
      │
      ├── FeedDiscovery.gs ─── Auto-discover RSS feeds from homepage URLs (HTML parsing + AI suggestion)
      │     └── depends on: AIService.gs
@@ -31,9 +33,6 @@ Config.gs ─── shared constants, helpers (normalizeLink_, headerMap_, isLlm
      │     └── depends on: AIService.gs, articlefetch.gs
      │
      ├── articlefetch.gs ─── Lightweight article meta extractor (OG tags, text, images from HTML)
-     │
-     ├── ExecutiveSummary.gs ─── AI-powered executive summary (select 3-5 top articles via Gemini)
-     │     └── depends on: AIService.gs, articlefetch.gs
      │
      ├── ReportLib.gs ─── Report generation helpers (topic blocks, Google News URL resolver, AI summaries)
      │
@@ -85,11 +84,11 @@ Config.gs ─── shared constants, helpers (normalizeLink_, headerMap_, isLlm
 | Sheet | Purpose |
 |-------|---------|
 | `Weekly Picks` | Curated articles for weekly report (same cols as Raw Articles + Score) |
-| `Executive Summary` | AI-selected top 3-5 articles (written by `generateExecutiveSummary()`) |
 | `ScoringConfig` | JSON scoring weights/rules |
 | `PromptConfig` | A2=persona, B2=weekly_instructions |
 | `Raw LLM Rank Cache` | Cached LLM scoring results |
 | `Raw LLM Rank Progress` | Batch scoring progress state |
+| `Raw LLM Rank Meta` | Metadata for LLM rank cache |
 | `Feed Discovery` | A:URL B:SourceName C:Notes D:Status E:FoundFeeds |
 
 ## Function Index by File
@@ -110,7 +109,7 @@ safeDateMs_(v) → number                        // safe Date→ms parser (0 if 
 safeParseJsonObject_(text) → object|null        // lenient JSON parse, handles markdown fences
 ```
 
-### AIService.gs (543 lines) — Provider-agnostic AI caller
+### AIService.gs (702 lines) — Provider-agnostic AI caller
 ```
 const AI_PROVIDER_DEFAULT = "gemini"
 const AI_DEFAULT_MAX_OUTPUT_TOKENS = 600
@@ -119,19 +118,32 @@ const OPENAI_DEFAULT_MODEL = "gpt-4o-mini"
 const SCORING_GROUP_KEYS = ["policy","programme","leadership","labourMarket","skills",
   "industrialRelations","evidence","institutions","emergingTrends","foresight","aiContext","keywordDensity"]
 
-aiGenerateText_(prompt, opts) → string          // provider-aware text generation (opts: model, temperature, maxOutputTokens, responseMimeType, responseSchema)
-aiGenerateJson_(prompt, opts) → string          // provider-aware JSON generation (returns unparsed JSON string)
-aiGenerateJsonBatch_(prompts, opts) → [{ok, text, error}]  // parallel JSON generation via UrlFetchApp.fetchAll()
-geminiGenerateText_(prompt, opts) → string      // direct Gemini call
-openaiGenerateText_(prompt, opts) → string      // direct OpenAI call (uses /v1/responses endpoint)
-geminiGenerateJson_(prompt, modelOpt) → string  // legacy Gemini JSON helper
-
+// Provider config
 getAiProvider_() → "gemini"|"openai"            // reads AI_PROVIDER script property
 getAiModel_(provider, overrideModel) → string   // resolves model from props/defaults
 getAiMaxOutputTokens_(requested) → number       // resolves token limit with cap
+getGeminiApiKey_() → string                     // reads GEMINI_API_KEY script property
+getOpenAiApiKey_() → string                     // reads OPENAI_API_KEY script property
 
+// Text generation
+aiGenerateText_(prompt, opts) → string          // provider-aware text generation (opts: model, temperature, maxOutputTokens, responseMimeType, responseSchema)
+geminiGenerateText_(prompt, opts) → string      // direct Gemini call
+openaiGenerateText_(prompt, opts) → string      // direct OpenAI call (uses /v1/responses endpoint)
+
+// JSON generation
+aiGenerateJson_(prompt, opts) → string          // provider-aware JSON generation (returns unparsed JSON string)
+geminiGenerateJson_(prompt, modelOpt) → string  // legacy Gemini JSON helper
+
+// Batch operations
+aiGenerateJsonBatch_(prompts, opts) → [{ok, text, error}]              // parallel JSON generation (delegates by provider)
+aiGenerateJsonBatchGemini_(prompts, opts, temp, tokens) → [{ok, text, error}]  // Gemini batch via UrlFetchApp.fetchAll()
+aiGenerateJsonBatchOpenAI_(prompts, opts, temp, tokens) → [{ok, text, error}]  // OpenAI batch via UrlFetchApp.fetchAll()
+
+// Scoring config
 ai_generateScoringConfig_(userPrompt, existingCfg, taxonomy) → object  // AI-generated scoring config
 sanitizeScoringConfigFull_(cfg, fallback) → object  // strict sanitizer for scoring config
+normalizeWeights_(w, fallbackWeights, groupKeys) → object   // normalize weight values
+normalizeKeywordGroups_(g, fallbackGroups, groupKeys) → object  // normalize keyword groups
 getTaxonomyFromThemeRules_() → {themes[], pois[]}   // reads active themes/POIs
 
 // UI endpoints
@@ -144,85 +156,124 @@ extractFirstJsonObject_(text) → object|null
 isValidRegex_(pattern) → bool
 ```
 
-### StorageRepo_Sheets.gs (237 lines) — Sheet I/O abstraction
+### StorageRepo_Sheets.gs (254 lines) — Sheet I/O abstraction
 ```
 repo_getSheetOrThrow_(name) → Sheet            // throws if sheet missing
 repo_getOrCreateSheet_(name) → Sheet           // creates sheet if missing
+repo_getRawSheetName_() → string               // returns RAW_SHEET constant
+repo_getFeedsSheetName_() → string             // returns FEEDS_SHEET constant
+repo_getControlSheetName_() → string           // returns CONTROL_SHEET constant
 
 // Raw Articles
 repo_resetRawArticles_()                        // clear + re-add header
 repo_appendRawArticles_(rows) → count           // rows = [[title,link,date,source,theme,poi,keywords],...]
 repo_getRawArticleLinks_() → string[]           // all links from col B
 repo_pruneRawArticlesByAge_(maxAgeDays) → {removed, kept}
+repo_ensureRawArticlesHeader_(sh)               // ensures Raw Articles sheet has proper header row
+repo_shrinkRawArticleRange_(firstRow, originalCount, keptRows)  // delete leftover rows after LLM pre-filter
 
 // RSS Feeds
 repo_getActiveFeeds_() → [{url, active, sourceName, tags, notes}]
 repo_getFeedsColumnMap_(sh) → {source, url, tags, notes, active}  // header-aware column mapping
+repo_getFeedsMaxCol_(map) → number             // max column index from feed column map
+repo_normalizeFeedHeader_(value) → string      // normalize feed header for flexible mapping
 
 // Theme Rules
 repo_getActiveThemeRules_() → [{theme, poi, keywords[], keywordRegexes[], excludeKeywords[], excludeRegexes[]}]
 ```
 
-### IngestService.gs (1371 lines) — RSS ingest pipeline
+### IngestService.gs (1529 lines) — RSS ingest pipeline
 ```
 var ING_CFG = { ... }    // ingest config object with getters delegating to Config.gs constants
   // Key tuning params: INGEST_FETCH_TIMEOUT_MS=15000, INGEST_MAX_RUNTIME_MS=210000,
   // INGEST_FETCH_BATCH_SIZE=15, INGEST_DAILY_DAYS_BACK=7, INGEST_PRUNE_DAYS=7,
-  // INGEST_ENRICH_BORDERLINE=true, INGEST_LLM_PREFILTER=true
+  // INGEST_MAX_FEED_XML_CHARS=1200000, INGEST_MAX_ENTRIES_PER_FEED=80,
+  // INGEST_ENRICH_BORDERLINE=true, INGEST_ENRICH_MAX_ARTICLES=30,
+  // INGEST_LLM_PREFILTER=true, INGEST_LLM_PREFILTER_BATCH=15
+
+var INGEST_PROGRESS_CACHE_KEY_ = "INGEST_PROGRESS_V1"
 
 // Core pipeline
-ingest_importRSS_(daysBack, opts) → {ok, message, errors[], ...}   // main ingest: fetch feeds→parse→filter→dedup→enrich→LLM filter→write
-ingest_dailyRawArticles_() → {ok, message, ...}                     // daily trigger handler
+ingest_importRSS_(daysBack, opts) → {ok, message, stats, errors, debug}  // main ingest: fetch feeds→parse→filter→dedup→enrich→LLM filter→write
+ingest_dailyRawArticles_() → {ok, message, prune, stats, llm, ...}       // daily trigger handler
+
+// Progress tracking (CacheService-based)
+ingest_setProgress_(phase, detail)              // write progress to CacheService
+ingest_clearProgress_()                         // clear progress cache
 
 // Enrichment & filtering
-ingest_enrichBorderlineArticles_(candidates, themeRules, seenTitleKeys, t0, maxRuntimeMs)
-ingest_llmPrefilterArticles_(rows, t0, maxRuntimeMs)
+ingest_enrichBorderlineArticles_(candidates, themeRules, seenTitleKeys, t0, maxRuntimeMs) → {rows, attempted, errors}
+ingest_llmPrefilterArticles_(rows, t0, maxRuntimeMs) → {filtered, checked, removed, kept_unfiltered, errors}
 ingest_detectFromRules_(textLower, rules) → [{theme, poi, keywords}]
 ingest_buildKeywordRegex_(kw) → RegExp|null     // builds word-boundary regex from keyword
+ingest_parseKeywords_(s) → string[]             // parse keyword string to array
+ingest_shouldIngestAll_() → bool                // checks INGEST_ALL_ARTICLES flag
+ingest_stripHtmlForMatching_(html) → string     // strip HTML tags for keyword matching
+ingest_escapeRegex_(s) → string                 // escape regex special chars
 
 // XML parsing
 ingest_getFeedEntries_(root) → Element[]         // finds <item> or <entry> elements
 ingest_getEntryLink_(entry) → string            // extracts link from RSS/Atom entry
 ingest_getChildTextAny_(element, names) → string
+ingest_getChildByLocalName_(el, localName) → Element|null
+ingest_getChildrenByLocalName_(el, localName) → Element[]
 ingest_detectSourceFromEntry_(entry) → string
+ingest_getLocalName_(el) → string
 
-// Helpers
+// Deduplication & URL helpers
 ingest_normalizeLink_(link) → normalizeLink_    // alias
 ingest_buildExistingLinkSet_() → Set            // all existing links for dedup
+ingest_buildExistingDedupSets_() → {links: Set, titles: Set}  // separate title + link dedup sets
 ingest_buildTitleDedupKey_(title) → string      // lowercase dedup key
-ingest_shouldSkipAiNoise_(feedUrl, title, desc) → bool
-ingest_fixGoogleNewsRssUrl_(url) → string
+ingest_resolveGoogleNewsLink_(url) → string     // resolve Google News wrapper URL
+
+// Google News helpers
+ingest_fixGoogleNewsRssUrl_(url) → string       // normalize Google News RSS URLs
+ingest_shouldSkipAiNoise_(feedUrl, title, desc) → bool  // filter AI-noise Google News feeds
+ingest_getGoogleNewsQuery_(url) → string        // extract query param from Google News URL
+ingest_queryLooksAiFocused_(queryLower) → bool  // heuristic for AI-heavy queries
 
 // Trigger management
-ingest_setupDailyRawIngestTrigger_() → {handler, atHour}
+ingest_setupDailyRawIngestTrigger_() → {ok, handler, message}
 ingest_ensureDailyRawIngestTrigger_()
-ingest_scheduleDailyLlmScoring_()               // schedules post-ingest LLM scoring
+
+// Daily LLM scoring
+ingest_scheduleDailyLlmScoring_() → {ok, status, handler, ...}  // schedules post-ingest LLM scoring
+ingest_runDailyLlmScoringJob_()                 // time-based trigger handler
+ingest_runDailyLlmScoringForNewArticles_(opts) → {ok, status, meta, errors}
 
 // UI endpoints (called from HTML)
 ui_importRSS_daily_v1(), ui_importRSS_7days_v2(), ui_importRSS_14days_v1()
-ui_importRSS_30days_v2(), ui_importRSS_all_v2(), ui_importRSS_ping()
-ui_freshSearchRawArticles_14days_v1()
-ui_resetRawArticlesForFreshSearch_v1()
+ui_importRSS_30days_v2(), ui_importRSS_all_v2()
+ui_importRSS_ping() → {ok, now, _sig}
+ui_getIngestProgress_v1() → {ok, phase, detail, ts}         // frontend polling for ingest progress
+ui_freshSearchRawArticles_14days_v1() → {ok, ...}           // reset + ingest + LLM score pipeline
+ui_resetRawArticlesForFreshSearch_v1() → {ok, ...}
 ui_runDailyLlmScoringForNewArticles_v1(payload)
 ui_rereadRescoreAllRawArticles_v1(payload)
 ui_pruneRawArticlesNow_v1(payload)
 ```
 
-### RawLlmSearch.gs (1213 lines) — LLM scoring & ranking
+### RawLlmSearch.gs (1221 lines) — LLM scoring & ranking
 ```
 // Prompt constants
 const LLM_GUIDE_CORE = "..."                    // core scoring prompt (editorial criteria, gates, scoring dimensions)
 const LLM_FULL_WRITING_RULES = "..."            // summary/relevance writing rules
 const LLM_FULL_SCHEMA = "..."                   // full JSON response schema
 const LLM_SCORE_ONLY_SCHEMA = "..."             // minimal JSON schema (gate_pass, score, recommendation)
-const WEEKLY_PICKS_LLM_GUIDE_TEXT = LLM_GUIDE_CORE + LLM_FULL_WRITING_RULES + LLM_FULL_SCHEMA
-const RAW_LLM_GUIDE_TEXT = WEEKLY_PICKS_LLM_GUIDE_TEXT  // identical
+const RAW_LLM_GUIDE_TEXT = LLM_GUIDE_CORE + LLM_FULL_WRITING_RULES + LLM_FULL_SCHEMA
 const RAW_LLM_SCORE_ONLY_GUIDE_TEXT = LLM_GUIDE_CORE + LLM_SCORE_ONLY_SCHEMA
 
 const RAW_LLM_MAX_TEXT_CHARS = 6000
 const RAW_LLM_SCORE_MAX_TEXT_CHARS = 1200
+const RAW_LLM_RANK_CACHE_KEY = "RAW_LLM_RANK_CACHE_V1"
+const RAW_LLM_RANK_PROGRESS_KEY = "RAW_LLM_RANK_PROGRESS_V1"
 const RAW_LLM_RANK_TIME_BUDGET_MS = 250000
 const RAW_LLM_PARALLEL_BATCH_SIZE = 5          // number of concurrent LLM scoring requests via fetchAll
+const RAW_LLM_RANK_SHEET = "Raw LLM Rank Cache"
+const RAW_LLM_RANK_META_SHEET = "Raw LLM Rank Meta"
+const RAW_LLM_RANK_PROGRESS_SHEET = "Raw LLM Rank Progress"
+const RAW_LLM_SCORE_COL, RAW_LLM_REC_COL, RAW_LLM_SUMMARY_COL, RAW_LLM_REASONS_COL  // column header strings
 
 // LLM response schema for Gemini structured output
 const RAW_LLM_CARD_RESPONSE_SCHEMA = { type: "object", properties: { final_score, publish_recommendation, recommendation, article_type, summary, score_reasons[] }, required: [...] }
@@ -232,28 +283,49 @@ raw_normalizePublishRecommendation_(value) → "publish"|"maybe"|"skip"|""
 raw_normalizeScoredLlmPayload_(parsed, fallback) → normalized object
 raw_isLlmRecommended_(llm) → isLlmRecommended_  // alias
 
+// Sectoring (grouping results by theme/poi/source)
+raw_normalizeSectorBy_(value) → "theme"|"poi"|"source"
+raw_getRowSectorKey_(row, sectorBy) → string
+
 // Article building for LLM
 buildLlmArticle_(row, fetchText) → {title, url, date, source, theme, poi, keywords, text}
 buildLlmPrompt_(userPrompt, article, guide?) → string
+raw_buildLlmArticle_(row, fetchText) → buildLlmArticle_   // alias
+raw_buildLlmPrompt_(userPrompt, article) → buildLlmPrompt_  // alias
+raw_buildLlmScorePrompt_(userPrompt, article) → buildLlmPrompt_  // alias
+raw_buildFallbackSummary_(article, row) → string   // fallback when LLM fails
 
 // Sheet operations
 raw_writeScoredLlmToRawSheet_(scoredItems)      // writes LLM results back to Raw Articles sheet
 raw_ensureLlmColumns_(sheet, headerValues) → {scoreCol, recCol, summaryCol, reasonsCol}
 raw_findHeaderIndex_(headerValues, names) → 0-based index or -1
 
-// Cache/progress (uses dedicated sheets)
-raw_saveLlmRankCache_(payload), raw_readLlmRankSheet_(), raw_clearLlmRankSheets_()
-raw_setLlmRankProgress_(payload), raw_readLlmRankProgressSheet_(), raw_clearLlmRankProgress_()
+// Cache/progress (Properties + dedicated sheets for persistence)
+raw_saveLlmRankCache_(payload)                  // save to Properties + Sheet
+raw_getOrCreateSheet_(name) → Sheet
+raw_clearLlmRankSheets_()                       // delete cache sheets
+raw_writeLlmRankSheet_(payload)                 // write cache to sheet
+raw_readLlmRankSheet_() → object                // read cache from sheet
+
+raw_getLlmRankProgress_() → object              // read progress from Properties
+raw_setLlmRankProgress_(payload)                // update progress
+raw_clearLlmRankProgress_()                     // clear progress
+raw_clearLlmRankProgressSheet_()                // delete progress sheet
+raw_writeLlmRankProgressSheet_(payload)         // write progress to sheet
+raw_readLlmRankProgressSheet_() → object        // read progress from sheet
+
+// Utilities
+estimateTokensFromChars_(chars) → number        // rough token estimate
+clampText_(text, maxChars) → string             // truncate with ellipsis
 
 // UI endpoints
-ui_runWeeklyPicksLlmRank_v1(payload)
 ui_runRawArticlesLlmRank_v2(payload)            // batch LLM scoring with progress (payload: {prompt, maxRows, fetchText, sectorBy})
 ui_runRawArticleLlmThoughts_v1(payload)         // single-article LLM scoring (payload: {id, prompt, fetchText})
 ui_getRawArticlesLlmRankCache_v1()
 ui_clearRawArticlesLlmRankCache_v1()
 ```
 
-### articlefetch.gs (101 lines) — Article meta extractor
+### articlefetch.gs (107 lines) — Article meta extractor
 ```
 fetchArticleMeta_(url) → {url, title, description, ogImage, text}
 extractImageCandidates_(html) → string[]        // og:image, twitter:image, etc.
@@ -262,19 +334,6 @@ resolveUrl_(value, baseUrl) → string
 match_(s, re) → string                          // first capture group
 var matchMeta_ = match_                         // alias
 cleanText_(s) → string                          // collapse whitespace
-```
-
-### ExecutiveSummary.gs (221 lines) — AI executive summary
-```
-const ES_PROMPT_SHEET = "PromptConfig"
-const ES_RAW_SHEET = "Weekly Picks"
-const ES_EXEC_SHEET = "Executive Summary"
-const ES_MAX_CANDIDATES = 20
-
-generateExecutiveSummary()                      // main entry: reads Weekly Picks → AI selects 3-5 → writes Executive Summary
-getPromptConfig_() → {persona, weekly_instructions}
-buildExecutivePrompt_(persona, weeklyInstructions, articlesForModel) → string
-fetchArticleText(url) → string                  // delegates to fetchArticleMeta_, returns first 3000 chars of text
 ```
 
 ### FeedDiscovery.gs (456 lines) — AI-assisted feed discovery
@@ -292,34 +351,69 @@ geminiSuggestFeeds_(homepage, html, extractedCandidates) → string[]  // AI sug
 looksLikeFeedUrl_(url) → bool                   // heuristic check
 buildGoogleNewsSiteRss_(homepage) → string      // builds Google News RSS URL for a domain
 normalizeUrlKey_(url) → normalizeLink_          // alias
+detectHeaderRow_(sh) → number                   // find header row in Feed Discovery sheet
+fetchHtml_(url) → string                        // fetch HTML from URL
+appendFeeds_(feedsSh, feedUrls, existingSet, sourceName, notes)
+loadExistingFeedUrls_(feedsSh) → Set
+dedupeList_(arr) → string[]
+toAbsoluteUrl_(baseUrl, maybeRelative) → string
+getAttr_(tag, attrName) → string
+deriveSourceName_(homepage) → string
 ```
 
-### ReportLib.gs (846 lines) — Report generation helpers
+### ReportLib.gs (884 lines) — Report generation helpers
 ```
 rpt_buildTopicsFromLinks_(linksText, opts) → [{topicNo, title, relevance20, summaryHtml, imageUrl, pdfUrl, articleUrl, sectionTitle}]
 rpt_parseLinks_(linksText) → string[]           // parses newline/comma-separated URLs
 rpt_getMaxReportLinks_() → number               // default 12
 rpt_fetchArticleMetaSafe_(finalUrl, inputUrl) → article meta object
+rpt_makeArticlePdfFromUrl_(articleUrl) → {pdfBlob, ...}
+rpt_buildArticleSourceText_(article) → string   // combine text and description
 
-// Google News resolution
+// Google News resolution (multi-strategy: token decode → batchexecute → scrape → redirect)
 resolveUrlIfGoogleNews_(url) → string|null      // resolves Google News wrapper to publisher URL
 isGoogleNewsWrapper_(u) → bool
+extractGoogleNewsToken_(u) → string             // extract base64 token from Google News URL
+decodeGoogleNewsTokenToUrl_(token) → string     // decode token to publisher URL
+extractAllHttpUrlsFromBinary_(bin) → string[]   // extract URLs from decoded binary
+pickBestPublisherUrl_(urls) → string            // select best URL from candidates
 tryResolveGoogleNewsViaBatchexecute_(googleNewsUrl) → string|null
+scrapePublisherFromWrapperHtml_(u) → string     // fallback: scrape from wrapper HTML
 resolveByRedirectHops_(startUrl, maxHops) → string
+isGoodPublisherCandidate_(u) → bool             // validate publisher URL candidate
+isGoodResolvedPublisherUrl_(u) → bool           // stricter validation for resolved URL
+isNamespaceOrSpecUrl_(u) → bool                 // detect W3C/schema.org namespace URLs
+absolutizeUrl_(base, maybeRelative) → string
+decodeHtmlEntities_(s) → string
 
 // AI
 generateAiBits_(article, themeLabel) → {relevance20, summaryHtml}
+isBlockedArticleText_(text) → bool              // detect paywall/access denial
 generateAiTopicHeader_(article) → string        // AI-generated section title
+getReportTopicOptions_() → string[]             // available topic labels
+isReportTopicOption_(value, options) → bool
 classifyTopicHeuristic_(article, options) → string
+fallbackAi_(article) → {relevance20, summaryHtml}  // fallback when AI fails
+fallbackRelevance20_() → string
 
 // Rendering
 renderTopicBlock_(topicNo, title, relevance20, summaryHtml, imgUrl, pdfUrl, articleUrl) → HTML string
+tryFetchImageBlob_(imgUrl) → Blob|null          // fetch image with proxy fallback
+buildImageProxyUrl_(url) → string               // weserv.nl image proxy URL
+
+// Text utilities
+safeTitle_(title, url) → string
+safeTextSnippet_(s, maxLen) → string
+cleanForModel_(s) → string                     // clean text for AI input
+safeJsonParse_(raw) → object|null              // lenient JSON parser
+escapeHtml_(s) → string
 ```
 
-### Email.gs (1063 lines) — Email builder (3 versions)
+### Email.gs (1194 lines) — Email builder (3 versions)
 ```
 // v1: simple HTML email
 buildFuturescansEmailHtml_v1_(topics, weekLabel) → HTML string
+renderEmailTopicBlock_v1_(t) → HTML string      // individual topic block for v1
 
 // v2: Word/Outlook-compatible template with CID inline images
 buildEmailFromWordTemplate_v2_(topics, weekLabel, options) → {html, inlineImages[]}
@@ -334,19 +428,42 @@ saveOutlookDraftEml_v3_(subject, topics, weekLabel, options) → {ok, fileId, fi
 
 // Preview
 buildFuturescansPreviewHtml_(topics, weekLabel, options) → HTML string
+buildPreviewBannerDataUrl_() → string           // banner data URL for preview
+buildPreviewImageDataUrl_(label) → string       // placeholder image data URL
 
 // Banner handling
 getFsBannerFileId_() → string                   // reads FS_BANNER_FILE_ID script property
 getFsBannerBlob_() → Blob|null                  // fetches banner image from Drive
 getBannerDataUri_() → string                    // banner as data:image URI
+normalizeDriveFileId_(value) → string           // validate/normalize Drive file ID
+resolveBannerFile_(file) → Blob                 // resolve banner file to blob
 
-// Helpers
+// Publication & title
+email_sourceNameFromUrl_(url) → string          // domain → readable source name
+email_titleWithPublication_(title, pubName) → string  // append publication to title
+email_publicationName_(topic) → string          // extract publication from topic
+var KNOWN_PUBLICATION_NAMES_ = { ... }          // domain → publication name mapping
+
+// Image helpers
+email_getImageFallbackUrl_(url) → string        // fallback image URL (proxy or empty)
+buildImageProxyUrl_(url) → string               // weserv.nl image proxy URL
+tryFetchImageBlobSafe_(url) → Blob|null         // fetch image with error handling
+tryFetchProxyImageBlob_(url) → Blob|null        // fetch via proxy with error handling
+
+// Typography & sanitization
 enforceFsTypography_(html) → HTML               // Aptos font, smart formatting
 cleanWordHtmlCruft_(html) → HTML                // strip Word XML artifacts
-email_sourceNameFromUrl_(url) → string          // domain → readable source name
-email_titleWithPublication_(title, pubName) → string
 escapeHtml_(s), sanitizeHtmlBasic_(html), safeFilename_(name)
+
+// MIME & encoding
 toBase64Utf8_(str), toQuotedPrintable_(str), wrapBase64_(b64)
+isOutlookInlineImageMime_(mime) → bool
+guessExtFromMime_(mime) → string                // file extension from MIME type
+buildInlineFilename_(baseName, mime) → string   // inline attachment filename
+normalizeInlineFilename_(filename, mime) → string
+
+// Utilities
+formatErr_(e) → string                          // format error for logging
 ```
 
 ### pdf.gs (852 lines) — PDF generation
@@ -362,14 +479,44 @@ pdf_renderReaderHtml_(rawHtml, baseUrl, meta, opts) → HTML    // clean reader 
 pdf_inlineImages_(html, baseUrl, opts) → HTML   // converts <img src> to data: URIs
 pdf_fetchAndInlineCss_(headInner, baseUrl, opts) → CSS string
 pdf_inlineCssBackgroundImages_(cssText, cssBaseUrl, opts) → CSS string
+pdf_inlineStyleBackgroundImages_(html, baseUrl, opts) → HTML
 
 // Extraction
 pdf_fetchHtml_(url) → {html, finalUrl}
 pdf_extractMeta_(html, baseUrl) → {title, siteName, ogImage, canonicalUrl, ampUrl}
 pdf_extractArticleHtml_(html) → string          // finds <article> or main content
 pdf_stripHeavyTags_(html) → HTML                // removes script/style/iframe
+pdf_extractHeadInner_(html) → string
+pdf_extractBodyInner_(html) → string
+pdf_sanitizeContentHtml_(contentHtml) → HTML
 
+// CSS processing
+pdf_expandCssImports_(cssText, cssBaseUrl, opts) → CSS
+pdf_rewriteCssUrlsToAbsolute_(cssText, cssBaseUrl) → CSS
+pdf_fetchText_(url, maxChars) → string
+
+// PDF conversion
 pdf_htmlToPdfBlob_(html, pdfName) → Blob        // uses Google Docs API to convert HTML→PDF
+
+// Utilities
+pdf_normalizeUrl_(url) → string
+pdf_findMeta_(html, attrRegex) → string
+pdf_findLinkHref_(html, attrRegex) → string
+pdf_findTag_(html, re) → string
+pdf_buildInjectedCss_(opts) → CSS
+pdf_replicaHeaderBanner_(meta, baseUrl) → HTML
+pdf_captureTagOpen_(html, tagName) → string
+pdf_collectImgCandidates_(imgTag) → string[]
+pdf_parseSrcset_(srcset) → [{url, w}]
+pdf_fetchBinary_(url, maxBytes) → Blob
+pdf_getAttr_(tag, attr) → string
+pdf_setAttr_(tag, attr, value) → string
+pdf_wordCount_(html) → number
+pdf_stripTags_(s) → string
+pdf_decodeHtmlEntities_(s) → string
+pdf_escapeHtml_(s), pdf_escapeAttr_(s), pdf_safeFilename_(name)
+pdf_defaultEmailOpts_() → object
+pdf_maybeSave_(pdfBlob, pdfName, title, siteName)
 
 // UI endpoint
 ui_makeArticlePdfFromUrl_v2(url) → {ok, fileId, pdfName, downloadUrl}
@@ -397,9 +544,10 @@ rpt_isLlmRecommended_(l) → isLlmRecommended_(l)
 
 ui_debugBanner_v2() → {ok, ...}                 // debug banner image
 rpt_getWeekOfMondayLabel_(dateValue) → string   // "Week of Mon DD, YYYY"
+rpt_startOfWeekMonday_(dateValue, tz) → Date    // Monday start of week
 ```
 
-### UI.gs (1552 lines) — Web app backend
+### UI.gs (1534 lines) — Web app backend
 ```
 const SPREADSHEET_ID = "1TZ6QknTE3LLQtn34UrzOYRHOakZG_QlhyGtruooNGW4"
 const THEME_RULES_START_ROW = 5
@@ -426,6 +574,15 @@ ui_deleteRssFeed(payload), ui_deleteRssFeeds(payload)
 ui_testRssFeed(payload) → {ok, status, itemCount, latestDate, ...}
 ui_buildMomKeywordFeeds(payload) → {ok, feeds[]}
 ui_addBulkFeeds(payload) → {ok, added}
+ui_getSitemapSuggestionsForExistingFeeds(payload) → {ok, ...}  // discover feeds via sitemap.xml
+
+// RSS feed internal helpers
+rss_parseKeywordList_(raw) → string[]           // parse comma/semicolon/newline keywords
+rss_extractDomainFromUrl_(url) → string         // extract domain from URL
+rss_buildSitemapCandidatesForDomain_(domain) → string[]
+rss_buildKeywordSearchFeedsForDomain_(domain, keywords) → string[]
+rss_verifySitemapUrl_(url) → bool               // verify sitemap.xml validity
+rss_buildGoogleNewsSearchFeed_(query) → string  // build Google News search RSS URL
 
 // Older feeds API (v1)
 ui_getFeeds_v1() → [{source, url, tags, notes, active, row}]
@@ -454,11 +611,11 @@ ui_maybePruneRawArticlesByRetention_()
 
 ## HTML Frontend → Backend API Map
 
-### RawArticles.html (2651 lines)
-Calls: `ui_getRawArticles_bootstrap_v1`, `ui_addCustomArticle_v1`, `ui_importRSS_daily_v1`, `ui_importRSS_7days_v2`, `ui_importRSS_14days_v1`, `ui_importRSS_30days_v2`, `ui_importRSS_all_v2`, `ui_resetRawArticlesForFreshSearch_v1`, `ui_pruneRawArticlesNow_v1`, `ui_runRawArticlesLlmRank_v2`, `ui_runRawArticleLlmThoughts_v1`, `ui_rereadRescoreAllRawArticles_v1`, `ui_generateFuturescanReportFromLinks`, `ui_buildOutlookEmlFromLinks_v2`
+### RawArticles.html (2878 lines)
+Calls: `ui_getRawArticles_bootstrap_v1`, `ui_addCustomArticle_v1`, `ui_importRSS_daily_v1`, `ui_importRSS_7days_v2`, `ui_importRSS_14days_v1`, `ui_importRSS_30days_v2`, `ui_importRSS_all_v2`, `ui_getIngestProgress_v1`, `ui_resetRawArticlesForFreshSearch_v1`, `ui_pruneRawArticlesNow_v1`, `ui_runRawArticlesLlmRank_v2`, `ui_runRawArticleLlmThoughts_v1`, `ui_runDailyLlmScoringForNewArticles_v1`, `ui_rereadRescoreAllRawArticles_v1`, `ui_generateFuturescanReportFromLinks`, `ui_buildOutlookEmlFromLinks_v2`
 
 ### RSSFeeds.html (688 lines)
-Calls: `ui_getRssFeeds`, `ui_createRssFeedFromUrl`, `ui_addRssFeed`, `ui_testRssFeed`, `ui_saveRssFeeds`, `ui_deleteRssFeed`, `ui_deleteRssFeeds`, `ui_buildMomKeywordFeeds`, `ui_addBulkFeeds`, `ui_addOneMomFeed`
+Calls: `ui_getRssFeeds`, `ui_createRssFeedFromUrl`, `ui_addRssFeed`, `ui_testRssFeed`, `ui_saveRssFeeds`, `ui_deleteRssFeed`, `ui_deleteRssFeeds`, `ui_buildMomKeywordFeeds`, `ui_addBulkFeeds`
 
 ### ThemeRules.html (930 lines)
 Calls: `ui_getThemeRules`, `ui_getThemeRuleDropdowns`, `ui_getThemeDistribution`, `ui_saveThemeRules`, `ui_addThemeRule`
@@ -487,6 +644,7 @@ Server-side template. Variables: `bannerSrc`, `weekOf`, `topics[]` (each: `secti
 - **Batch operations**: Process in batches of 10-15 with `UrlFetchApp.fetchAll()` for parallel HTTP
 - **URL normalization**: Always use `normalizeLink_(url)` before comparing/deduping URLs
 - **JSON from AI**: Always use `safeParseJsonObject_()` — AI may wrap JSON in markdown fences
+- **Progress tracking**: Long ingest operations use `CacheService` for frontend polling via `ingest_setProgress_()` / `ui_getIngestProgress_v1()`
 
 ### GAS-Specific Gotchas
 - `const` at top level creates a script-scoped binding (not truly const across files, but GAS treats it as file-global)
@@ -499,14 +657,17 @@ Server-side template. Variables: `bannerSrc`, `weekOf`, `topics[]` (each: `secti
 - No `fetch()`, no `XMLHttpRequest` in GAS — only `UrlFetchApp`
 - No `console.log()` in production — use `Logger.log()` (visible in Apps Script execution log)
 - `PropertiesService.getScriptProperties()` is the key-value store for API keys and config
+- `CacheService.getScriptCache()` for ephemeral data (progress tracking); max 6hrs TTL, 100KB per key
 
 ### AI Provider Integration
 - **Gemini**: `https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`
   - Auth via `x-goog-api-key` header
   - Supports `responseSchema` for structured JSON output
+  - Batch requests via `UrlFetchApp.fetchAll()` with sequential fallback
 - **OpenAI**: `https://api.openai.com/v1/responses`
   - Auth via `Authorization: Bearer` header
   - Supports `json_schema` response format
+  - Batch requests via `UrlFetchApp.fetchAll()` with sequential fallback
 
 ## Script Properties (key-value config)
 
@@ -532,9 +693,13 @@ rpt_safeDateMs_       → safeDateMs_        (Config.gs)
 rpt_isLlmRecommended_ → isLlmRecommended_ (Config.gs)
 raw_isLlmRecommended_ → isLlmRecommended_ (Config.gs)
 matchMeta_            → match_             (articlefetch.gs)
+raw_buildLlmArticle_  → buildLlmArticle_  (RawLlmSearch.gs)
+raw_buildLlmPrompt_   → buildLlmPrompt_   (RawLlmSearch.gs)
+raw_buildLlmScorePrompt_ → buildLlmPrompt_ (RawLlmSearch.gs)
 ```
 
 ## Legacy / Archive
 
 - `Picks_UI_and_Scoring` (no .gs extension) — archived scoring module, not loaded by GAS
   - Only `sc_getConfigSafe_()` is referenced from AIService.gs as fallback
+- `ExecutiveSummary.gs` — removed from codebase (previously generated executive summaries from Weekly Picks via Gemini)
