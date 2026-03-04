@@ -925,16 +925,27 @@ function ingest_resolveGoogleNewsLink_(url) {
   // Quick check: only process Google News wrapper URLs
   if (typeof isGoogleNewsWrapper_ !== "function" || !isGoogleNewsWrapper_(u)) return u;
 
-  // Fast offline only: base64 token decode (no network calls)
+  // Fast offline only: no network calls during ingest
   try {
-    if (typeof extractGoogleNewsToken_ === "function" && typeof decodeGoogleNewsTokenToUrl_ === "function") {
-      var token = extractGoogleNewsToken_(u);
-      if (token) {
-        var decoded = decodeGoogleNewsTokenToUrl_(token);
-        if (decoded && typeof isGoodResolvedPublisherUrl_ === "function" &&
-            isGoodResolvedPublisherUrl_(decoded)) {
-          return decoded;
-        }
+    if (typeof extractGoogleNewsToken_ !== "function") return u;
+    var token = extractGoogleNewsToken_(u);
+    if (!token) return u;
+
+    // Strategy 1: Simple decoder (gist-style prefix/suffix/length-byte extraction)
+    if (typeof decodeGoogleNewsTokenSimple_ === "function") {
+      var simple = decodeGoogleNewsTokenSimple_(token);
+      if (simple.url) return simple.url;
+
+      // For new-style tokens, offline decode cannot work — skip complex decoder too
+      if (simple.isNewStyle) return u;
+    }
+
+    // Strategy 2: Complex decoder (protobuf + regex fallback)
+    if (typeof decodeGoogleNewsTokenToUrl_ === "function") {
+      var decoded = decodeGoogleNewsTokenToUrl_(token);
+      if (decoded && typeof isGoodResolvedPublisherUrl_ === "function" &&
+          isGoodResolvedPublisherUrl_(decoded)) {
+        return decoded;
       }
     }
   } catch (e) {

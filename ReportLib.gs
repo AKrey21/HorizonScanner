@@ -211,26 +211,33 @@ function resolveUrlIfGoogleNews_(url) {
   var u = String(url).trim();
   if (!isGoogleNewsWrapper_(u)) return u;
 
-  // Primary: batchexecute with signature/timestamp (modern) or data-p (legacy)
-  var viaBatch = tryResolveGoogleNewsViaBatchexecute_(u);
-  if (isGoodResolvedPublisherUrl_(viaBatch)) {
-    Logger.log("resolveUrlIfGoogleNews_: resolved via batchexecute → " + viaBatch);
-    return viaBatch;
+  var token = extractGoogleNewsToken_(u);
+  if (!token) return u;
+
+  // --- Strategy 1: Simple offline decode (fast, free, handles old-style tokens) ---
+  var simple = decodeGoogleNewsTokenSimple_(token);
+  if (simple.url) {
+    Logger.log("resolveUrlIfGoogleNews_: resolved via simple decode -> " + simple.url);
+    return simple.url;
   }
 
-  // Fallback A: decode token (protobuf + regex scan) — local, no HTTP requests
-  var token = extractGoogleNewsToken_(u);
-  if (token) {
+  // --- Strategy 2: Complex offline decode (protobuf + regex fallback for edge cases) ---
+  // Skip for new-style tokens — they don't embed the URL, so offline decode cannot work.
+  if (!simple.isNewStyle) {
     var decoded = decodeGoogleNewsTokenToUrl_(token);
     if (isGoodResolvedPublisherUrl_(decoded)) {
-      Logger.log("resolveUrlIfGoogleNews_: resolved via token decode → " + decoded);
+      Logger.log("resolveUrlIfGoogleNews_: resolved via complex decode -> " + decoded);
       return decoded;
     }
   }
 
-  // NOTE: redirect hops and HTML scraping are intentionally skipped for Google News URLs.
-  // Google returns 429 from GAS IPs and the HTML page is a JS-rendered SPA shell with
-  // no useful data. Each attempt wastes ~15s and contributes to the 6-min timeout.
+  // --- Strategy 3: batchexecute API (last resort — network call) ---
+  // Required for new-style AU_yqL tokens; also last-chance fallback for old-style failures.
+  var viaBatch = callBatchexecuteDirect_(token);
+  if (isGoodResolvedPublisherUrl_(viaBatch)) {
+    Logger.log("resolveUrlIfGoogleNews_: resolved via batchexecute -> " + viaBatch);
+    return viaBatch;
+  }
 
   Logger.log("resolveUrlIfGoogleNews_: ALL strategies failed for " + u);
   return u;
@@ -473,6 +480,76 @@ function extractGoogleNewsToken_(u) {
   if (m && m[1]) return m[1];
 
   return "";
+}
+
+/**
+ * Simplified offline decoder for Google News article tokens.
+ * Based on https://gist.github.com/huksley/bc3cb046157a99cd9d1517b32f91a99e
+ *
+ * Google News tokens encode the publisher URL in a simple binary format:
+ *   [0x08, 0x13, 0x22] <varint length> <URL string> [0xD2, 0x01, 0x00]
+ *
+ * Returns { url: string, isNewStyle: boolean }.
+ *   - url: the decoded publisher URL (empty string if decode fails)
+ *   - isNewStyle: true if the token is a post-July-2024 "AU_yqL" token
+ *     that cannot be decoded offline (requires batchexecute API)
+ */
+function decodeGoogleNewsTokenSimple_(token) {
+  var result = { url: "", isNewStyle: false };
+  if (!token) return result;
+
+  try {
+    var bytes = Utilities.base64DecodeWebSafe(token);
+    // ISO-8859-1 preserves byte-to-char mapping (1 byte = 1 char)
+    var str = Utilities.newBlob(bytes).getDataAsString("ISO-8859-1");
+
+    // Strip known prefix bytes [0x08, 0x13, 0x22]
+    var prefix = String.fromCharCode(0x08, 0x13, 0x22);
+    if (str.substring(0, 3) === prefix) {
+      str = str.substring(3);
+    }
+
+    // Strip known suffix bytes [0xD2, 0x01, 0x00]
+    var suffix = String.fromCharCode(0xD2, 0x01, 0x00);
+    if (str.length >= 3 && str.substring(str.length - 3) === suffix) {
+      str = str.substring(0, str.length - 3);
+    }
+
+    // Read varint length byte(s)
+    var firstByte = str.charCodeAt(0);
+    var urlLen, urlStart;
+
+    if (firstByte >= 0x80) {
+      // Two-byte varint: (byte0 & 0x7F) | (byte1 << 7)
+      var secondByte = str.charCodeAt(1);
+      urlLen = (firstByte & 0x7F) | (secondByte << 7);
+      urlStart = 2;
+    } else {
+      urlLen = firstByte;
+      urlStart = 1;
+    }
+
+    if (urlLen <= 0 || urlStart + urlLen > str.length) return result;
+
+    var extracted = str.substring(urlStart, urlStart + urlLen);
+
+    // Detect new-style encoding (introduced July 2024)
+    // These tokens start with "AU_yqL" and cannot be decoded offline.
+    if (extracted.indexOf("AU_yqL") === 0) {
+      result.isNewStyle = true;
+      return result;
+    }
+
+    // Validate: must be a publisher URL
+    if (/^https?:\/\//.test(extracted) && isGoodResolvedPublisherUrl_(extracted)) {
+      result.url = extracted;
+    }
+
+    return result;
+  } catch (e) {
+    Logger.log("decodeGoogleNewsTokenSimple_ error: " + (e && e.message ? e.message : e));
+    return result;
+  }
 }
 
 function decodeGoogleNewsTokenToUrl_(token) {
