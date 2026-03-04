@@ -123,8 +123,22 @@ function rpt_fetchArticleMetaSafe_(finalUrl, inputUrl) {
   // Ensure we have a sane URL
   a.url = (a.url || finalUrl || inputUrl || "").trim();
   if (isBadPublisherCandidate_(a.url)) {
-    a.url = finalUrl;
-    a.title = a.title || "Untitled";
+    // If finalUrl is also bad (e.g. still a Google News wrapper), prefer inputUrl
+    if (isBadPublisherCandidate_(finalUrl) && inputUrl && !isBadPublisherCandidate_(inputUrl)) {
+      a.url = inputUrl;
+    } else if (!isBadPublisherCandidate_(finalUrl)) {
+      a.url = finalUrl;
+    }
+
+    // Force title to "Untitled" when source is a Google News wrapper page
+    // (og:title "Google News" from the wrapper is not a useful article title)
+    if (isGoogleNewsWrapper_(a.url) || isGoogleNewsWrapper_(finalUrl)) {
+      a.title = "Untitled";
+      Logger.log("rpt_fetchArticleMetaSafe_: Google News URL not resolved: " + (inputUrl || finalUrl));
+    } else {
+      a.title = a.title || "Untitled";
+    }
+
     a.description = "";
     a.text = "";
     a.ogImage = "";
@@ -177,28 +191,41 @@ function rpt_makeArticlePdfFromUrl_(articleUrl) {
 function resolveUrlIfGoogleNews_(url) {
   if (!url) return "";
 
-  const u = String(url).trim();
+  var u = String(url).trim();
   if (!isGoogleNewsWrapper_(u)) return u;
 
-  // Primary: c-wiz[data-p] + batchexecute rpcid=Fbv4je
-  const viaBatch = tryResolveGoogleNewsViaBatchexecute_(u);
-  if (isGoodResolvedPublisherUrl_(viaBatch)) return viaBatch;
+  // Primary: batchexecute with signature/timestamp (modern) or data-p (legacy)
+  var viaBatch = tryResolveGoogleNewsViaBatchexecute_(u);
+  if (isGoodResolvedPublisherUrl_(viaBatch)) {
+    Logger.log("resolveUrlIfGoogleNews_: resolved via batchexecute → " + viaBatch);
+    return viaBatch;
+  }
 
-  // Fallback A: decode token
-  const token = extractGoogleNewsToken_(u);
+  // Fallback A: decode token (protobuf + regex scan)
+  var token = extractGoogleNewsToken_(u);
   if (token) {
-    const decoded = decodeGoogleNewsTokenToUrl_(token);
-    if (isGoodResolvedPublisherUrl_(decoded)) return decoded;
+    var decoded = decodeGoogleNewsTokenToUrl_(token);
+    if (isGoodResolvedPublisherUrl_(decoded)) {
+      Logger.log("resolveUrlIfGoogleNews_: resolved via token decode → " + decoded);
+      return decoded;
+    }
   }
 
   // Fallback B: redirect hops
-  const byRedirect = resolveByRedirectHops_(u, 6);
-  if (isGoodResolvedPublisherUrl_(byRedirect)) return byRedirect;
+  var byRedirect = resolveByRedirectHops_(u, 6);
+  if (isGoodResolvedPublisherUrl_(byRedirect)) {
+    Logger.log("resolveUrlIfGoogleNews_: resolved via redirect hops → " + byRedirect);
+    return byRedirect;
+  }
 
   // Fallback C: HTML sniffing
-  const scraped = scrapePublisherFromWrapperHtml_(u);
-  if (isGoodResolvedPublisherUrl_(scraped)) return scraped;
+  var scraped = scrapePublisherFromWrapperHtml_(u);
+  if (isGoodResolvedPublisherUrl_(scraped)) {
+    Logger.log("resolveUrlIfGoogleNews_: resolved via HTML scrape → " + scraped);
+    return scraped;
+  }
 
+  Logger.log("resolveUrlIfGoogleNews_: ALL strategies failed for " + u);
   return u;
 }
 
@@ -213,43 +240,132 @@ function isGoogleNewsWrapper_(u) {
 }
 
 /**
- * ✅ StackOverflow method (ported to Apps Script)
+ * Convert /rss/articles/TOKEN URLs to /articles/TOKEN so we fetch the
+ * HTML wrapper page (which contains c-wiz data attributes) instead of RSS/XML.
+ */
+function normalizeGoogleNewsToHtmlUrl_(u) {
+  if (!u) return u;
+  return String(u).replace(/\/rss\/articles\//i, "/articles/");
+}
+
+/**
+ * Primary resolver: fetch the Google News article HTML page, extract
+ * signature + timestamp, then call the batchexecute API to get the
+ * actual publisher URL.
+ *
+ * Modern approach: uses data-n-a-sg (signature) and data-n-a-ts (timestamp).
+ * Falls back to the older data-p extraction if the modern attributes are absent.
  */
 function tryResolveGoogleNewsViaBatchexecute_(googleNewsUrl) {
   try {
-    const resp = UrlFetchApp.fetch(googleNewsUrl, {
+    // Normalize /rss/articles/ → /articles/ so we get the HTML wrapper page
+    var htmlUrl = normalizeGoogleNewsToHtmlUrl_(googleNewsUrl);
+
+    var resp = UrlFetchApp.fetch(htmlUrl, {
       followRedirects: true,
       muteHttpExceptions: true,
       headers: {
-        "User-Agent": "Mozilla/5.0",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
       },
       timeout: 20000
     });
 
-    const code = resp.getResponseCode();
-    if (code < 200 || code >= 400) return "";
+    var code = resp.getResponseCode();
+    if (code < 200 || code >= 400) {
+      Logger.log("tryResolveGoogleNewsViaBatchexecute_: HTTP " + code + " from " + htmlUrl);
+      return "";
+    }
 
-    const html = resp.getContentText() || "";
+    var html = resp.getContentText() || "";
 
-    // Extract c-wiz[data-p]
-    const m = html.match(/<c-wiz[^>]+data-p="([^"]+)"/i);
-    if (!m || !m[1]) return "";
+    // Extract the article ID (base64 token) from the URL
+    var articleId = extractGoogleNewsToken_(googleNewsUrl);
+    if (!articleId) {
+      Logger.log("tryResolveGoogleNewsViaBatchexecute_: could not extract article ID from " + googleNewsUrl);
+      return "";
+    }
 
-    const dataP = decodeHtmlEntities_(m[1]);
+    // --- Modern approach: data-n-a-sg (signature) + data-n-a-ts (timestamp) ---
+    var sigMatch = html.match(/data-n-a-sg="([^"]+)"/i);
+    var tsMatch = html.match(/data-n-a-ts="([^"]+)"/i);
 
-    // Convert special payload into valid JSON
-    const jsonStr = dataP.replace("%.@.", '["garturlreq",');
-    let obj = JSON.parse(jsonStr);
+    if (sigMatch && sigMatch[1] && tsMatch && tsMatch[1]) {
+      var signature = decodeHtmlEntities_(sigMatch[1]);
+      var timestamp = decodeHtmlEntities_(tsMatch[1]);
 
-    // obj[:-6] + obj[-2:]
+      var resolved = callBatchexecuteWithParams_(articleId, timestamp, signature);
+      if (isGoodResolvedPublisherUrl_(resolved)) return resolved;
+
+      Logger.log("tryResolveGoogleNewsViaBatchexecute_: batchexecute with sig/ts returned bad URL: " + resolved);
+    }
+
+    // --- Legacy approach: c-wiz[data-p] ---
+    var m = html.match(/<c-wiz[^>]+data-p="([^"]+)"/i);
+    if (m && m[1]) {
+      var dataP = decodeHtmlEntities_(m[1]);
+      var resolved2 = callBatchexecuteWithDataP_(dataP);
+      if (isGoodResolvedPublisherUrl_(resolved2)) return resolved2;
+    }
+
+    Logger.log("tryResolveGoogleNewsViaBatchexecute_: no resolution from HTML of " + htmlUrl +
+               " (sig found: " + !!(sigMatch && sigMatch[1]) +
+               ", data-p found: " + !!(m && m[1]) + ")");
+    return "";
+  } catch (e) {
+    Logger.log("tryResolveGoogleNewsViaBatchexecute_ error: " + (e && e.message ? e.message : e));
+    return "";
+  }
+}
+
+/**
+ * Call batchexecute with extracted signature and timestamp (modern approach).
+ * Matches the googlenewsdecoder Python library implementation.
+ */
+function callBatchexecuteWithParams_(articleId, timestamp, signature) {
+  try {
+    var reqPayload = JSON.stringify([
+      "Fbv4je",
+      "[\"garturlreq\",[[\"en-US\",\"US\",[\"FINANCE_TOP_INDICES\",\"WEB_TEST_1_0_0\"],null,null,1,1,\"US:en\",null,180,null,null,null,null,null,0,null,null,[1608992183,723341000]],\"en-US\",\"US\",1,[2,3,4,8],1,0,\"" + timestamp + "\",0,0,null,0],\"" + articleId + "\",\"" + timestamp + "\",\"" + signature + "\"]",
+      null,
+      "generic"
+    ]);
+
+    var fReq = JSON.stringify([[JSON.parse(reqPayload)]]);
+
+    var post = UrlFetchApp.fetch("https://news.google.com/_/DotsSplashUi/data/batchexecute", {
+      method: "post",
+      muteHttpExceptions: true,
+      followRedirects: true,
+      contentType: "application/x-www-form-urlencoded;charset=UTF-8",
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+      },
+      payload: "f.req=" + encodeURIComponent(fReq),
+      timeout: 20000
+    });
+
+    return parseBatchexecuteResponse_(post);
+  } catch (e) {
+    Logger.log("callBatchexecuteWithParams_ error: " + (e && e.message ? e.message : e));
+    return "";
+  }
+}
+
+/**
+ * Call batchexecute using the legacy data-p attribute payload.
+ */
+function callBatchexecuteWithDataP_(dataP) {
+  try {
+    var jsonStr = dataP.replace("%.@.", '["garturlreq",');
+    var obj = JSON.parse(jsonStr);
     if (Array.isArray(obj)) obj = obj.slice(0, -6).concat(obj.slice(-2));
 
-    const fReq = JSON.stringify([
+    var fReq = JSON.stringify([
       [["Fbv4je", JSON.stringify(obj), "null", "generic"]]
     ]);
 
-    const post = UrlFetchApp.fetch("https://news.google.com/_/DotsSplashUi/data/batchexecute", {
+    var post = UrlFetchApp.fetch("https://news.google.com/_/DotsSplashUi/data/batchexecute", {
       method: "post",
       muteHttpExceptions: true,
       followRedirects: true,
@@ -259,21 +375,49 @@ function tryResolveGoogleNewsViaBatchexecute_(googleNewsUrl) {
       timeout: 20000
     });
 
-    const t = String(post.getContentText() || "");
-    const cleaned = t.replace(/^\)\]\}'\s*/, "");
-    const outer = JSON.parse(cleaned);
-
-    const innerStr = outer && outer[0] && outer[0][2] ? outer[0][2] : "";
-    if (!innerStr) return "";
-
-    const inner = JSON.parse(innerStr);
-    const articleUrl = inner && inner[1] ? String(inner[1]) : "";
-    if (isGoodResolvedPublisherUrl_(articleUrl)) return articleUrl;
-
-    return "";
+    return parseBatchexecuteResponse_(post);
   } catch (e) {
     return "";
   }
+}
+
+/**
+ * Parse the batchexecute response to extract the publisher URL.
+ */
+function parseBatchexecuteResponse_(post) {
+  var t = String(post.getContentText() || "");
+
+  // Response may have )]}' prefix or be separated by \n\n
+  var cleaned = t.replace(/^\)\]\}'\s*/, "");
+
+  // Try splitting by double newline first (modern format)
+  var parts = cleaned.split("\n\n");
+  for (var p = 0; p < parts.length; p++) {
+    try {
+      var outer = JSON.parse(parts[p]);
+      var innerStr = outer && outer[0] && outer[0][2] ? outer[0][2] : "";
+      if (!innerStr) continue;
+
+      var inner = JSON.parse(innerStr);
+      var articleUrl = inner && inner[1] ? String(inner[1]) : "";
+      if (isGoodResolvedPublisherUrl_(articleUrl)) return articleUrl;
+    } catch (e) {
+      // try next part
+    }
+  }
+
+  // Fallback: parse the entire cleaned response as JSON
+  try {
+    var outer = JSON.parse(cleaned);
+    var innerStr = outer && outer[0] && outer[0][2] ? outer[0][2] : "";
+    if (innerStr) {
+      var inner = JSON.parse(innerStr);
+      var articleUrl = inner && inner[1] ? String(inner[1]) : "";
+      if (isGoodResolvedPublisherUrl_(articleUrl)) return articleUrl;
+    }
+  } catch (e) {}
+
+  return "";
 }
 
 function extractGoogleNewsToken_(u) {
@@ -288,13 +432,23 @@ function extractGoogleNewsToken_(u) {
 
 function decodeGoogleNewsTokenToUrl_(token) {
   try {
-    const bytes = Utilities.base64DecodeWebSafe(token);
-    const bin = Utilities.newBlob(bytes).getDataAsString("ISO-8859-1");
+    var bytes = Utilities.base64DecodeWebSafe(token);
+    var bin = Utilities.newBlob(bytes).getDataAsString("ISO-8859-1");
 
-    const urls = extractAllHttpUrlsFromBinary_(bin);
-    const best = pickBestPublisherUrl_(urls);
-    return best || "";
+    // Strategy 1: protobuf-aware extraction of length-delimited string fields
+    var protoUrls = extractUrlsFromProtobuf_(bytes);
+    var protoBest = pickBestPublisherUrl_(protoUrls);
+    if (protoBest) return protoBest;
+
+    // Strategy 2: brute-force regex scan (original approach)
+    var urls = extractAllHttpUrlsFromBinary_(bin);
+    var best = pickBestPublisherUrl_(urls);
+    if (best) return best;
+
+    Logger.log("decodeGoogleNewsTokenToUrl_: no URLs found in token (length=" + bytes.length + ")");
+    return "";
   } catch (e) {
+    Logger.log("decodeGoogleNewsTokenToUrl_ error: " + (e && e.message ? e.message : e));
     return "";
   }
 }
@@ -314,6 +468,75 @@ function extractAllHttpUrlsFromBinary_(bin) {
   }
 
   return Array.from(new Set(out));
+}
+
+/**
+ * Parse protobuf wire-format bytes to extract length-delimited string fields
+ * that look like URLs. Google News article tokens encode the publisher URL
+ * as a protobuf string field (wire type 2 = length-delimited).
+ */
+function extractUrlsFromProtobuf_(bytes) {
+  var urls = [];
+  if (!bytes || !bytes.length) return urls;
+
+  try {
+    extractUrlsFromProtobufInner_(bytes, 0, bytes.length, urls, 0);
+  } catch (e) {
+    // Malformed protobuf — return whatever we found so far
+  }
+  return urls;
+}
+
+function extractUrlsFromProtobufInner_(bytes, start, end, urls, depth) {
+  if (depth > 5) return; // prevent deep recursion on malformed data
+
+  var i = start;
+  while (i < end) {
+    var tag = bytes[i] & 0xFF;
+    var wireType = tag & 0x07;
+    i++;
+    if (i >= end) break;
+
+    if (wireType === 0) {
+      // Varint: skip bytes until MSB is 0
+      while (i < end && (bytes[i] & 0x80) !== 0) i++;
+      i++;
+    } else if (wireType === 2) {
+      // Length-delimited: read varint length, then extract content
+      var fieldLen = 0;
+      var shift = 0;
+      while (i < end) {
+        var b = bytes[i] & 0xFF;
+        i++;
+        fieldLen |= (b & 0x7F) << shift;
+        shift += 7;
+        if ((b & 0x80) === 0) break;
+      }
+
+      if (fieldLen > 0 && fieldLen <= 2000 && i + fieldLen <= end) {
+        // Try to interpret the field as a UTF-8 string
+        try {
+          var fieldBytes = [];
+          for (var j = i; j < i + fieldLen; j++) fieldBytes.push(bytes[j]);
+          var fieldStr = Utilities.newBlob(fieldBytes).getDataAsString("UTF-8");
+          if (/^https?:\/\//.test(fieldStr) && isGoodResolvedPublisherUrl_(fieldStr.trim())) {
+            urls.push(fieldStr.trim());
+          }
+        } catch (e) {}
+        // Also try recursing into nested messages
+        try {
+          extractUrlsFromProtobufInner_(bytes, i, i + fieldLen, urls, depth + 1);
+        } catch (e) {}
+      }
+      i += Math.max(0, fieldLen);
+    } else if (wireType === 5) {
+      i += 4; // 32-bit fixed
+    } else if (wireType === 1) {
+      i += 8; // 64-bit fixed
+    } else {
+      break; // unknown wire type — stop parsing
+    }
+  }
 }
 
 function pickBestPublisherUrl_(urls) {
@@ -356,44 +579,52 @@ function resolveByRedirectHops_(startUrl, maxHops) {
 
 function scrapePublisherFromWrapperHtml_(u) {
   try {
-    const res = UrlFetchApp.fetch(u, {
+    // Normalize /rss/articles/ → /articles/ to get HTML instead of RSS/XML
+    var htmlUrl = normalizeGoogleNewsToHtmlUrl_(u);
+
+    var res = UrlFetchApp.fetch(htmlUrl, {
       followRedirects: true,
       muteHttpExceptions: true,
       headers: {
-        "User-Agent": "Mozilla/5.0",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
       },
       timeout: 20000
     });
 
-    const body = res.getContentText() || "";
+    var body = res.getContentText() || "";
 
-    let m = body.match(/data-n-au="([^"]+)"/i);
+    var m = body.match(/data-n-au="([^"]+)"/i);
     if (m && m[1]) {
-      const candidate = decodeHtmlEntities_(m[1]);
+      var candidate = decodeHtmlEntities_(m[1]);
       if (isGoodResolvedPublisherUrl_(candidate)) return candidate;
     }
 
     m = body.match(/https?:\/\/www\.google\.com\/url\?[^"']*url=([^&"']+)/i);
     if (m && m[1]) {
-      const candidate = decodeURIComponent(m[1]);
-      if (isGoodResolvedPublisherUrl_(candidate)) return candidate;
+      var candidate2 = decodeURIComponent(m[1]);
+      if (isGoodResolvedPublisherUrl_(candidate2)) return candidate2;
     }
 
     // Prefer URLs from <a href="..."> tags — these are actual links, not namespace URIs
-    const aHrefs = body.match(/<a[^>]+href=["'](https?:\/\/[^"']+)["']/gi) || [];
-    for (let i = 0; i < aHrefs.length; i++) {
-      const hm = aHrefs[i].match(/href=["'](https?:\/\/[^"']+)["']/i);
+    var aHrefs = body.match(/<a[^>]+href=["'](https?:\/\/[^"']+)["']/gi) || [];
+    for (var i = 0; i < aHrefs.length; i++) {
+      var hm = aHrefs[i].match(/href=["'](https?:\/\/[^"']+)["']/i);
       if (hm && hm[1] && isGoodResolvedPublisherUrl_(hm[1])) return hm[1];
     }
 
     // Last resort: scan all URLs, but skip xmlns/namespace patterns
-    const all = body.match(/https?:\/\/[^"' <>\]]+/g) || [];
-    const publisher = all.find(function (href) {
+    var all = body.match(/https?:\/\/[^"' <>\]]+/g) || [];
+    var publisher = all.find(function (href) {
       return isGoodResolvedPublisherUrl_(href) && !isNamespaceOrSpecUrl_(href);
     });
+
+    if (!publisher) {
+      Logger.log("scrapePublisherFromWrapperHtml_: no publisher URL found in HTML from " + htmlUrl);
+    }
     return publisher || "";
   } catch (e) {
+    Logger.log("scrapePublisherFromWrapperHtml_ error: " + (e && e.message ? e.message : e));
     return "";
   }
 }
