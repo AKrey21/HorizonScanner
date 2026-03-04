@@ -22,9 +22,6 @@ A Google Apps Script system for RSS-based horizon-scanning of workforce and work
    - [Full vs Score-Only Mode](#full-vs-score-only-mode)
    - [Ingest Pre-Filter](#ingest-pre-filter)
 5. [Customizing Scoring](#customizing-scoring)
-   - [Custom Prompts](#custom-prompts)
-   - [ScoringConfig Sheet](#scoringconfig-sheet)
-   - [PromptConfig Sheet](#promptconfig-sheet)
 6. [AI Provider Configuration](#ai-provider-configuration)
 7. [Daily Ingest Trigger](#daily-ingest-trigger)
 8. [Spreadsheet Layout](#spreadsheet-layout)
@@ -311,40 +308,6 @@ The **All Articles** tab has an **"LLM debug prompt tools"** collapsible panel w
 
 This appended instruction biases the AI toward your current editorial priorities without changing the underlying scoring dimensions. Click **"Use default prompt"** to reset to the standard editorial criteria.
 
-### ScoringConfig Sheet
-
-The **ScoringConfig** sheet holds a JSON configuration that controls keyword-based weighting across 12 groups:
-
-| Group | Default Weight | What it covers |
-| --- | --- | --- |
-| policy | 3 | Bills, acts, regulations, guidelines, frameworks |
-| programme | 2 | Grants, schemes, pilots, initiatives |
-| leadership | 2 | Leadership and agency signals |
-| labourMarket | 2 | Wages, jobs, hiring, layoffs, unemployment |
-| skills | 2 | Training, reskilling, upskilling |
-| industrialRelations | 2 | Unions, collective bargaining, industrial action |
-| evidence | 2 | Research, surveys, studies |
-| institutions | 1 | Mentions of ILO, OECD, World Bank, etc. |
-| emergingTrends | 2 | Automation, gig work, hybrid work, future of work |
-| foresight | 3 | Forecasts, scenarios, long-range planning |
-| aiContext | 1 | AI/GenAI mentions (kept low to avoid hype bias) |
-| keywordDensity | 1 | Raw keyword count (kept low — substance over repetition) |
-
-The config also includes:
-- **topN**: Maximum articles to return (default 15)
-- **minScore**: Minimum score threshold (default 8)
-- **capPerTheme / capPerPOI / capPerSource**: Limits to ensure diversity in results (defaults: 3 / 3 / 2)
-
-You can edit this JSON directly in the ScoringConfig sheet, or use the AI-generated config feature in the Settings tab — describe your editorial priorities in plain language and the system generates a matching configuration.
-
-### PromptConfig Sheet
-
-The **PromptConfig** sheet provides two customization fields:
-- **A2 (persona)**: The editorial voice or perspective the AI should adopt when scoring.
-- **B2 (weekly_instructions)**: Specific focus areas or priorities for the current week.
-
-These fields let you steer the AI's editorial judgment without modifying code.
-
 ---
 
 ## AI Provider Configuration
@@ -427,8 +390,6 @@ The system uses the following sheets as its database:
 | Sheet | Purpose |
 | --- | --- |
 | Weekly Picks | Curated articles for the weekly report |
-| ScoringConfig | JSON scoring weights and rules |
-| PromptConfig | AI persona and weekly instructions |
 | Feed Discovery | Homepage URLs and discovered feeds |
 | Raw LLM Rank Cache | Cached LLM scoring results |
 | Raw LLM Rank Progress | Batch scoring progress state |
