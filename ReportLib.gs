@@ -23,6 +23,21 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
   const links = rpt_parseLinks_(linksText);
   if (links.length < 3) throw new Error("Please provide at least 3 links.");
 
+  // Cache topics so preview + email generation share the same fetch/AI results.
+  // This prevents the second call (email) from re-fetching articles that may
+  // get rate-limited or blocked, causing "Untitled (hostname)" fallbacks.
+  var cache = CacheService.getScriptCache();
+  var cacheKey = "rpt_topics_" + Utilities.computeDigest(
+    Utilities.DigestAlgorithm.MD5, String(linksText || "")
+  ).map(function(b) { return (b < 0 ? b + 256 : b).toString(16).padStart(2, "0"); }).join("");
+
+  if (!includePdf) {
+    try {
+      var cached = cache.get(cacheKey);
+      if (cached) return JSON.parse(cached);
+    } catch (e) { /* cache miss or parse error — rebuild */ }
+  }
+
   const topics = [];
 
   for (let i = 0; i < links.length; i++) {
@@ -60,6 +75,14 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
       sourceName: a.siteName || "",
       sectionTitle
     });
+  }
+
+  // Store in cache for 5 minutes (skip if PDFs included — blob data not serialisable)
+  if (!includePdf) {
+    try {
+      var json = JSON.stringify(topics);
+      if (json.length < 90000) cache.put(cacheKey, json, 300);
+    } catch (e) { /* best-effort */ }
   }
 
   return topics;

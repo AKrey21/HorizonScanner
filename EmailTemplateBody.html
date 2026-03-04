@@ -74,14 +74,14 @@
         <? for (var i = 0; i < topics.length; i++) { var t = topics[i]; ?>
           <tr>
             <td width="966" colspan="4" valign="top" style="background:<?= t.barColor ?>;padding:0;">
-              <p class="MsoNormal" style="margin:0;padding:6px 10px;"><span class="fs-section"><?= t.sectionTitle ?></span></p>
+              <p class="MsoNormal" style="margin:0;padding:6px 10px;"><span class="fs-section"><?!= t.sectionTitle ?></span></p>
             </td>
           </tr>
           <tr>
             <td width="482" colspan="2" valign="top" style="width:361.5pt;padding:0;">
-              <p class="MsoNormal" style="margin:0;padding:6px 10px 0 10px;text-align:justify;"><b><?= t.title ?></b></p>
+              <p class="MsoNormal" style="margin:0;padding:6px 10px 0 10px;text-align:justify;"><b><?!= t.title ?></b></p>
               <p class="MsoNormal" style="margin:0;padding:0 10px;">&nbsp;</p>
-              <p class="MsoNormal" style="margin:0;padding:0 10px;text-align:justify;"><?= t.relevance20 ?></p>
+              <p class="MsoNormal" style="margin:0;padding:0 10px;text-align:justify;"><?!= t.relevance20 ?></p>
               <p class="MsoNormal" style="margin:0;padding:0 10px;">&nbsp;</p>
               <p class="MsoNormal" style="margin:0;padding:0 10px;text-align:justify;"><?!= t.summaryHtml ?></p>
               <p class="MsoNormal" style="margin:0;padding:0 10px;">&nbsp;</p>
@@ -99,7 +99,7 @@
             </td>
             <td width="197" style="width:147.75pt;padding:6px 8px;">
               <p class="MsoNormal" align="center" style="text-align:center;margin:0;">
-                <?= t.attachmentLabel ?>
+                <?!= t.attachmentLabel ?>
               </p>
             </td>
           </tr>
