@@ -231,12 +231,24 @@ function resolveUrlIfGoogleNews_(url) {
     }
   }
 
-  // --- Strategy 3: batchexecute API (last resort — network call) ---
+  // --- Strategy 3: batchexecute API with hardcoded params (single network call) ---
   // Required for new-style AU_yqL tokens; also last-chance fallback for old-style failures.
   var viaBatch = callBatchexecuteDirect_(token);
   if (isGoodResolvedPublisherUrl_(viaBatch)) {
     Logger.log("resolveUrlIfGoogleNews_: resolved via batchexecute -> " + viaBatch);
     return viaBatch;
+  }
+
+  // --- Strategy 4: Fetch page + extract data-p → dynamic batchexecute ---
+  // Fallback when hardcoded params in Strategy 3 are stale.
+  // Source: https://stackoverflow.com/a/79445730
+  var dataP = extractDataPFromGoogleNewsPage_(u);
+  if (dataP) {
+    var viaDataP = callBatchexecuteWithDataP_(dataP);
+    if (isGoodResolvedPublisherUrl_(viaDataP)) {
+      Logger.log("resolveUrlIfGoogleNews_: resolved via data-p batchexecute -> " + viaDataP);
+      return viaDataP;
+    }
   }
 
   Logger.log("resolveUrlIfGoogleNews_: ALL strategies failed for " + u);
@@ -263,32 +275,29 @@ function normalizeGoogleNewsToHtmlUrl_(u) {
 }
 
 /**
- * Primary resolver: call batchexecute API directly with the article ID.
- *
- * Google News pages are JS-rendered SPAs — UrlFetchApp only gets a shell
- * without data-n-a-sg/ts or data-p attributes. So we skip the page fetch
- * entirely and call batchexecute with just the article ID + hardcoded params.
- *
- * If that fails, falls back to fetching the page and looking for any
- * usable attributes (sig/ts, data-p).
+ * Resolve a Google News wrapper URL via batchexecute API.
+ * Tries hardcoded params first (fast, single call), then falls back to
+ * fetching the page and extracting dynamic data-p params.
  */
 function tryResolveGoogleNewsViaBatchexecute_(googleNewsUrl) {
-  // Extract the article ID (base64 token) from the URL
   var articleId = extractGoogleNewsToken_(googleNewsUrl);
   if (!articleId) {
     Logger.log("tryResolveGoogleNewsViaBatchexecute_: could not extract article ID from " + googleNewsUrl);
     return "";
   }
 
-  // --- Strategy 1: Direct batchexecute with article ID only (no page fetch) ---
+  // --- Strategy 1: Direct batchexecute with hardcoded params ---
   var direct = callBatchexecuteDirect_(articleId);
   if (isGoodResolvedPublisherUrl_(direct)) return direct;
 
-  // NOTE: Page-based strategies (sig/ts extraction, data-p) are skipped.
-  // Google News pages are JS-rendered SPAs — UrlFetchApp only gets a shell HTML
-  // without data-n-a-sg/ts or data-p attributes, and the page fetch returns 429.
+  // --- Strategy 2: Fetch page + extract data-p → dynamic batchexecute ---
+  var dataP = extractDataPFromGoogleNewsPage_(googleNewsUrl);
+  if (dataP) {
+    var viaDataP = callBatchexecuteWithDataP_(dataP);
+    if (isGoodResolvedPublisherUrl_(viaDataP)) return viaDataP;
+  }
 
-  Logger.log("tryResolveGoogleNewsViaBatchexecute_: direct batchexecute failed for " + googleNewsUrl);
+  Logger.log("tryResolveGoogleNewsViaBatchexecute_: all strategies failed for " + googleNewsUrl);
   return "";
 }
 
@@ -374,7 +383,9 @@ function callBatchexecuteWithSigTs_(articleId, timestamp, signature) {
 }
 
 /**
- * Call batchexecute using the legacy data-p attribute payload.
+ * Call batchexecute using dynamically-extracted data-p attribute payload.
+ * The data-p value is obtained from the Google News article page HTML by
+ * extractDataPFromGoogleNewsPage_. This avoids reliance on hardcoded params.
  */
 function callBatchexecuteWithDataP_(dataP) {
   try {
@@ -383,21 +394,71 @@ function callBatchexecuteWithDataP_(dataP) {
     if (Array.isArray(obj)) obj = obj.slice(0, -6).concat(obj.slice(-2));
 
     var fReq = JSON.stringify([
-      [["Fbv4je", JSON.stringify(obj), "null", "generic"]]
+      [["Fbv4je", JSON.stringify(obj), null, "generic"]]
     ]);
 
-    var post = UrlFetchApp.fetch("https://news.google.com/_/DotsSplashUi/data/batchexecute", {
+    var post = UrlFetchApp.fetch(
+      "https://news.google.com/_/DotsSplashUi/data/batchexecute?rpcids=Fbv4je", {
       method: "post",
       muteHttpExceptions: true,
       followRedirects: true,
       contentType: "application/x-www-form-urlencoded;charset=UTF-8",
-      headers: { "User-Agent": "Mozilla/5.0" },
-      payload: { "f.req": fReq },
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "Referer": "https://news.google.com/"
+      },
+      payload: "f.req=" + encodeURIComponent(fReq),
       timeout: 20000
     });
 
+    Logger.log("callBatchexecuteWithDataP_: HTTP " + post.getResponseCode());
     return parseBatchexecuteResponse_(post);
   } catch (e) {
+    Logger.log("callBatchexecuteWithDataP_ error: " + (e && e.message ? e.message : e));
+    return "";
+  }
+}
+
+/**
+ * Fetch a Google News article page and extract the c-wiz data-p attribute.
+ * Returns the raw data-p string (starting with "%.@.") or empty string on failure.
+ *
+ * Source: https://stackoverflow.com/a/79445730 (CC BY-SA 4.0, by GTK)
+ */
+function extractDataPFromGoogleNewsPage_(googleNewsUrl) {
+  try {
+    var htmlUrl = normalizeGoogleNewsToHtmlUrl_(googleNewsUrl);
+
+    var res = UrlFetchApp.fetch(htmlUrl, {
+      followRedirects: true,
+      muteHttpExceptions: true,
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "Accept-Language": "en-US,en;q=0.9",
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+      },
+      timeout: 20000
+    });
+
+    var code = res.getResponseCode();
+    if (code !== 200) {
+      Logger.log("extractDataPFromGoogleNewsPage_: HTTP " + code + " for " + htmlUrl);
+      return "";
+    }
+
+    var body = res.getContentText() || "";
+
+    var match = body.match(/data-p="(%.@\.[^"]+)"/);
+    if (match && match[1]) {
+      var dataP = decodeHtmlEntities_(match[1]);
+      Logger.log("extractDataPFromGoogleNewsPage_: found data-p (length=" + dataP.length + ")");
+      return dataP;
+    }
+
+    Logger.log("extractDataPFromGoogleNewsPage_: no data-p attribute found in HTML from " + htmlUrl);
+    return "";
+  } catch (e) {
+    Logger.log("extractDataPFromGoogleNewsPage_ error: " + (e && e.message ? e.message : e));
     return "";
   }
 }
