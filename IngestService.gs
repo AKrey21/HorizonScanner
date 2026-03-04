@@ -507,8 +507,9 @@ function ingest_importRSS_(daysBack, opts) {
       cutoff.setDate(cutoff.getDate() - Number(daysBack));
     }
 
-    var seenLinks = ingest_buildExistingLinkSet_();
-    var seenTitleKeys = new Set();
+    var dedupSets = ingest_buildExistingDedupSets_();
+    var seenLinks = dedupSets.links;
+    var seenTitleKeys = dedupSets.titles;
 
     var allRowsToWrite = [];
     var pendingEnrich = [];   // articles with no keyword match — candidates for body-text enrichment
@@ -616,7 +617,10 @@ function ingest_importRSS_(daysBack, opts) {
 
             var title = ingest_getChildTextAny_(entry, ["title"]);
             var rawLink = ingest_getEntryLink_(entry);
-            var linkKey = ingest_normalizeLink_(rawLink);
+
+            // Resolve Google News wrapper URLs to actual publisher URLs for dedup
+            var resolvedLink = ingest_resolveGoogleNewsLink_(rawLink);
+            var linkKey = ingest_normalizeLink_(resolvedLink);
 
             var pubDateText = ingest_getChildTextAny_(entry, [
               "pubDate",
@@ -693,7 +697,7 @@ function ingest_importRSS_(daysBack, opts) {
                 // No match from RSS title+desc — queue for body-text enrichment if enabled
                 if (ING_CFG.INGEST_ENRICH_BORDERLINE && pendingEnrich.length < (ING_CFG.INGEST_ENRICH_MAX_ARTICLES || 30)) {
                   pendingEnrich.push({
-                    title: title, rawLink: rawLink, linkKey: linkKey,
+                    title: title, rawLink: resolvedLink, linkKey: linkKey,
                     pubDateText: pubDateText, source: source, desc: desc
                   });
                 }
@@ -717,7 +721,7 @@ function ingest_importRSS_(daysBack, opts) {
 
             allRowsToWrite.push([
               title,
-              rawLink,
+              resolvedLink,
               pubDateText,
               source,
               theme,
@@ -817,6 +821,92 @@ function ingest_buildExistingLinkSet_() {
   return set;
 }
 
+/**
+ * Build both link and title dedup sets from existing Raw Articles.
+ * Title set catches duplicates across runs when URLs differ
+ * (e.g. Google News wrapper vs publisher URL).
+ */
+function ingest_buildExistingDedupSets_() {
+  var sh = repo_getOrCreateSheet_(repo_getRawSheetName_());
+  repo_ensureRawArticlesHeader_(sh);
+  var lastRow = sh.getLastRow();
+  if (lastRow < 2) return { links: new Set(), titles: new Set() };
+
+  var values = sh.getRange(2, 1, lastRow - 1, 2).getValues(); // cols A (Title) and B (Link)
+  var links = new Set();
+  var titles = new Set();
+
+  values.forEach(function (row) {
+    var link = row[1];
+    if (link) {
+      var linkKey = ingest_normalizeLink_(String(link));
+      if (linkKey) links.add(linkKey);
+    }
+    var title = row[0];
+    if (title) {
+      var titleKey = ingest_buildTitleDedupKey_(String(title));
+      if (titleKey) titles.add(titleKey);
+    }
+  });
+
+  return { links: links, titles: titles };
+}
+
+/**
+ * Resolve a Google News wrapper URL to the actual publisher URL.
+ * Tries fast base64 token decode first (no network), then falls back
+ * to network-based resolution methods.
+ * Returns the original URL if not a Google News wrapper or if resolution fails.
+ */
+function ingest_resolveGoogleNewsLink_(url) {
+  if (!url) return url;
+  var u = String(url).trim();
+
+  // Quick check: only process Google News wrapper URLs
+  if (typeof isGoogleNewsWrapper_ !== "function" || !isGoogleNewsWrapper_(u)) return u;
+
+  // 1. Fast: base64 token decode (no network calls)
+  try {
+    if (typeof extractGoogleNewsToken_ === "function" && typeof decodeGoogleNewsTokenToUrl_ === "function") {
+      var token = extractGoogleNewsToken_(u);
+      if (token) {
+        var decoded = decodeGoogleNewsTokenToUrl_(token);
+        if (decoded && typeof isGoodResolvedPublisherUrl_ === "function" &&
+            isGoodResolvedPublisherUrl_(decoded)) {
+          return decoded;
+        }
+      }
+    }
+  } catch (e) {
+    // fall through to network methods
+  }
+
+  // 2. Network: batchexecute (2 HTTP requests — most reliable)
+  try {
+    if (typeof tryResolveGoogleNewsViaBatchexecute_ === "function") {
+      var viaBatch = tryResolveGoogleNewsViaBatchexecute_(u);
+      if (viaBatch && typeof isGoodResolvedPublisherUrl_ === "function" &&
+          isGoodResolvedPublisherUrl_(viaBatch)) {
+        return viaBatch;
+      }
+    }
+  } catch (e) {}
+
+  // 3. Redirect hops (capped at 3 for speed)
+  try {
+    if (typeof resolveByRedirectHops_ === "function") {
+      var byRedirect = resolveByRedirectHops_(u, 3);
+      if (byRedirect && byRedirect !== u &&
+          typeof isGoodResolvedPublisherUrl_ === "function" &&
+          isGoodResolvedPublisherUrl_(byRedirect)) {
+        return byRedirect;
+      }
+    }
+  } catch (e) {}
+
+  // Could not resolve — return original URL
+  return u;
+}
 
 function ingest_buildTitleDedupKey_(title) {
   var raw = String(title || "").toLowerCase();
