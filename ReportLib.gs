@@ -214,10 +214,21 @@ function resolveUrlIfGoogleNews_(url) {
   var token = extractGoogleNewsToken_(u);
   if (!token) return u;
 
+  // --- Check cache first (avoids network calls for previously resolved URLs) ---
+  var cacheKey = "gnews_" + token.substring(0, 200);
+  try {
+    var cached = CacheService.getScriptCache().get(cacheKey);
+    if (cached && isGoodResolvedPublisherUrl_(cached)) {
+      Logger.log("resolveUrlIfGoogleNews_: resolved from cache -> " + cached);
+      return cached;
+    }
+  } catch (e) { /* cache miss or unavailable */ }
+
   // --- Strategy 1: Simple offline decode (fast, free, handles old-style tokens) ---
   var simple = decodeGoogleNewsTokenSimple_(token);
   if (simple.url) {
     Logger.log("resolveUrlIfGoogleNews_: resolved via simple decode -> " + simple.url);
+    gnewsCachePut_(cacheKey, simple.url);
     return simple.url;
   }
 
@@ -227,20 +238,40 @@ function resolveUrlIfGoogleNews_(url) {
     var decoded = decodeGoogleNewsTokenToUrl_(token);
     if (isGoodResolvedPublisherUrl_(decoded)) {
       Logger.log("resolveUrlIfGoogleNews_: resolved via complex decode -> " + decoded);
+      gnewsCachePut_(cacheKey, decoded);
       return decoded;
     }
   }
 
-  // --- Strategy 3: batchexecute API (last resort — network call) ---
-  // Required for new-style AU_yqL tokens; also last-chance fallback for old-style failures.
+  // --- Strategy 3: batchexecute API (network call) ---
+  // Required for new-style AU_yqL tokens; also fallback for old-style decode failures.
   var viaBatch = callBatchexecuteDirect_(token);
   if (isGoodResolvedPublisherUrl_(viaBatch)) {
     Logger.log("resolveUrlIfGoogleNews_: resolved via batchexecute -> " + viaBatch);
+    gnewsCachePut_(cacheKey, viaBatch);
     return viaBatch;
+  }
+
+  // --- Strategy 4: Follow HTTP redirects on the original URL ---
+  // The /rss/articles/ URL may 302-redirect to the publisher URL.
+  // Cheaper than a page fetch and less likely to trigger captcha.
+  try {
+    var viaRedirect = resolveByRedirectHops_(u, 5);
+    if (viaRedirect && viaRedirect !== u && isGoodResolvedPublisherUrl_(viaRedirect)) {
+      Logger.log("resolveUrlIfGoogleNews_: resolved via redirect -> " + viaRedirect);
+      gnewsCachePut_(cacheKey, viaRedirect);
+      return viaRedirect;
+    }
+  } catch (e) {
+    Logger.log("resolveUrlIfGoogleNews_: redirect following failed: " + (e && e.message ? e.message : e));
   }
 
   Logger.log("resolveUrlIfGoogleNews_: ALL strategies failed for " + u);
   return u;
+}
+
+function gnewsCachePut_(key, value) {
+  try { CacheService.getScriptCache().put(key, value, 21600); } catch (e) { /* ignore */ }
 }
 
 function isGoogleNewsWrapper_(u) {
@@ -298,7 +329,6 @@ function tryResolveGoogleNewsViaBatchexecute_(googleNewsUrl) {
  */
 function callBatchexecuteDirect_(articleId) {
   try {
-    // Inner payload matches the garturlreq format from Google News's own JS
     var innerPayload = '["garturlreq",' +
       '[[' +
         '["en-US","US",["FINANCE_TOP_INDICES","WEB_TEST_1_0_0"],null,null,1,1,"US:en",null,180,null,null,null,null,null,0,null,null,[1608992183,723341000]],' +
@@ -311,22 +341,37 @@ function callBatchexecuteDirect_(articleId) {
       [["Fbv4je", innerPayload, null, "generic"]]
     ]);
 
-    var post = UrlFetchApp.fetch(
-      "https://news.google.com/_/DotsSplashUi/data/batchexecute?rpcids=Fbv4je", {
+    var fetchOpts = {
       method: "post",
       muteHttpExceptions: true,
       followRedirects: true,
       contentType: "application/x-www-form-urlencoded;charset=UTF-8",
       headers: {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36",
-        "Referer": "https://news.google.com/"
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "Referer": "https://news.google.com/",
+        "Accept-Language": "en-US,en;q=0.9",
+        "Cookie": "SOCS=CAISNQgDEitib3FfaWRlbnRpdHlmcm9udGVuZHVpc2VydmVyXzIwMjUwMjI0LjA2X3AxGgJlbiADGgYIgNy9ugY",
+        "Sec-Fetch-Site": "same-origin",
+        "Sec-Fetch-Mode": "cors",
+        "Sec-Fetch-Dest": "empty"
       },
       payload: "f.req=" + encodeURIComponent(fReq),
       timeout: 20000
-    });
+    };
 
+    var url = "https://news.google.com/_/DotsSplashUi/data/batchexecute?rpcids=Fbv4je";
+    var post = UrlFetchApp.fetch(url, fetchOpts);
     var postCode = post.getResponseCode();
     Logger.log("callBatchexecuteDirect_: HTTP " + postCode + " for articleId " + articleId.slice(0, 30) + "...");
+
+    // Retry once on 429 with a short backoff
+    if (postCode === 429) {
+      Logger.log("callBatchexecuteDirect_: 429 rate-limited, retrying after 2s...");
+      Utilities.sleep(2000);
+      post = UrlFetchApp.fetch(url, fetchOpts);
+      postCode = post.getResponseCode();
+      Logger.log("callBatchexecuteDirect_: retry HTTP " + postCode);
+    }
 
     return parseBatchexecuteResponse_(post);
   } catch (e) {
