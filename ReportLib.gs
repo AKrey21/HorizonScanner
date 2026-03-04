@@ -57,6 +57,7 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
       imageUrl: a.ogImage || "",
       pdfUrl: pdfUrl,
       articleUrl: a.url,
+      sourceName: a.siteName || "",
       sectionTitle
     });
   }
@@ -93,7 +94,7 @@ function rpt_fetchArticleMetaSafe_(finalUrl, inputUrl) {
   try {
     a = fetchArticleMeta_(finalUrl); // dependency elsewhere
   } catch (e) {
-    a = { url: finalUrl, title: "Untitled", description: "", ogImage: "", text: "" };
+    a = { url: finalUrl, title: "Untitled", description: "", ogImage: "", siteName: "", text: "" };
   }
 
   // Ensure we have a sane URL
