@@ -21,6 +21,11 @@ function fetchArticleMeta_(url) {
   const desc = matchMeta_(html, /<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["'][^>]*>/i)
             || matchMeta_(html, /<meta[^>]+property=["']og:description["'][^>]+content=["']([^"']+)["'][^>]*>/i);
 
+  // Site name from og:site_name (e.g. "Fast Company", "BBC News")
+  const siteName = cleanText_(
+    matchMeta_(html, /<meta[^>]+property=["']og:site_name["'][^>]+content=["']([^"']+)["'][^>]*>/i) || ""
+  );
+
   // Main text extraction: lightweight heuristic
   // (If you already have weekly picks description/content, you can replace this with that.)
   const bodyText = extractReadableText_(html);
@@ -30,6 +35,7 @@ function fetchArticleMeta_(url) {
     title,
     description: cleanText_(desc || ""),
     ogImage: ogImage || "",
+    siteName: siteName,
     text: bodyText
   };
 }

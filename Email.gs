@@ -782,6 +782,127 @@ function formatErr_(e) {
   }
 }
 
+/**
+ * Map of domain base (lowercase, no TLD) → proper publication name.
+ * Checked before the generic title-case fallback so that e.g. "bbc" → "BBC"
+ * and "fastcompany" → "Fast Company".
+ */
+var KNOWN_PUBLICATION_NAMES_ = {
+  // ── Major wire services & agencies ──
+  "reuters": "Reuters",
+  "apnews": "AP News",
+  "afp": "AFP",
+
+  // ── Broadcast / TV ──
+  "bbc": "BBC",
+  "cnn": "CNN",
+  "cnbc": "CNBC",
+  "msnbc": "MSNBC",
+  "abc": "ABC News",
+  "abcnews": "ABC News",
+  "cbsnews": "CBS News",
+  "nbcnews": "NBC News",
+  "pbs": "PBS",
+  "npr": "NPR",
+  "aljazeera": "Al Jazeera",
+  "dw": "DW",
+  "cna": "CNA",
+  "channelnewsasia": "CNA",
+
+  // ── Major newspapers ──
+  "nytimes": "The New York Times",
+  "washingtonpost": "The Washington Post",
+  "wsj": "The Wall Street Journal",
+  "ft": "Financial Times",
+  "theguardian": "The Guardian",
+  "guardian": "The Guardian",
+  "economist": "The Economist",
+  "telegraph": "The Telegraph",
+  "independent": "The Independent",
+  "latimes": "Los Angeles Times",
+  "usatoday": "USA Today",
+  "straitstimes": "The Straits Times",
+  "todayonline": "TODAY Online",
+  "scmp": "South China Morning Post",
+  "globaltimes": "Global Times",
+  "japantimes": "The Japan Times",
+  "bangkokpost": "Bangkok Post",
+  "thestar": "The Star",
+  "koreaherald": "The Korea Herald",
+  "koreatimes": "The Korea Times",
+  "hindustantimes": "Hindustan Times",
+  "timesofindia": "The Times of India",
+  "livemint": "Mint",
+  "smh": "The Sydney Morning Herald",
+  "theaustralian": "The Australian",
+  "globeandmail": "The Globe and Mail",
+  "theglobeandmail": "The Globe and Mail",
+
+  // ── Business / Finance ──
+  "bloomberg": "Bloomberg",
+  "fortune": "Fortune",
+  "forbes": "Forbes",
+  "businessinsider": "Business Insider",
+  "businesstimes": "The Business Times",
+  "hbr": "Harvard Business Review",
+  "mckinsey": "McKinsey",
+  "bcg": "BCG",
+  "weforum": "World Economic Forum",
+  "imf": "IMF",
+  "worldbank": "World Bank",
+
+  // ── Tech / Digital ──
+  "techcrunch": "TechCrunch",
+  "theverge": "The Verge",
+  "wired": "WIRED",
+  "arstechnica": "Ars Technica",
+  "zdnet": "ZDNet",
+  "engadget": "Engadget",
+  "gizmodo": "Gizmodo",
+  "mashable": "Mashable",
+  "venturebeat": "VentureBeat",
+  "thenextweb": "The Next Web",
+  "technode": "TechNode",
+  "techinasia": "Tech in Asia",
+  "restofworld": "Rest of World",
+  "semafor": "Semafor",
+  "platformer": "Platformer",
+
+  // ── Magazines / General ──
+  "time": "TIME",
+  "fastcompany": "Fast Company",
+  "theatlantic": "The Atlantic",
+  "newyorker": "The New Yorker",
+  "vox": "Vox",
+  "slate": "Slate",
+  "politico": "POLITICO",
+  "axios": "Axios",
+  "qz": "Quartz",
+  "thediplomat": "The Diplomat",
+  "foreignaffairs": "Foreign Affairs",
+  "foreignpolicy": "Foreign Policy",
+
+  // ── Labour / Workforce specific ──
+  "ilo": "ILO",
+  "oecd": "OECD",
+  "shrm": "SHRM",
+  "cipd": "CIPD",
+  "hrdive": "HR Dive",
+  "peoplemattersglobal": "People Matters",
+  "personneltoday": "Personnel Today",
+  "worklife": "WorkLife",
+
+  // ── Singapore ──
+  "mom": "MOM Singapore",
+  "gov": "Gov.sg",
+  "mothership": "Mothership",
+  "mustsharenews": "MustShareNews",
+  "asiaone": "AsiaOne",
+  "vulcanpost": "Vulcan Post",
+  "businesstimes": "The Business Times",
+  "tnp": "The New Paper"
+};
+
 function email_sourceNameFromUrl_(url) {
   if (!url) return "";
   try {
@@ -806,6 +927,16 @@ function email_sourceNameFromUrl_(url) {
 
     if (!base) return "";
 
+    // ── 1) Check known publication names dictionary ──
+    const lookup = KNOWN_PUBLICATION_NAMES_[base];
+    if (lookup) return lookup;
+
+    // Also try the full domain without TLD (e.g. "channelnewsasia" from "channelnewsasia.com")
+    const domainNoTld = parts.slice(0, -1).join("").toLowerCase();
+    const lookupFull = KNOWN_PUBLICATION_NAMES_[domainNoTld];
+    if (lookupFull) return lookupFull;
+
+    // ── 2) Fallback: title-case the domain base ──
     return base
       .replace(/[-_]+/g, " ")
       .split(" ")
