@@ -47,8 +47,14 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
     const resolved = resolveUrlIfGoogleNews_(inputUrl);
     const finalUrl = resolved || inputUrl;
 
-    // fetch meta safely
-    const a = rpt_fetchArticleMetaSafe_(finalUrl, inputUrl);
+    // Look up stored article data as fallback for unresolved Google News URLs
+    var storedData = null;
+    if (isGoogleNewsWrapper_(finalUrl)) {
+      storedData = rpt_lookupArticleByUrl_(inputUrl);
+    }
+
+    // fetch meta safely (storedData provides title/source fallback)
+    const a = rpt_fetchArticleMetaSafe_(finalUrl, inputUrl, storedData);
 
     // AI
     const sectionTitle = generateAiTopicHeader_(a);
@@ -112,10 +118,16 @@ function rpt_getMaxReportLinks_() {
  * Article meta fetch wrapper + sanitisation
  * ========================================================================= */
 
-function rpt_fetchArticleMetaSafe_(finalUrl, inputUrl) {
+function rpt_fetchArticleMetaSafe_(finalUrl, inputUrl, storedData) {
   let a;
   try {
-    a = fetchArticleMeta_(finalUrl); // dependency elsewhere
+    // Skip fetching if we know the URL is an unresolved Google News wrapper
+    // (it will just return "Google News" metadata and waste time)
+    if (isGoogleNewsWrapper_(finalUrl)) {
+      a = { url: finalUrl, title: "", description: "", ogImage: "", siteName: "", text: "" };
+    } else {
+      a = fetchArticleMeta_(finalUrl); // dependency elsewhere
+    }
   } catch (e) {
     a = { url: finalUrl, title: "Untitled", description: "", ogImage: "", siteName: "", text: "" };
   }
@@ -130,13 +142,18 @@ function rpt_fetchArticleMetaSafe_(finalUrl, inputUrl) {
       a.url = finalUrl;
     }
 
-    // Force title to "Untitled" when source is a Google News wrapper page
-    // (og:title "Google News" from the wrapper is not a useful article title)
+    // Use stored data from the Raw Articles sheet as fallback
+    var sd = storedData || {};
     if (isGoogleNewsWrapper_(a.url) || isGoogleNewsWrapper_(finalUrl)) {
-      a.title = "Untitled";
-      Logger.log("rpt_fetchArticleMetaSafe_: Google News URL not resolved: " + (inputUrl || finalUrl));
+      a.title = sd.title || "Untitled";
+      a.siteName = sd.source || a.siteName || "";
+      if (sd.title) {
+        Logger.log("rpt_fetchArticleMetaSafe_: using stored title for unresolved Google News URL: " + sd.title);
+      } else {
+        Logger.log("rpt_fetchArticleMetaSafe_: Google News URL not resolved (no stored title): " + (inputUrl || finalUrl));
+      }
     } else {
-      a.title = a.title || "Untitled";
+      a.title = a.title || sd.title || "Untitled";
     }
 
     a.description = "";
@@ -201,7 +218,7 @@ function resolveUrlIfGoogleNews_(url) {
     return viaBatch;
   }
 
-  // Fallback A: decode token (protobuf + regex scan)
+  // Fallback A: decode token (protobuf + regex scan) — local, no HTTP requests
   var token = extractGoogleNewsToken_(u);
   if (token) {
     var decoded = decodeGoogleNewsTokenToUrl_(token);
@@ -211,19 +228,9 @@ function resolveUrlIfGoogleNews_(url) {
     }
   }
 
-  // Fallback B: redirect hops
-  var byRedirect = resolveByRedirectHops_(u, 6);
-  if (isGoodResolvedPublisherUrl_(byRedirect)) {
-    Logger.log("resolveUrlIfGoogleNews_: resolved via redirect hops → " + byRedirect);
-    return byRedirect;
-  }
-
-  // Fallback C: HTML sniffing
-  var scraped = scrapePublisherFromWrapperHtml_(u);
-  if (isGoodResolvedPublisherUrl_(scraped)) {
-    Logger.log("resolveUrlIfGoogleNews_: resolved via HTML scrape → " + scraped);
-    return scraped;
-  }
+  // NOTE: redirect hops and HTML scraping are intentionally skipped for Google News URLs.
+  // Google returns 429 from GAS IPs and the HTML page is a JS-rendered SPA shell with
+  // no useful data. Each attempt wastes ~15s and contributes to the 6-min timeout.
 
   Logger.log("resolveUrlIfGoogleNews_: ALL strategies failed for " + u);
   return u;
@@ -270,45 +277,11 @@ function tryResolveGoogleNewsViaBatchexecute_(googleNewsUrl) {
   var direct = callBatchexecuteDirect_(articleId);
   if (isGoodResolvedPublisherUrl_(direct)) return direct;
 
-  // --- Strategy 2: Fetch page and extract sig/ts or data-p ---
-  try {
-    var htmlUrl = normalizeGoogleNewsToHtmlUrl_(googleNewsUrl);
-    var resp = UrlFetchApp.fetch(htmlUrl, {
-      followRedirects: true,
-      muteHttpExceptions: true,
-      headers: {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
-      },
-      timeout: 20000
-    });
+  // NOTE: Page-based strategies (sig/ts extraction, data-p) are skipped.
+  // Google News pages are JS-rendered SPAs — UrlFetchApp only gets a shell HTML
+  // without data-n-a-sg/ts or data-p attributes, and the page fetch returns 429.
 
-    var code = resp.getResponseCode();
-    if (code >= 200 && code < 400) {
-      var html = resp.getContentText() || "";
-
-      // Try data-n-a-sg + data-n-a-ts (present on server-rendered pages)
-      var sigMatch = html.match(/data-n-a-sg="([^"]+)"/i);
-      var tsMatch = html.match(/data-n-a-ts="([^"]+)"/i);
-      if (sigMatch && sigMatch[1] && tsMatch && tsMatch[1]) {
-        var signature = decodeHtmlEntities_(sigMatch[1]);
-        var timestamp = decodeHtmlEntities_(tsMatch[1]);
-        var resolved = callBatchexecuteWithSigTs_(articleId, timestamp, signature);
-        if (isGoodResolvedPublisherUrl_(resolved)) return resolved;
-      }
-
-      // Try c-wiz[data-p] (older page structure)
-      var m = html.match(/<c-wiz[^>]+data-p="([^"]+)"/i);
-      if (m && m[1]) {
-        var resolved2 = callBatchexecuteWithDataP_(decodeHtmlEntities_(m[1]));
-        if (isGoodResolvedPublisherUrl_(resolved2)) return resolved2;
-      }
-    }
-  } catch (e) {
-    Logger.log("tryResolveGoogleNewsViaBatchexecute_ page fetch error: " + (e && e.message ? e.message : e));
-  }
-
-  Logger.log("tryResolveGoogleNewsViaBatchexecute_: all batchexecute strategies failed for " + googleNewsUrl);
+  Logger.log("tryResolveGoogleNewsViaBatchexecute_: direct batchexecute failed for " + googleNewsUrl);
   return "";
 }
 
@@ -331,13 +304,15 @@ function callBatchexecuteDirect_(articleId) {
       [["Fbv4je", innerPayload, null, "generic"]]
     ]);
 
-    var post = UrlFetchApp.fetch("https://news.google.com/_/DotsSplashUi/data/batchexecute", {
+    var post = UrlFetchApp.fetch(
+      "https://news.google.com/_/DotsSplashUi/data/batchexecute?rpcids=Fbv4je", {
       method: "post",
       muteHttpExceptions: true,
       followRedirects: true,
       contentType: "application/x-www-form-urlencoded;charset=UTF-8",
       headers: {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36",
+        "Referer": "https://news.google.com/"
       },
       payload: "f.req=" + encodeURIComponent(fReq),
       timeout: 20000
@@ -441,15 +416,27 @@ function parseBatchexecuteResponse_(post) {
     if (url) return url;
   }
 
-  // Also try scanning for URLs directly in the response text
-  // (batchexecute sometimes returns the URL in an unexpected structure)
+  // Strategy B: search for garturlres marker (matches the proven gist approach)
+  // The response may contain ["garturlres","https://publisher-url.com",...] with varying escaping
+  var garIdx = t.indexOf("garturlres");
+  if (garIdx >= 0) {
+    var afterGar = t.substring(garIdx);
+    // Match URL after garturlres with various quote/escape patterns
+    var garMatch = afterGar.match(/garturlres\\?",\\?"(https?:\/\/[^"\\]+)/);
+    if (garMatch && garMatch[1] && isGoodResolvedPublisherUrl_(garMatch[1])) {
+      Logger.log("parseBatchexecuteResponse_: found URL via garturlres marker → " + garMatch[1]);
+      return garMatch[1];
+    }
+  }
+
+  // Strategy C: scan for any non-Google-News URL in the response
   var urlMatch = cleaned.match(/"(https?:\/\/(?!news\.google\.com)[^"]+)"/);
   if (urlMatch && urlMatch[1] && isGoodResolvedPublisherUrl_(urlMatch[1])) {
     Logger.log("parseBatchexecuteResponse_: found URL via regex fallback → " + urlMatch[1]);
     return urlMatch[1];
   }
 
-  Logger.log("parseBatchexecuteResponse_: no URL found. Response (first 500): " + t.slice(0, 500));
+  Logger.log("parseBatchexecuteResponse_: no URL found. HTTP " + post.getResponseCode() + ". Response (first 500): " + t.slice(0, 500));
   return "";
 }
 
@@ -768,6 +755,48 @@ function isBadPublisherCandidate_(u) {
   if (s.includes("=w16") || s.includes("=w32") || s.includes("=w64")) return true;
 
   return false;
+}
+
+/* =========================================================================
+ * Sheet-based article lookup (fallback when URL resolution fails)
+ * ========================================================================= */
+
+/**
+ * Look up an article by URL in the Raw Articles sheet.
+ * Returns {title, source, theme} if found, null otherwise.
+ * Used as a fallback to show stored titles when Google News resolution fails.
+ */
+function rpt_lookupArticleByUrl_(url) {
+  if (!url) return null;
+  try {
+    var ss = getSpreadsheet_();
+    var sh = ss.getSheetByName(RAW_SHEET);
+    if (!sh) return null;
+
+    var lastRow = sh.getLastRow();
+    if (lastRow < 2) return null;
+
+    var needle = normalizeLink_(url);
+
+    // Read columns A-D (Title, Link, Date, Source) and E (Theme)
+    var lastCol = Math.min(sh.getLastColumn(), 7);
+    var data = sh.getRange(2, 1, lastRow - 1, lastCol).getValues();
+
+    for (var i = 0; i < data.length; i++) {
+      var rowLink = normalizeLink_(String(data[i][1] || ""));
+      if (rowLink === needle) {
+        return {
+          title: String(data[i][0] || "").trim(),
+          source: String(data[i][3] || "").trim(),
+          theme: String(data[i][4] || "").trim()
+        };
+      }
+    }
+    return null;
+  } catch (e) {
+    Logger.log("rpt_lookupArticleByUrl_ error: " + (e && e.message ? e.message : e));
+    return null;
+  }
 }
 
 /* =========================================================================
