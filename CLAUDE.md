@@ -121,6 +121,7 @@ const SCORING_GROUP_KEYS = ["policy","programme","leadership","labourMarket","sk
 
 aiGenerateText_(prompt, opts) → string          // provider-aware text generation (opts: model, temperature, maxOutputTokens, responseMimeType, responseSchema)
 aiGenerateJson_(prompt, opts) → string          // provider-aware JSON generation (returns unparsed JSON string)
+aiGenerateJsonBatch_(prompts, opts) → [{ok, text, error}]  // parallel JSON generation via UrlFetchApp.fetchAll()
 geminiGenerateText_(prompt, opts) → string      // direct Gemini call
 openaiGenerateText_(prompt, opts) → string      // direct OpenAI call (uses /v1/responses endpoint)
 geminiGenerateJson_(prompt, modelOpt) → string  // legacy Gemini JSON helper
@@ -221,6 +222,7 @@ const RAW_LLM_SCORE_ONLY_GUIDE_TEXT = LLM_GUIDE_CORE + LLM_SCORE_ONLY_SCHEMA
 const RAW_LLM_MAX_TEXT_CHARS = 6000
 const RAW_LLM_SCORE_MAX_TEXT_CHARS = 1200
 const RAW_LLM_RANK_TIME_BUDGET_MS = 250000
+const RAW_LLM_PARALLEL_BATCH_SIZE = 5          // number of concurrent LLM scoring requests via fetchAll
 
 // LLM response schema for Gemini structured output
 const RAW_LLM_CARD_RESPONSE_SCHEMA = { type: "object", properties: { final_score, publish_recommendation, recommendation, article_type, summary, score_reasons[] }, required: [...] }
