@@ -87,6 +87,42 @@ function ui_importRSS_ping() {
   return { ok:true, _sig:"IngestService.ping @ 2026-01-13", now: new Date().toISOString() };
 }
 
+/* ========= INGEST PROGRESS REPORTING =========
+ * Uses CacheService to publish live status updates during ingest.
+ * The frontend polls ui_getIngestProgress_v1() to read them.
+ */
+var INGEST_PROGRESS_CACHE_KEY_ = "INGEST_PROGRESS_V1";
+
+function ingest_setProgress_(phase, detail) {
+  try {
+    var payload = JSON.stringify({
+      phase: phase || "",
+      detail: detail || "",
+      ts: Date.now()
+    });
+    CacheService.getScriptCache().put(INGEST_PROGRESS_CACHE_KEY_, payload, 300);
+  } catch (e) {
+    // non-fatal — progress display is best-effort
+  }
+}
+
+function ingest_clearProgress_() {
+  try {
+    CacheService.getScriptCache().remove(INGEST_PROGRESS_CACHE_KEY_);
+  } catch (e) { /* ignore */ }
+}
+
+function ui_getIngestProgress_v1() {
+  try {
+    var raw = CacheService.getScriptCache().get(INGEST_PROGRESS_CACHE_KEY_);
+    if (!raw) return { ok: true, phase: "", detail: "", ts: 0 };
+    var obj = JSON.parse(raw);
+    return { ok: true, phase: obj.phase || "", detail: obj.detail || "", ts: obj.ts || 0 };
+  } catch (e) {
+    return { ok: true, phase: "", detail: "", ts: 0 };
+  }
+}
+
 /**
  * Daily ingest runner (intended for 12:00 daily trigger)
  * - Prunes raw articles older than INGEST_PRUNE_DAYS
@@ -472,6 +508,8 @@ function ingest_importRSS_(daysBack, opts) {
 
   var errors = [];
 
+  ingest_setProgress_("init", "Loading theme rules and feeds…");
+
   try {
     var themeRules = repo_getActiveThemeRules_();
     var feeds = repo_getActiveFeeds_();
@@ -516,11 +554,17 @@ function ingest_importRSS_(daysBack, opts) {
     var maxRuntimeMs = Number(opts.maxRuntimeMs || ING_CFG.INGEST_MAX_RUNTIME_MS || 0);
     var batchSize = Math.max(1, ING_CFG.INGEST_FETCH_BATCH_SIZE || 1);
 
+    var totalBatches = Math.ceil(feeds.length / batchSize);
+
     for (var start = 0; start < feeds.length; start += batchSize) {
       if (maxRuntimeMs && (Date.now() - t0) > maxRuntimeMs) {
         stats.stoppedEarly = true;
         break;
       }
+
+      var batchNum = Math.floor(start / batchSize) + 1;
+      ingest_setProgress_("feeds", "Fetching feeds (batch " + batchNum + "/" + totalBatches + ")… " +
+        stats.feedsProcessed + "/" + feeds.length + " processed, " + stats.imported + " matched so far");
 
       var batch = feeds.slice(start, start + batchSize).map(function (feedObj) {
         return {
@@ -738,11 +782,15 @@ function ingest_importRSS_(daysBack, opts) {
       });
     }
 
+    ingest_setProgress_("feeds_done", "Feeds loaded — " + stats.feedsProcessed + "/" + feeds.length +
+      " feeds processed, " + stats.entriesSeen + " entries seen, " + stats.imported + " matched");
+
     /* ── Phase 2: Enrich borderline articles by fetching full body text ── */
     if (pendingEnrich.length > 0 && ING_CFG.INGEST_ENRICH_BORDERLINE) {
       var budgetLeft = maxRuntimeMs ? maxRuntimeMs - (Date.now() - t0) : Infinity;
       var minBudget = Number(ING_CFG.INGEST_ENRICH_MIN_BUDGET_MS || 30000);
       if (budgetLeft > minBudget) {
+        ingest_setProgress_("enrich", "Enriching " + pendingEnrich.length + " borderline articles (fetching full text)…");
         try {
           var enrichResult = ingest_enrichBorderlineArticles_(pendingEnrich, themeRules, seenTitleKeys, t0, maxRuntimeMs);
           if (enrichResult.rows.length) {
@@ -762,6 +810,7 @@ function ingest_importRSS_(daysBack, opts) {
     }
 
     /* ── Write articles to sheet first (data safe before LLM phase) ── */
+    ingest_setProgress_("write", "Writing " + allRowsToWrite.length + " articles to sheet…");
     var writeResult = { count: 0, firstRow: -1 };
     if (allRowsToWrite.length) {
       writeResult = repo_appendRawArticles_(allRowsToWrite);
@@ -769,6 +818,7 @@ function ingest_importRSS_(daysBack, opts) {
 
     /* ── Phase 3: LLM relevance pre-filter (runs after write; deletes rejected rows) ── */
     if (allRowsToWrite.length > 0 && ING_CFG.INGEST_LLM_PREFILTER) {
+      ingest_setProgress_("llm_filter", "AI relevance pre-filter — scanning " + allRowsToWrite.length + " articles…");
       try {
         var filterResult = ingest_llmPrefilterArticles_(allRowsToWrite, t0, maxRuntimeMs);
         stats.llmPrefilterChecked = filterResult.checked;
@@ -787,6 +837,8 @@ function ingest_importRSS_(daysBack, opts) {
 
     var ms = Date.now() - t0;
     stats.runtimeMs = ms;
+    ingest_setProgress_("done", "Import complete — " + stats.imported + " articles from " +
+      stats.feedsProcessed + "/" + stats.feedsActive + " feeds (" + Math.round(ms / 1000) + "s)");
     return {
       ok: true,
       message: "RSS import complete: imported " + stats.imported + " articles from " +
@@ -801,6 +853,7 @@ function ingest_importRSS_(daysBack, opts) {
 
   } catch (err) {
     stats.runtimeMs = Date.now() - t0;
+    ingest_setProgress_("error", (err && err.message) ? err.message : String(err));
     return {
       ok: false,
       message: (err && err.message) ? err.message : String(err),
@@ -858,6 +911,13 @@ function ingest_buildExistingDedupSets_() {
  * to network-based resolution methods.
  * Returns the original URL if not a Google News wrapper or if resolution fails.
  */
+/**
+ * Resolve a Google News wrapper URL to the actual publisher URL.
+ * During ingest we ONLY use the fast offline base64 decode to avoid
+ * blowing the 6-min GAS execution budget on network calls.
+ * Network-based resolution (batchexecute, redirect hops) is deferred
+ * to report-time via resolveUrlIfGoogleNews_ in ReportLib.gs.
+ */
 function ingest_resolveGoogleNewsLink_(url) {
   if (!url) return url;
   var u = String(url).trim();
@@ -865,7 +925,7 @@ function ingest_resolveGoogleNewsLink_(url) {
   // Quick check: only process Google News wrapper URLs
   if (typeof isGoogleNewsWrapper_ !== "function" || !isGoogleNewsWrapper_(u)) return u;
 
-  // 1. Fast: base64 token decode (no network calls)
+  // Fast offline only: base64 token decode (no network calls)
   try {
     if (typeof extractGoogleNewsToken_ === "function" && typeof decodeGoogleNewsTokenToUrl_ === "function") {
       var token = extractGoogleNewsToken_(u);
@@ -878,33 +938,11 @@ function ingest_resolveGoogleNewsLink_(url) {
       }
     }
   } catch (e) {
-    // fall through to network methods
+    // fall through
   }
 
-  // 2. Network: batchexecute (2 HTTP requests — most reliable)
-  try {
-    if (typeof tryResolveGoogleNewsViaBatchexecute_ === "function") {
-      var viaBatch = tryResolveGoogleNewsViaBatchexecute_(u);
-      if (viaBatch && typeof isGoodResolvedPublisherUrl_ === "function" &&
-          isGoodResolvedPublisherUrl_(viaBatch)) {
-        return viaBatch;
-      }
-    }
-  } catch (e) {}
-
-  // 3. Redirect hops (capped at 3 for speed)
-  try {
-    if (typeof resolveByRedirectHops_ === "function") {
-      var byRedirect = resolveByRedirectHops_(u, 3);
-      if (byRedirect && byRedirect !== u &&
-          typeof isGoodResolvedPublisherUrl_ === "function" &&
-          isGoodResolvedPublisherUrl_(byRedirect)) {
-        return byRedirect;
-      }
-    }
-  } catch (e) {}
-
-  // Could not resolve — return original URL
+  // Network resolution skipped during ingest for performance.
+  // Return original URL — will be resolved at report/display time.
   return u;
 }
 

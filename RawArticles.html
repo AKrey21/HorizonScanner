@@ -1218,7 +1218,8 @@
 
   let rawState = {
     rpcSeq: 0,
-    ingestTicker: null,
+    ingestPolling: false,
+    ingestStartTs: 0,
 
     boot: null,
     allRows: [],
@@ -2543,10 +2544,17 @@
         raw_notice("busy", "⏳ Fresh search step 2/3…\nImporting RSS from the last 7 days.");
         R("raw-lastRefresh").textContent = "Fresh search step 2/3…";
 
+        // Start progress polling for the import step
+        rawState.ingestStartTs = Date.now();
+        rawState.ingestPolling = true;
+        setTimeout(raw_pollIngestProgress_, 1200);
+
         raw_runRpc(
           "Fresh search step 2/3 (import)",
           (gs) => gs.ui_importRSS_7days_v2(),
           (importRes) => {
+            rawState.ingestPolling = false;
+
             if (!importRes || importRes.ok !== true) {
               raw_setBusyUI(false);
               raw_notice("err", "❌ Fresh search failed during import.\n\nFULL RESPONSE:\n" + JSON.stringify(importRes, null, 2));
@@ -2644,6 +2652,7 @@ AI scoring: ${llm.message || llm.status || "done"}`
 
           },
           (err) => {
+            rawState.ingestPolling = false;
             raw_setBusyUI(false);
             const msg = err?.message || (typeof err === "string" ? err : JSON.stringify(err, null, 2));
             raw_notice("err", "❌ Fresh search RPC error (step 2/3):\n" + msg);
@@ -2699,18 +2708,54 @@ AI scoring: ${llm.message || llm.status || "done"}`
     );
   }
 
+  /* ── Ingest progress labels ── */
+  const INGEST_PHASE_LABELS_ = {
+    init:       "Loading feeds & rules",
+    feeds:      "Fetching feeds",
+    feeds_done: "Feeds loaded",
+    enrich:     "Enriching articles",
+    write:      "Writing to sheet",
+    llm_filter: "AI scanning",
+    done:       "Complete",
+    error:      "Error"
+  };
+
+  function raw_pollIngestProgress_() {
+    if (!rawState.ingestPolling) return;
+    google.script.run
+      .withSuccessHandler((prog) => {
+        if (!rawState.ingestPolling) return;
+        if (!prog || !prog.phase) {
+          setTimeout(raw_pollIngestProgress_, 1500);
+          return;
+        }
+        const label = INGEST_PHASE_LABELS_[prog.phase] || prog.phase;
+        const secs = Math.round((Date.now() - rawState.ingestStartTs) / 1000);
+        const detail = prog.detail ? `\n${prog.detail}` : "";
+        raw_notice("busy", `⏳ ${label}… (${secs}s)${detail}`);
+        R("raw-lastRefresh").textContent = `${label}… ${secs}s`;
+        if (prog.phase !== "done" && prog.phase !== "error") {
+          setTimeout(raw_pollIngestProgress_, 1500);
+        }
+      })
+      .withFailureHandler(() => {
+        if (!rawState.ingestPolling) return;
+        setTimeout(raw_pollIngestProgress_, 2000);
+      })
+      .ui_getIngestProgress_v1();
+  }
+
   function raw_importRss(rangeOverride) {
     const range = String(rangeOverride || "7").trim();
     raw_setBusyUI(true);
 
     const startTs = Date.now();
-    raw_notice("busy", "⏳ Ingesting RSS…\n(We will update when server responds.)");
+    rawState.ingestStartTs = startTs;
+    raw_notice("busy", "⏳ Starting RSS ingest…");
 
-    clearInterval(rawState.ingestTicker);
-    rawState.ingestTicker = setInterval(() => {
-      const secs = Math.round((Date.now() - startTs)/1000);
-      R("raw-lastRefresh").textContent = `Ingesting… ${secs}s`;
-    }, 1000);
+    // Start progress polling
+    rawState.ingestPolling = true;
+    setTimeout(raw_pollIngestProgress_, 1200);
 
     raw_runRpc(
       "Ingesting RSS",
@@ -2722,8 +2767,7 @@ AI scoring: ${llm.message || llm.status || "done"}`
         else gs.ui_importRSS_7days_v2();
       },
       (res) => {
-        clearInterval(rawState.ingestTicker);
-        rawState.ingestTicker = null;
+        rawState.ingestPolling = false;
         raw_setBusyUI(false);
 
         if (!res || res.ok !== true) {
@@ -2769,8 +2813,7 @@ AI scoring: ${llm.message || llm.status || "done"}`
         raw_bootstrap();
       },
       (err) => {
-        clearInterval(rawState.ingestTicker);
-        rawState.ingestTicker = null;
+        rawState.ingestPolling = false;
         raw_setBusyUI(false);
 
         const msg = err?.message || (typeof err === "string" ? err : JSON.stringify(err, null, 2));
