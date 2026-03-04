@@ -1530,6 +1530,8 @@
   }
 
   function raw_generateReportFromSelection(){
+    if (rawState.reportBusy) return;
+
     const linksText = raw_getSelectedLinksText();
     const lines = linksText.split("\n").map(v => v.trim()).filter(Boolean);
     if (lines.length < 3) {
@@ -1541,17 +1543,33 @@
     rawState.reportBusy = true;
     raw_updateSelectionSummary("Generating report preview from selected articles…");
 
+    // Clear previous preview so the user sees it refresh
+    var frame = R("raw-reportFrame");
+    if (frame) frame.srcdoc = "";
+
     google.script.run
-      .withSuccessHandler((html) => {
+      .withSuccessHandler(function(res) {
         rawState.reportBusy = false;
-        if (R("raw-reportFrame")) R("raw-reportFrame").srcdoc = String(html || "");
-        if (R("raw-reportPreviewPanel")) R("raw-reportPreviewPanel").open = true;
-        raw_notice("ok", "✅ Report preview generated from selected articles.");
-        raw_updateSelectionSummary("Report preview generated below.");
+        if (res && res.ok && res.html) {
+          if (R("raw-reportFrame")) R("raw-reportFrame").srcdoc = String(res.html);
+          if (R("raw-reportPreviewPanel")) R("raw-reportPreviewPanel").open = true;
+          raw_notice("ok", "✅ Report preview generated from selected articles.");
+          raw_updateSelectionSummary("Report preview generated below.");
+        } else if (res && !res.ok) {
+          raw_notice("err", "❌ Report generation failed:\n" + (res.message || "Unknown error"));
+          raw_updateSelectionSummary("Report generation failed.");
+        } else {
+          // Legacy fallback: plain HTML string return
+          var html = (typeof res === "string") ? res : String(res || "");
+          if (R("raw-reportFrame")) R("raw-reportFrame").srcdoc = html;
+          if (R("raw-reportPreviewPanel")) R("raw-reportPreviewPanel").open = true;
+          raw_notice("ok", "✅ Report preview generated from selected articles.");
+          raw_updateSelectionSummary("Report preview generated below.");
+        }
       })
-      .withFailureHandler((err) => {
+      .withFailureHandler(function(err) {
         rawState.reportBusy = false;
-        const msg = err?.message || String(err || "Unknown error");
+        var msg = err?.message || String(err || "Unknown error");
         raw_notice("err", "❌ Report generation failed:\n" + msg);
         raw_updateSelectionSummary("Report generation failed.");
       })
