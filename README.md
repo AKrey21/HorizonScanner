@@ -15,10 +15,20 @@ A Google Apps Script system for RSS-based horizon-scanning of workforce and work
    - [LLM Scoring & Ranking](#4-llm-scoring--ranking)
    - [Browsing & Filtering Articles](#5-browsing--filtering-articles)
    - [Report Generation](#6-report-generation)
-4. [AI Provider Configuration](#ai-provider-configuration)
-5. [Daily Ingest Trigger](#daily-ingest-trigger)
-6. [Spreadsheet Layout](#spreadsheet-layout)
-7. [Troubleshooting](#troubleshooting)
+4. [How LLM Scoring Works](#how-llm-scoring-works)
+   - [Scoring Dimensions](#scoring-dimensions)
+   - [Gate Conditions](#gate-conditions)
+   - [Recommendation Thresholds](#recommendation-thresholds)
+   - [Full vs Score-Only Mode](#full-vs-score-only-mode)
+   - [Ingest Pre-Filter](#ingest-pre-filter)
+5. [Customizing Scoring](#customizing-scoring)
+   - [Custom Prompts](#custom-prompts)
+   - [ScoringConfig Sheet](#scoringconfig-sheet)
+   - [PromptConfig Sheet](#promptconfig-sheet)
+6. [AI Provider Configuration](#ai-provider-configuration)
+7. [Daily Ingest Trigger](#daily-ingest-trigger)
+8. [Spreadsheet Layout](#spreadsheet-layout)
+9. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -223,6 +233,117 @@ The report builder is integrated into the **All Articles** tab.
 The system also checks for pre-approved articles from:
 - The LLM scoring cache (articles marked as "publish")
 - The Weekly Picks sheet (manually curated fallback)
+
+---
+
+## How LLM Scoring Works
+
+Each article is evaluated by the AI against editorial criteria designed for horizon-scanning of international workforce and workplace policy news. The system uses a gate-then-score approach: articles must first pass a set of gate conditions, then receive a numeric score across multiple dimensions.
+
+### Scoring Dimensions
+
+Articles are scored on 6 dimensions that sum to a maximum of 100 points:
+
+| Dimension | Max Score | What it measures |
+| --- | --- | --- |
+| **International Learning** | 20 | Transferable programmes, schemes, or policies from other economies |
+| **Novelty & Trends** | 25 | Genuinely new trends, models, or emerging issues (scores low for well-trodden ground) |
+| **Thought Leadership** | 15 | Innovative original analysis or fresh perspective |
+| **Research & Evidence** | 20 | Substantial, credible research findings |
+| **Comparative Insights** | 10 | Meaningful cross-country or cross-sector comparison |
+| **Source Credibility** | 10 | Reliability and authority of the source |
+
+### Gate Conditions
+
+An article must pass **all** of these gate checks before it can receive a "publish" or "maybe" recommendation:
+
+1. **Topic relevance >= 2** (on a 0–3 scale where 0 = unrelated, 1 = tangential, 2 = clearly relevant, 3 = strongly central).
+2. **Not primarily unrelated content** — filters out politics, celebrity gossip, stock/earnings-only reports, and generic self-help.
+3. **Has substance** — at least one of: actionable policy lever, credible evidence, genuine insight, or clear policy implication.
+4. **AI articles must have workforce implications** — AI/tech articles are only kept if they include concrete workforce, workplace, or policy implications (not just product announcements or hype).
+5. **Not primarily Singapore domestic news** — the scanner seeks international/overseas articles. Singapore-focused domestic announcements fail this gate. Exception: articles comparing Singapore with other countries as part of broader international analysis may pass.
+
+If any gate fails, the article is automatically recommended as "skip" regardless of its dimension scores.
+
+### Recommendation Thresholds
+
+| Recommendation | Condition |
+| --- | --- |
+| **publish** | All gates pass AND (score >= 65, OR any single dimension is outstanding — near its maximum) |
+| **maybe** | All gates pass AND score is 45–64 |
+| **skip** | Any gate fails, OR score is below 45 |
+
+Score ranges at a glance:
+- **65–100**: Strong relevance. Recommended for the weekly report.
+- **45–64**: Moderate relevance. Worth a second look.
+- **0–44**: Below threshold. Filtered out.
+
+### Full vs Score-Only Mode
+
+The system has two scoring modes:
+
+**Full mode** (used for detailed ranking in the All Articles tab):
+- Returns all 6 dimension scores, gate results, article type classification, an 80–90 word summary with bolded key phrases, relevance statement, and up to 5 bullet-point reasons for the score.
+- Sends up to 6,000 characters of article text to the AI.
+
+**Score-only mode** (used for fast pre-filtering during ingestion):
+- Returns only `gate_pass`, `final_score`, `recommendation`, and `article_type`.
+- Sends up to 1,200 characters of article text.
+- Much faster — used to quickly weed out irrelevant articles before they reach the full scoring pipeline.
+
+### Ingest Pre-Filter
+
+During article ingestion, an optional early gate check runs **before** full scoring. The AI is asked a simple YES/NO question: does this article relate to workforce, workplace, employment, labour policy, skills, industrial relations, occupational safety, or labour market trends?
+
+This catches cases where keyword matching produces false positives — for example, "training" in a sports context, or "union" referring to a political union rather than a trade union.
+
+The pre-filter **fails open**: if the AI errors out or times out, all articles in the batch are kept. This conservative approach ensures no relevant articles are accidentally dropped.
+
+---
+
+## Customizing Scoring
+
+### Custom Prompts
+
+The **All Articles** tab has an **"LLM debug prompt tools"** collapsible panel where you can override the scoring prompt for a given run. For example, you might add:
+
+> "Focus especially on wage policy and minimum wage developments this week."
+
+This appended instruction biases the AI toward your current editorial priorities without changing the underlying scoring dimensions. Click **"Use default prompt"** to reset to the standard editorial criteria.
+
+### ScoringConfig Sheet
+
+The **ScoringConfig** sheet holds a JSON configuration that controls keyword-based weighting across 12 groups:
+
+| Group | Default Weight | What it covers |
+| --- | --- | --- |
+| policy | 3 | Bills, acts, regulations, guidelines, frameworks |
+| programme | 2 | Grants, schemes, pilots, initiatives |
+| leadership | 2 | Leadership and agency signals |
+| labourMarket | 2 | Wages, jobs, hiring, layoffs, unemployment |
+| skills | 2 | Training, reskilling, upskilling |
+| industrialRelations | 2 | Unions, collective bargaining, industrial action |
+| evidence | 2 | Research, surveys, studies |
+| institutions | 1 | Mentions of ILO, OECD, World Bank, etc. |
+| emergingTrends | 2 | Automation, gig work, hybrid work, future of work |
+| foresight | 3 | Forecasts, scenarios, long-range planning |
+| aiContext | 1 | AI/GenAI mentions (kept low to avoid hype bias) |
+| keywordDensity | 1 | Raw keyword count (kept low — substance over repetition) |
+
+The config also includes:
+- **topN**: Maximum articles to return (default 15)
+- **minScore**: Minimum score threshold (default 8)
+- **capPerTheme / capPerPOI / capPerSource**: Limits to ensure diversity in results (defaults: 3 / 3 / 2)
+
+You can edit this JSON directly in the ScoringConfig sheet, or use the AI-generated config feature in the Settings tab — describe your editorial priorities in plain language and the system generates a matching configuration.
+
+### PromptConfig Sheet
+
+The **PromptConfig** sheet provides two customization fields:
+- **A2 (persona)**: The editorial voice or perspective the AI should adopt when scoring.
+- **B2 (weekly_instructions)**: Specific focus areas or priorities for the current week.
+
+These fields let you steer the AI's editorial judgment without modifying code.
 
 ---
 
