@@ -659,7 +659,7 @@ function ingest_importRSS_(daysBack, opts) {
           entries.forEach(function (entry) {
             stats.entriesSeen++;
 
-            var title = ingest_getChildTextAny_(entry, ["title"]);
+            var title = decodeXmlEntities_(ingest_getChildTextAny_(entry, ["title"]));
             var rawLink = ingest_getEntryLink_(entry);
 
             // Resolve Google News wrapper URLs to actual publisher URLs for dedup
