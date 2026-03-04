@@ -357,8 +357,18 @@ function scrapePublisherFromWrapperHtml_(u) {
       if (isGoodResolvedPublisherUrl_(candidate)) return candidate;
     }
 
+    // Prefer URLs from <a href="..."> tags — these are actual links, not namespace URIs
+    const aHrefs = body.match(/<a[^>]+href=["'](https?:\/\/[^"']+)["']/gi) || [];
+    for (let i = 0; i < aHrefs.length; i++) {
+      const hm = aHrefs[i].match(/href=["'](https?:\/\/[^"']+)["']/i);
+      if (hm && hm[1] && isGoodResolvedPublisherUrl_(hm[1])) return hm[1];
+    }
+
+    // Last resort: scan all URLs, but skip xmlns/namespace patterns
     const all = body.match(/https?:\/\/[^"' <>\]]+/g) || [];
-    const publisher = all.find(isGoodResolvedPublisherUrl_);
+    const publisher = all.find(function (href) {
+      return isGoodResolvedPublisherUrl_(href) && !isNamespaceOrSpecUrl_(href);
+    });
     return publisher || "";
   } catch (e) {
     return "";
@@ -400,7 +410,34 @@ function isGoodResolvedPublisherUrl_(u) {
   // Exclude these only for resolver candidate selection (not for accepting input links).
   if (s.includes("fonts.googleapis.com") || s.includes("fonts.gstatic.com")) return false;
 
+  // W3C namespace / spec URLs (SVG, XHTML, MathML etc.) appear in HTML attributes
+  // like xmlns="http://www.w3.org/2000/svg" and must never be treated as publisher URLs.
+  if (s.includes("w3.org")) return false;
+  if (s.includes("schema.org")) return false;
+  if (s.includes("purl.org")) return false;
+  if (s.includes("ogp.me")) return false;
+  if (s.includes("xmlns.com")) return false;
+
+  // Other common non-article domains found in Google News wrapper pages
+  if (s.includes("googleapis.com")) return false;
+  if (s.includes("accounts.google.com")) return false;
+  if (s.includes("play.google.com")) return false;
+  if (s.includes("support.google.com")) return false;
+  if (s.includes("policies.google.com")) return false;
+
   return true;
+}
+
+function isNamespaceOrSpecUrl_(u) {
+  var s = String(u || "").toLowerCase();
+  return (
+    s.includes("w3.org") ||
+    s.includes("schema.org") ||
+    s.includes("purl.org") ||
+    s.includes("ogp.me") ||
+    s.includes("xmlns.com") ||
+    s.includes("rdfs.org")
+  );
 }
 
 function isBadPublisherCandidate_(u) {
