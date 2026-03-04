@@ -18,22 +18,17 @@ const MAX_REPORT_LINKS = 5;
  * ========================================================================= */
 
 function ui_generateFuturescanReportFromLinks(linksText) {
-  try {
-    const includePdf = (typeof ENABLE_PDF_GENERATION !== "undefined")
-      ? !!ENABLE_PDF_GENERATION
-      : false;
+  const includePdf = (typeof ENABLE_PDF_GENERATION !== "undefined")
+    ? !!ENABLE_PDF_GENERATION
+    : false;
 
-    const topics = rpt_buildTopicsFromLinks_(linksText, {
-      includePdf
-    });
+  const topics = rpt_buildTopicsFromLinks_(linksText, {
+    includePdf
+  });
 
-    const weekLabel = rpt_getWeekOfMondayLabel_(new Date());
+  const weekLabel = rpt_getWeekOfMondayLabel_(new Date());
 
-    return { ok: true, html: buildFuturescansPreviewHtml_(topics, weekLabel) };
-  } catch (e) {
-    Logger.log("ui_generateFuturescanReportFromLinks error: " + (e && e.message ? e.message : e));
-    return { ok: false, message: String(e && e.message ? e.message : e) };
-  }
+  return buildFuturescansPreviewHtml_(topics, weekLabel);
 }
 
 

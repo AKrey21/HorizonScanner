@@ -67,35 +67,6 @@ function safeDateMs_(v) {
   return isNaN(t) ? 0 : t;
 }
 
-/* ========= Shared HTML/XML entity decoder =========
- * Handles named entities (&amp; &lt; &gt; &quot; &apos; etc.),
- * decimal numeric (&#39;), and hex numeric (&#x27;) character references.
- * Used to clean titles from RSS CDATA sections where XmlService.getText()
- * returns literal entity strings like &#x27; instead of decoded characters.
- */
-function decodeXmlEntities_(s) {
-  if (!s) return "";
-  var NAMED = {
-    amp: "&", lt: "<", gt: ">", quot: '"', apos: "'",
-    nbsp: "\u00A0", ndash: "\u2013", mdash: "\u2014",
-    lsquo: "\u2018", rsquo: "\u2019", ldquo: "\u201C", rdquo: "\u201D"
-  };
-  return String(s).replace(/&(#x?[0-9a-fA-F]+|[a-zA-Z]+);/g, function(match, entity) {
-    if (entity.charAt(0) === "#") {
-      var code;
-      if (entity.charAt(1) === "x" || entity.charAt(1) === "X") {
-        code = parseInt(entity.substring(2), 16);
-      } else {
-        code = parseInt(entity.substring(1), 10);
-      }
-      if (!isNaN(code) && code > 0) return String.fromCharCode(code);
-      return match;
-    }
-    var lower = entity.toLowerCase();
-    return NAMED[lower] !== undefined ? NAMED[lower] : match;
-  });
-}
-
 /* ========= Shared safe JSON parser ========= */
 function safeParseJsonObject_(text) {
   if (!text) return null;
