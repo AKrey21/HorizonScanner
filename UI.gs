@@ -602,6 +602,42 @@ function ui_addCustomArticle_v1(opts) {
 }
 
 /**
+ * Toggle carry-over flag on one or more articles.
+ * payload: { rows: [{id: <rowNo>, carryOver: <bool>}] }
+ */
+function ui_setArticleCarryOver_v1(payload) {
+  try {
+    var edits = (payload && payload.rows) || [];
+    if (!edits.length) return { ok: false, message: "No rows specified." };
+
+    var ss = getSpreadsheet_();
+    var sh = ss.getSheetByName(getRawArticlesSheetName_());
+    if (!sh) return { ok: false, message: "Raw Articles sheet not found." };
+
+    var lastCol = Math.max(8, sh.getLastColumn());
+    var headers = sh.getRange(1, 1, 1, lastCol).getValues()[0];
+    var hmap = headerMap_(headers);
+    var coCol = hmap["carry over"] || hmap["carryover"] || 0;
+
+    // If the column doesn't exist yet, add it
+    if (!coCol) {
+      coCol = lastCol + 1;
+      sh.getRange(1, coCol).setValue("Carry Over");
+    }
+
+    edits.forEach(function(edit) {
+      var rowNo = Number(edit.id || 0);
+      if (rowNo < 2) return;
+      sh.getRange(rowNo, coCol).setValue(edit.carryOver ? "TRUE" : "");
+    });
+
+    return { ok: true, updated: edits.length };
+  } catch (err) {
+    return { ok: false, message: err?.message || String(err) };
+  }
+}
+
+/**
  * NEW endpoint for revamped UI:
  * - returns rows as objects (title/link/date/source/theme/poi/keywords)
  * - returns facets (themes/pois/sources/keywords) with counts
@@ -684,6 +720,7 @@ function ui_getRawArticles_bootstrap_v1() {
       theme:    findCol(["theme"]),
       poi:      findCol(["point of interest", "poi", "point_of_interest"]),
       keywords: findCol(["matching keywords", "keywords", "matching_keyword"]),
+      carryOver: findCol(["carry over", "carryover", "carry_over"]),
       llmScore: findCol(["llm score", "llm_score"]),
       llmRecommendation: findCol(["llm recommendation", "llm_recommendation", "publish recommendation", "publish_recommendation"]),
       llmSummary: findCol(["llm summary", "llm_summary"]),
@@ -788,6 +825,9 @@ function ui_getRawArticles_bootstrap_v1() {
 
       const isCustom = source.toLowerCase() === "custom";
 
+      const carryOverRaw = (idx.carryOver >= 0) ? r[idx.carryOver] : "";
+      const carryOver = carryOverRaw === true || carryOverRaw === "TRUE" || String(carryOverRaw).trim().toLowerCase() === "true";
+
       return {
         id: rowNo,
         title,
@@ -807,7 +847,8 @@ function ui_getRawArticles_bootstrap_v1() {
         llmSummary,
         llmReasons,
         isCustom,
-        searchText: (title + " " + link + " " + source + " " + theme + " " + poi + " " + kwS + " " + llmRecommendation + " " + llmSummary + " " + llmReasons.join(" ")).toLowerCase()
+        carryOver,
+        searchText: (title + " " + link + " " + source + " " + theme + " " + poi + " " + kwS + " " + llmRecommendation + " " + llmSummary + " " + llmReasons.join(" ") + (carryOver ? " carryover" : "")).toLowerCase()
       };
     });
 
