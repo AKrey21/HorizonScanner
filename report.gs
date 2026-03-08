@@ -13,6 +13,10 @@
 // Optional: cap the number of links processed (kept at 5)
 const MAX_REPORT_LINKS = 5;
 
+// Cache key for topics built during preview (reused by email builder)
+const RPT_TOPICS_CACHE_KEY_ = "RPT_TOPICS_CACHE_V1";
+const RPT_TOPICS_CACHE_TTL_ = 600; // 10 minutes
+
 /* =========================================================================
  * UI: Generate preview HTML (your existing report blocks)
  * ========================================================================= */
@@ -25,6 +29,9 @@ function ui_generateFuturescanReportFromLinks(linksText) {
   const topics = rpt_buildTopicsFromLinks_(linksText, {
     includePdf
   });
+
+  // Cache topics so the email builder can reuse them (avoids re-fetching)
+  rpt_cacheTopics_(linksText, topics);
 
   const weekLabel = rpt_getWeekOfMondayLabel_(new Date());
 
@@ -179,7 +186,9 @@ function rpt_isLlmRecommended_(llm) { return isLlmRecommended_(llm); }
  * ========================================================================= */
 
 function ui_buildOutlookEmlFromLinks_v1(linksText) {
-  const topics = rpt_buildTopicsFromLinks_(linksText, { includePdf: false });
+  // Reuse topics from preview cache to avoid re-fetching articles & re-resolving Google News URLs
+  const topics = rpt_getCachedTopics_(linksText) ||
+    rpt_buildTopicsFromLinks_(linksText, { includePdf: false });
 
   const weekLabel = rpt_getWeekOfMondayLabel_(new Date());
   const subject = `FutureScans@MOM: Week of ${weekLabel}`;
@@ -207,7 +216,9 @@ function ui_buildOutlookEmlFromLinks_v1(linksText) {
  * ========================================================================= */
 
 function ui_buildOutlookEmlFromLinks_v2(linksText) {
-  const topics = rpt_buildTopicsFromLinks_(linksText, { includePdf: false });
+  // Reuse topics from preview cache to avoid re-fetching articles & re-resolving Google News URLs
+  const topics = rpt_getCachedTopics_(linksText) ||
+    rpt_buildTopicsFromLinks_(linksText, { includePdf: false });
 
   const weekLabel = rpt_getWeekOfMondayLabel_(new Date());
   const subject = `FutureScans@MOM: Week of ${weekLabel}`;
@@ -268,6 +279,48 @@ function rpt_getWeekOfMondayLabel_(dateValue) {
   const tz = Session.getScriptTimeZone();
   const monday = rpt_startOfWeekMonday_(dateValue, tz);
   return Utilities.formatDate(monday, tz, "dd MMM yyyy");
+}
+
+/* =========================================================================
+ * Topic caching: preview → email reuse
+ * Avoids re-fetching articles, re-resolving Google News URLs, and
+ * re-generating AI summaries when the user downloads the email right
+ * after previewing.
+ * ========================================================================= */
+
+function rpt_topicsCacheFingerprint_(linksText) {
+  const lines = (linksText || "")
+    .split("\n")
+    .map(function(s) { return String(s || "").trim(); })
+    .filter(Boolean)
+    .sort();
+  return lines.join("|");
+}
+
+function rpt_cacheTopics_(linksText, topics) {
+  try {
+    var fingerprint = rpt_topicsCacheFingerprint_(linksText);
+    var payload = JSON.stringify({ fp: fingerprint, topics: topics });
+    CacheService.getScriptCache().put(RPT_TOPICS_CACHE_KEY_, payload, RPT_TOPICS_CACHE_TTL_);
+  } catch (e) {
+    Logger.log("[RPT CACHE] Failed to cache topics: " + e);
+  }
+}
+
+function rpt_getCachedTopics_(linksText) {
+  try {
+    var raw = CacheService.getScriptCache().get(RPT_TOPICS_CACHE_KEY_);
+    if (!raw) return null;
+    var cached = JSON.parse(raw);
+    var fingerprint = rpt_topicsCacheFingerprint_(linksText);
+    if (cached.fp === fingerprint && Array.isArray(cached.topics) && cached.topics.length) {
+      Logger.log("[RPT CACHE] Reusing " + cached.topics.length + " cached topics from preview.");
+      return cached.topics;
+    }
+  } catch (e) {
+    Logger.log("[RPT CACHE] Failed to read topic cache: " + e);
+  }
+  return null;
 }
 
 function rpt_startOfWeekMonday_(dateValue, tz) {
