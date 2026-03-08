@@ -25,7 +25,7 @@ Config.gs ─── shared constants, helpers (normalizeLink_, headerMap_, isLlm
      ├── FeedDiscovery.gs ─── Auto-discover RSS feeds from homepage URLs (HTML parsing + AI suggestion)
      │     └── depends on: AIService.gs
      │
-     ├── StorageRepo_Sheets.gs ─── Sheet I/O abstraction (read/write Raw Articles, RSS Feeds, ThemeRules)
+     ├── StorageRepo_Sheets.gs ─── Sheet I/O abstraction (read/write Raw Articles, RSS Feeds, ThemeRules, Article Repository)
      │
      ├── AIService.gs ─── Provider-agnostic AI caller (Gemini/OpenAI) + scoring config generator
      │
@@ -41,11 +41,11 @@ Config.gs ─── shared constants, helpers (normalizeLink_, headerMap_, isLlm
      │
      ├── pdf.gs ─── Offline PDF generation (replica/reader modes, image inlining, paywall detection)
      │
-     ├── report.gs ─── UI entry points for report generation + approved picks resolution
+     ├── report.gs ─── UI entry points for report generation + approved picks resolution + topic caching
      │     └── depends on: ReportLib.gs, Email.gs, pdf.gs
      │
-     └── UI.gs ─── Web app backend (doGet, RSS/ThemeRules/RawArticles/AI-settings APIs)
-           └── HTML templates: index.html, RawArticles.html, RSSFeeds.html, ThemeRules.html
+     └── UI.gs ─── Web app backend (doGet, RSS/ThemeRules/RawArticles/ArticleRepo/AI-settings APIs)
+           └── HTML templates: index.html, RawArticles.html, RSSFeeds.html, ThemeRules.html, ArticleRepository.html
 ```
 
 ## Sheet Column Layouts (Google Sheets as database)
@@ -80,6 +80,25 @@ Config.gs ─── shared constants, helpers (normalizeLink_, headerMap_, isLlm
 | D | Active | boolean |
 | E | Exclude Keywords | comma/semicolon/newline-separated |
 
+### Article Repository (header row 1, data from row 2)
+| Col | Header | Type |
+|-----|--------|------|
+| A | Title | string |
+| B | Link | URL |
+| C | Published Date | date |
+| D | Source | string |
+| E | Theme | string |
+| F | Point of Interest | string |
+| G | Section Title | string |
+| H | LLM Summary | string |
+| I | Relevance | string |
+| J | LLM Score | number |
+| K | Report Week | string |
+| L | Date Sent | date |
+| M | Tags | string |
+| N | Notes | string |
+| O | PDF File ID | string |
+
 ### Other Sheets
 | Sheet | Purpose |
 |-------|---------|
@@ -90,15 +109,17 @@ Config.gs ─── shared constants, helpers (normalizeLink_, headerMap_, isLlm
 | `Raw LLM Rank Progress` | Batch scoring progress state |
 | `Raw LLM Rank Meta` | Metadata for LLM rank cache |
 | `Feed Discovery` | A:URL B:SourceName C:Notes D:Status E:FoundFeeds |
+| `Article Repository` | Archived articles from sent reports (see StorageRepo_Sheets.gs) |
 
 ## Function Index by File
 
-### Config.gs (84 lines) — Shared constants & helpers
+### Config.gs (85 lines) — Shared constants & helpers
 ```
 const CONTROL_SHEET = "ThemeRules"
 const FEEDS_SHEET   = "RSS Feeds"
 const RAW_SHEET     = "Raw Articles"
 const PICKS_SHEET   = "Weekly Picks"
+const REPO_SHEET    = "Article Repository"
 const INGEST_ALL_ARTICLES = false
 const INGEST_PRUNE_DAYS = 14
 
@@ -156,7 +177,7 @@ extractFirstJsonObject_(text) → object|null
 isValidRegex_(pattern) → bool
 ```
 
-### StorageRepo_Sheets.gs (254 lines) — Sheet I/O abstraction
+### StorageRepo_Sheets.gs (505 lines) — Sheet I/O abstraction
 ```
 repo_getSheetOrThrow_(name) → Sheet            // throws if sheet missing
 repo_getOrCreateSheet_(name) → Sheet           // creates sheet if missing
@@ -177,6 +198,18 @@ repo_getActiveFeeds_() → [{url, active, sourceName, tags, notes}]
 repo_getFeedsColumnMap_(sh) → {source, url, tags, notes, active}  // header-aware column mapping
 repo_getFeedsMaxCol_(map) → number             // max column index from feed column map
 repo_normalizeFeedHeader_(value) → string      // normalize feed header for flexible mapping
+
+// Article Repository (archived articles from sent reports)
+repo_getRepoSheetName_() → string              // returns REPO_SHEET constant
+var REPO_HEADER_ = [...]                       // 15-column header: Title, Link, Published Date, Source, Theme, POI, Section Title, LLM Summary, Relevance, LLM Score, Report Week, Date Sent, Tags, Notes, PDF File ID
+repo_ensureRepoHeader_(sh)                     // ensures header row exists
+repo_appendRepoArticles_(rows) → {count}       // append rows to Article Repository sheet
+repo_getRepoArticleLinks_() → Set              // all links from col B as Set for dedup
+repo_stripHtml_(html) → string                 // strip HTML tags for plain-text storage
+repo_enrichTopicFromRawSheet_(articleUrl) → {theme, poi, publishedDate, llmScore}  // look up article in Raw Articles
+repo_getOrCreateThemeFolder_(parentFolder, theme) → Folder  // Drive folder management
+repo_savePdfToArchive_(pdfBlob, title, theme, publishedDate) → {fileId, fileUrl}  // save PDF to Drive archive
+repo_archiveTopicsToRepo_(topics, weekLabel, attachments) → {archived}  // main archival function after email generation
 
 // Theme Rules
 repo_getActiveThemeRules_() → [{theme, poi, keywords[], keywordRegexes[], excludeKeywords[], excludeRegexes[]}]
@@ -361,7 +394,7 @@ getAttr_(tag, attrName) → string
 deriveSourceName_(homepage) → string
 ```
 
-### ReportLib.gs (884 lines) — Report generation helpers
+### ReportLib.gs (888 lines) — Report generation helpers
 ```
 rpt_buildTopicsFromLinks_(linksText, opts) → [{topicNo, title, relevance20, summaryHtml, imageUrl, pdfUrl, articleUrl, sectionTitle}]
 rpt_parseLinks_(linksText) → string[]           // parses newline/comma-separated URLs
@@ -383,6 +416,7 @@ resolveByRedirectHops_(startUrl, maxHops) → string
 isGoodPublisherCandidate_(u) → bool             // validate publisher URL candidate
 isGoodResolvedPublisherUrl_(u) → bool           // stricter validation for resolved URL
 isNamespaceOrSpecUrl_(u) → bool                 // detect W3C/schema.org namespace URLs
+isBadPublisherCandidate_(u) → bool             // detect Google infra/tracking/ad URLs to exclude
 absolutizeUrl_(base, maybeRelative) → string
 decodeHtmlEntities_(s) → string
 
@@ -522,8 +556,12 @@ pdf_maybeSave_(pdfBlob, pdfName, title, siteName)
 ui_makeArticlePdfFromUrl_v2(url) → {ok, fileId, pdfName, downloadUrl}
 ```
 
-### report.gs (272 lines) — Report UI entry points
+### report.gs (333 lines) — Report UI entry points
 ```
+const MAX_REPORT_LINKS = 5                      // max articles in report
+const RPT_TOPICS_CACHE_KEY_ = "RPT_TOPICS_CACHE_V1"
+const RPT_TOPICS_CACHE_TTL_ = 600               // 10 minutes
+
 // UI endpoints (called from RawArticles.html)
 ui_generateFuturescanReportFromLinks(linksText) → {ok, html}
 ui_buildOutlookEmlFromLinks_v1(linksText) → {ok, fileId, fileName, downloadUrl}
@@ -545,9 +583,14 @@ rpt_isLlmRecommended_(l) → isLlmRecommended_(l)
 ui_debugBanner_v2() → {ok, ...}                 // debug banner image
 rpt_getWeekOfMondayLabel_(dateValue) → string   // "Week of Mon DD, YYYY"
 rpt_startOfWeekMonday_(dateValue, tz) → Date    // Monday start of week
+
+// Topic caching (preview → email reuse)
+rpt_topicsCacheFingerprint_(linksText) → string // sorted URL fingerprint for cache key
+rpt_cacheTopics_(linksText, topics)             // store topics in CacheService
+rpt_getCachedTopics_(linksText) → topics|null   // retrieve cached topics if fingerprint matches
 ```
 
-### UI.gs (1534 lines) — Web app backend
+### UI.gs (1828 lines) — Web app backend
 ```
 const SPREADSHEET_ID = "1TZ6QknTE3LLQtn34UrzOYRHOakZG_QlhyGtruooNGW4"
 const THEME_RULES_START_ROW = 5
@@ -594,6 +637,13 @@ ui_deleteFeed_v1(row)
 ui_getRawArticles_v4(opts) → {rows[], facets}
 ui_getRawArticles_bootstrap_v1() → {rows[], facets, ...}  // full bootstrap with all metadata
 ui_addCustomArticle_v1(opts) → {ok, row}        // opts: {url, theme?, poi?, keywords?}
+ui_setArticleCarryOver_v1(payload) → {ok, updated}  // toggle carry-over flag; payload: {rows: [{id, carryOver}]}
+
+// Article Repository API
+ui_getRepoArticles_v1() → {rows[], facets, meta}  // bootstrap load for Article Repository tab
+ui_updateRepoArticle_v1(payload) → {ok}         // update tags/notes; payload: {rowIndex, tags?, notes?}
+ui_deleteRepoArticles_v1(payload) → {ok, removed}  // delete by row indices; payload: {rowIndices[]}
+ui_manualArchiveArticle_v1(payload) → {ok, ...}  // manually archive article by URL; payload: {url}
 
 // AI Settings
 ui_getAiSettings_v1() → {provider, model}
@@ -611,8 +661,11 @@ ui_maybePruneRawArticlesByRetention_()
 
 ## HTML Frontend → Backend API Map
 
-### RawArticles.html (2878 lines)
-Calls: `ui_getRawArticles_bootstrap_v1`, `ui_addCustomArticle_v1`, `ui_importRSS_daily_v1`, `ui_importRSS_7days_v2`, `ui_importRSS_14days_v1`, `ui_importRSS_30days_v2`, `ui_importRSS_all_v2`, `ui_getIngestProgress_v1`, `ui_resetRawArticlesForFreshSearch_v1`, `ui_pruneRawArticlesNow_v1`, `ui_runRawArticlesLlmRank_v2`, `ui_runRawArticleLlmThoughts_v1`, `ui_runDailyLlmScoringForNewArticles_v1`, `ui_rereadRescoreAllRawArticles_v1`, `ui_generateFuturescanReportFromLinks`, `ui_buildOutlookEmlFromLinks_v2`
+### RawArticles.html (2991 lines)
+Calls: `ui_getRawArticles_bootstrap_v1`, `ui_addCustomArticle_v1`, `ui_setArticleCarryOver_v1`, `ui_importRSS_daily_v1`, `ui_importRSS_7days_v2`, `ui_importRSS_14days_v1`, `ui_importRSS_30days_v2`, `ui_importRSS_all_v2`, `ui_getIngestProgress_v1`, `ui_resetRawArticlesForFreshSearch_v1`, `ui_pruneRawArticlesNow_v1`, `ui_runRawArticlesLlmRank_v2`, `ui_runRawArticleLlmThoughts_v1`, `ui_runDailyLlmScoringForNewArticles_v1`, `ui_rereadRescoreAllRawArticles_v1`, `ui_generateFuturescanReportFromLinks`, `ui_buildOutlookEmlFromLinks_v2`
+
+### ArticleRepository.html (562 lines)
+Calls: `ui_getRepoArticles_v1`, `ui_updateRepoArticle_v1`, `ui_deleteRepoArticles_v1`, `ui_manualArchiveArticle_v1`
 
 ### RSSFeeds.html (688 lines)
 Calls: `ui_getRssFeeds`, `ui_createRssFeedFromUrl`, `ui_addRssFeed`, `ui_testRssFeed`, `ui_saveRssFeeds`, `ui_deleteRssFeed`, `ui_deleteRssFeeds`, `ui_buildMomKeywordFeeds`, `ui_addBulkFeeds`
@@ -620,9 +673,9 @@ Calls: `ui_getRssFeeds`, `ui_createRssFeedFromUrl`, `ui_addRssFeed`, `ui_testRss
 ### ThemeRules.html (930 lines)
 Calls: `ui_getThemeRules`, `ui_getThemeRuleDropdowns`, `ui_getThemeDistribution`, `ui_saveThemeRules`, `ui_addThemeRule`
 
-### index.html (456 lines)
+### index.html (462 lines)
 Calls: `ui_getAiSettings_v1`, `ui_setAiSettings_v1`, `ui_getPromptDebug_v1`
-Includes RawArticles.html, ThemeRules.html, RSSFeeds.html via `<?!= include() ?>`
+Includes RawArticles.html, ThemeRules.html, RSSFeeds.html, ArticleRepository.html via `<?!= include() ?>`
 
 ### EmailTemplateBody.html (130 lines)
 Server-side template. Variables: `bannerSrc`, `weekOf`, `topics[]` (each: `sectionTitle`, `barColor`, `title`, `relevance20`, `summaryHtml`, `articleUrl`, `imgSrc`, `attachmentLabel`)
@@ -679,6 +732,7 @@ Server-side template. Variables: `bannerSrc`, `weekOf`, `topics[]` (each: `secti
 | `GEMINI_API_KEY` | Gemini API key | (required) |
 | `OPENAI_API_KEY` | OpenAI API key | (if using openai) |
 | `FS_BANNER_FILE_ID` | Drive file ID for email banner image | — |
+| `REPO_FOLDER_ID` | Drive folder ID for PDF archive | — |
 | `RAW_INGEST_LAST_RUN` | timestamp of last ingest | — |
 | `RAW_INGEST_LAST_STATUS` | ok/error | — |
 
