@@ -194,6 +194,213 @@ function repo_getFeedsMaxCol_(map) {
   return cols.length ? Math.max(...cols) : 5;
 }
 
+// --- ARTICLE REPOSITORY ---
+function repo_getRepoSheetName_() { return REPO_SHEET; }
+
+var REPO_HEADER_ = [
+  "Title", "Link", "Published Date", "Source", "Theme",
+  "Point of Interest", "Section Title", "LLM Summary", "Relevance",
+  "LLM Score", "Report Week", "Date Sent", "Tags", "Notes", "PDF File ID"
+];
+
+function repo_ensureRepoHeader_(sh) {
+  if (sh.getLastRow() >= 1) return;
+  sh.appendRow(REPO_HEADER_);
+}
+
+function repo_appendRepoArticles_(rows) {
+  if (!rows || !rows.length) return { count: 0 };
+  var sh = repo_getOrCreateSheet_(repo_getRepoSheetName_());
+  repo_ensureRepoHeader_(sh);
+  sh.getRange(sh.getLastRow() + 1, 1, rows.length, REPO_HEADER_.length).setValues(rows);
+  return { count: rows.length };
+}
+
+function repo_getRepoArticleLinks_() {
+  var ss = getSpreadsheet_();
+  var sh = ss.getSheetByName(repo_getRepoSheetName_());
+  if (!sh || sh.getLastRow() < 2) return new Set();
+  var values = sh.getRange(2, 2, sh.getLastRow() - 1, 1).getValues();
+  var linkSet = new Set();
+  values.forEach(function(r) {
+    var link = normalizeLink_(r[0]);
+    if (link) linkSet.add(link);
+  });
+  return linkSet;
+}
+
+/**
+ * Strip basic HTML tags for plain-text storage in the sheet.
+ */
+function repo_stripHtml_(html) {
+  return String(html || "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&#\d+;/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Look up a topic's URL in Raw Articles to get theme, POI, score, date.
+ */
+function repo_enrichTopicFromRawSheet_(articleUrl) {
+  var ss = getSpreadsheet_();
+  var sh = ss.getSheetByName(repo_getRawSheetName_());
+  if (!sh || sh.getLastRow() < 2) return {};
+
+  var lastCol = Math.max(7, sh.getLastColumn());
+  var headers = sh.getRange(1, 1, 1, lastCol).getValues()[0];
+  var hmap = headerMap_(headers);
+  var data = sh.getRange(2, 1, sh.getLastRow() - 1, lastCol).getValues();
+
+  var normUrl = normalizeLink_(articleUrl);
+  var colLink = (hmap["link"] || hmap["url"] || 2) - 1;
+  var colTheme = (hmap["theme"] || 5) - 1;
+  var colPoi = (hmap["point of interest"] || hmap["poi"] || 6) - 1;
+  var colDate = (hmap["date"] || 3) - 1;
+  var colScore = (hmap["llm score"] || hmap["llm_score"] || 0) - 1;
+
+  for (var i = 0; i < data.length; i++) {
+    if (normalizeLink_(data[i][colLink]) === normUrl) {
+      return {
+        theme: String(data[i][colTheme] || "").trim(),
+        poi: String(data[i][colPoi] || "").trim(),
+        publishedDate: data[i][colDate] || "",
+        llmScore: colScore >= 0 ? (Number(data[i][colScore]) || 0) : 0
+      };
+    }
+  }
+  return {};
+}
+
+/**
+ * Get or create a theme subfolder inside a parent Drive folder.
+ */
+function repo_getOrCreateThemeFolder_(parentFolder, theme) {
+  var folderName = String(theme || "").trim() || "Uncategorised";
+  var iter = parentFolder.getFoldersByName(folderName);
+  if (iter.hasNext()) return iter.next();
+  return parentFolder.createFolder(folderName);
+}
+
+/**
+ * Save a PDF blob to the archive Drive folder, organized by theme.
+ * Returns { fileId, fileUrl } or {} if REPO_FOLDER_ID not configured.
+ */
+function repo_savePdfToArchive_(pdfBlob, title, theme, publishedDate) {
+  var folderId = "";
+  try {
+    folderId = PropertiesService.getScriptProperties().getProperty("REPO_FOLDER_ID") || "";
+  } catch (e) {}
+  if (!folderId) return {};
+
+  try {
+    var parentFolder = DriveApp.getFolderById(folderId);
+    var themeFolder = repo_getOrCreateThemeFolder_(parentFolder, theme);
+
+    var datePrefix = "";
+    if (publishedDate) {
+      var d = new Date(publishedDate);
+      if (!isNaN(d.getTime())) {
+        datePrefix = Utilities.formatDate(d, Session.getScriptTimeZone(), "yyyy-MM-dd") + "_";
+      }
+    }
+    if (!datePrefix) {
+      datePrefix = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd") + "_";
+    }
+
+    var safeName = pdf_safeFilename_(title);
+    var pdfName = datePrefix + safeName + ".pdf";
+
+    var file = themeFolder.createFile(pdfBlob.setName(pdfName));
+    return { fileId: file.getId(), fileUrl: file.getUrl() };
+  } catch (e) {
+    Logger.log("repo_savePdfToArchive_ error: " + e);
+    return {};
+  }
+}
+
+/**
+ * Main archival function — called after email generation.
+ * topics: array from rpt_buildTopicsFromLinks_()
+ * weekLabel: string like "03 Mar 2026"
+ * attachments: optional array of {blob, name} from email package
+ */
+function repo_archiveTopicsToRepo_(topics, weekLabel, attachments) {
+  if (!topics || !topics.length) return { archived: 0 };
+
+  var existingLinks = repo_getRepoArticleLinks_();
+  var now = new Date();
+  var newRows = [];
+  var archived = 0;
+
+  for (var i = 0; i < topics.length; i++) {
+    var t = topics[i];
+    var url = String(t.articleUrl || "").trim();
+    if (!url) continue;
+
+    var normUrl = normalizeLink_(url);
+    if (existingLinks.has(normUrl)) continue;
+
+    // Enrich from Raw Articles
+    var extra = repo_enrichTopicFromRawSheet_(url);
+
+    // Save PDF to Drive if available
+    var pdfFileId = "";
+    if (attachments && attachments.length) {
+      // Match attachment by topic index (attachments are in topic order)
+      var att = attachments[i] || null;
+      // Also try matching by topic number in filename
+      if (!att) {
+        for (var j = 0; j < attachments.length; j++) {
+          var attName = String(attachments[j].getName ? attachments[j].getName() : (attachments[j].name || ""));
+          if (attName.indexOf("Article " + (i + 1)) >= 0) {
+            att = attachments[j];
+            break;
+          }
+        }
+      }
+      if (att) {
+        var blob = att.getBlob ? att.getBlob() : att;
+        var theme = extra.theme || String(t.sectionTitle || "").trim();
+        var saved = repo_savePdfToArchive_(blob, t.title || "Article", theme, extra.publishedDate);
+        pdfFileId = saved.fileId || "";
+      }
+    }
+
+    newRows.push([
+      String(t.title || "").trim(),                           // A: Title
+      url,                                                     // B: Link
+      extra.publishedDate || "",                               // C: Published Date
+      String(t.sourceName || "").trim(),                       // D: Source
+      extra.theme || "",                                       // E: Theme
+      extra.poi || "",                                         // F: Point of Interest
+      String(t.sectionTitle || "").trim(),                     // G: Section Title
+      repo_stripHtml_(t.summaryHtml || ""),                    // H: LLM Summary
+      repo_stripHtml_(t.relevance20 || ""),                    // I: Relevance
+      extra.llmScore || 0,                                     // J: LLM Score
+      weekLabel || "",                                         // K: Report Week
+      now,                                                     // L: Date Sent
+      "",                                                      // M: Tags
+      "",                                                      // N: Notes
+      pdfFileId                                                // O: PDF File ID
+    ]);
+
+    existingLinks.add(normUrl);
+    archived++;
+  }
+
+  if (newRows.length) {
+    repo_appendRepoArticles_(newRows);
+  }
+
+  return { archived: archived };
+}
+
 // --- THEME RULES (A:Theme B:POI C:Keywords D:Active E:Exclude Keywords) ---
 function repo_getActiveThemeRules_() {
   const sh = repo_getSheetOrThrow_(repo_getControlSheetName_());

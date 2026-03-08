@@ -193,7 +193,7 @@
           <div class="logoDot"></div>
           <div>
             <h1>FutureScans@MOM <small>(Alpha)</small></h1>
-            <span>Raw • Rules • Feeds</span>
+            <span>Raw • Rules • Feeds • Repo</span>
           </div>
         </div>
 
@@ -201,6 +201,7 @@
           <button class="tab active" data-page="raw">All Articles</button>
           <button class="tab" data-page="rules">Theme Rules</button>
           <button class="tab" data-page="feeds">RSS Feeds</button>
+          <button class="tab" data-page="repo">Repository</button>
           <button class="tab" data-page="settings">Settings</button>
         </div>
 
@@ -236,6 +237,10 @@
             <?!= include("RSSFeeds"); ?>
           </div>
 
+          <div id="page-repo" class="page">
+            <?!= include("ArticleRepository"); ?>
+          </div>
+
           <div id="page-settings" class="page">
             <section style="padding:8px 0 0;">
               <h2 style="margin:0 0 6px;">Prompt Debug</h2>
@@ -269,6 +274,7 @@
         if (pageKey === "raw"    && typeof window.__init_raw    === "function") window.__init_raw();
         if (pageKey === "rules"  && typeof window.__init_rules  === "function") window.__init_rules();
         if (pageKey === "feeds"  && typeof window.__init_feeds  === "function") window.__init_feeds();
+        if (pageKey === "repo"     && typeof window.repo_bootstrap   === "function") window.repo_bootstrap();
         if (pageKey === "settings" && typeof window.__init_settings === "function") window.__init_settings();
       }
 
