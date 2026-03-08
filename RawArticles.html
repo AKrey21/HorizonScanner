@@ -1237,6 +1237,7 @@
     loadingIds: new Set(),
     selectedIds: new Set(),
     selectionOrder: [],
+    linkOverrides: {},  // articleId → user-supplied URL override
     reportBusy: false,
 
     rowH: 56 // used for Fit screen estimate; refined after render
@@ -1450,14 +1451,20 @@
     const items = rows.map((r, i) => {
       const articleId = Number(r.id || 0);
       const title = raw_escape(String(r.title || "Untitled"));
-      const link = String(r.link || "").trim();
+      const origLink = String(r.link || "").trim();
+      const overrideLink = rawState.linkOverrides[articleId] || "";
+      const displayLink = overrideLink || origLink;
       const source = raw_escape(String(r.source || ""));
       const detail = source ? ` <span style="color:var(--fs-muted);">(${source})</span>` : "";
-      const label = link
-        ? `<a href="${raw_escape(link)}" target="_blank" rel="noopener noreferrer">${title}</a>${detail}`
+      const label = displayLink
+        ? `<a href="${raw_escape(displayLink)}" target="_blank" rel="noopener noreferrer">${title}</a>${detail}`
         : `${title}${detail}`;
 
-      return `<li><div class="report-selection-item"><div class="report-selection-item-main">${label}</div><div class="report-selection-actions"><button class="report-selection-action" data-selection-action="up" data-id="${articleId}" ${i === 0 ? "disabled" : ""} title="Move up">↑</button><button class="report-selection-action" data-selection-action="down" data-id="${articleId}" ${i === (total - 1) ? "disabled" : ""} title="Move down">↓</button><button class="report-selection-action" data-selection-action="remove" data-id="${articleId}" title="Remove from selection">✕</button></div></div></li>`;
+      const overrideNote = overrideLink
+        ? `<div class="report-selection-override" style="font-size:11px;color:var(--fs-accent);margin-top:2px;">Link overridden: <a href="${raw_escape(overrideLink)}" target="_blank" rel="noopener noreferrer" style="color:var(--fs-accent);word-break:break-all;">${raw_escape(overrideLink)}</a> <button class="report-selection-action" data-selection-action="clearlink" data-id="${articleId}" title="Revert to original link" style="font-size:10px;">revert</button></div>`
+        : "";
+
+      return `<li><div class="report-selection-item"><div class="report-selection-item-main">${label}${overrideNote}</div><div class="report-selection-actions"><button class="report-selection-action" data-selection-action="editlink" data-id="${articleId}" title="Not the right link? Set correct URL">🔗</button><button class="report-selection-action" data-selection-action="up" data-id="${articleId}" ${i === 0 ? "disabled" : ""} title="Move up">↑</button><button class="report-selection-action" data-selection-action="down" data-id="${articleId}" ${i === (total - 1) ? "disabled" : ""} title="Move down">↓</button><button class="report-selection-action" data-selection-action="remove" data-id="${articleId}" title="Remove from selection">✕</button></div></div></li>`;
     }).join("");
 
     box.innerHTML = `<ol>${items}</ol>`;
@@ -1519,13 +1526,20 @@
   function raw_clearSelectedArticles(){
     rawState.selectedIds.clear();
     rawState.selectionOrder = [];
+    rawState.linkOverrides = {};
     raw_updateSelectionSummary("Selection cleared.");
     raw_renderPage();
   }
 
   function raw_getSelectedLinksText(){
-    const rows = raw_getSelectedRowsOrdered().filter(r => String(r.link || "").trim());
-    const links = rows.map(r => String(r.link || "").trim()).slice(0, 5);
+    const rows = raw_getSelectedRowsOrdered().filter(r => {
+      const id = Number(r.id || 0);
+      return String(rawState.linkOverrides[id] || r.link || "").trim();
+    });
+    const links = rows.map(r => {
+      const id = Number(r.id || 0);
+      return String(rawState.linkOverrides[id] || r.link || "").trim();
+    }).slice(0, 5);
     return links.join("\n");
   }
 
@@ -2482,6 +2496,7 @@
 
     if (action === "remove") {
       raw_markSelection(id, false);
+      delete rawState.linkOverrides[id];
       raw_renderPage();
       return;
     }
@@ -2491,6 +2506,26 @@
     }
     if (action === "down") {
       raw_reorderSelection(id, 1);
+      return;
+    }
+    if (action === "editlink") {
+      const row = rawState.allRows.find(r => Number(r.id || 0) === id);
+      const currentLink = rawState.linkOverrides[id] || (row && row.link) || "";
+      const newLink = prompt("Not the link you're looking for?\nPaste the correct article URL below:", currentLink);
+      if (newLink !== null) {
+        const trimmed = newLink.trim();
+        if (trimmed && trimmed !== String((row && row.link) || "").trim()) {
+          rawState.linkOverrides[id] = trimmed;
+        } else {
+          delete rawState.linkOverrides[id];
+        }
+        raw_updateSelectionSummary();
+      }
+      return;
+    }
+    if (action === "clearlink") {
+      delete rawState.linkOverrides[id];
+      raw_updateSelectionSummary();
       return;
     }
   });
