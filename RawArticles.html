@@ -867,6 +867,33 @@
       color:#c7d2fe;
       border:1px solid rgba(99,102,241,.5);
     }
+    /* Carry-over badge */
+    .carryOverBadge{
+      display:inline-flex;
+      align-items:center;
+      gap:4px;
+      padding:2px 8px;
+      border-radius:999px;
+      font-size:10px;
+      font-weight:700;
+      text-transform:uppercase;
+      letter-spacing:.4px;
+      background: rgba(245,158,11,.2);
+      color:#fcd34d;
+      border:1px solid rgba(245,158,11,.5);
+    }
+    .card.card--carryover{
+      border-color: rgba(245,158,11,.45);
+    }
+    .btn--carryover{
+      background: rgba(245,158,11,.15);
+      border-color: rgba(245,158,11,.5);
+      color:#fcd34d;
+    }
+    .btn--carryover:hover{
+      background: rgba(245,158,11,.3);
+    }
+
     .card.card--custom{
       border-color: rgba(99,102,241,.45);
     }
@@ -2032,14 +2059,19 @@
       const isActive = rawState.activePanelId === articleId;
       const isLlmLoading = rawState.loadingIds.has(articleId);
       const isCustom = !!r.isCustom;
+      const isCarryOver = !!r.carryOver;
       const summaryText = String(r.llmSummary || "").trim();
       const llmBtnLabel = isLlmLoading
         ? "Loading..."
         : (summaryText ? "Refresh LLM" : "Load LLM");
       const llmRereadLabel = isLlmLoading ? "Working..." : "Re-read & rescore";
+      const carryOverLabel = isCarryOver ? "Remove Keep" : "Keep";
+      const carryOverTitle = isCarryOver
+        ? "Remove carry-over protection (article can be pruned)"
+        : "Keep this article for next week (protect from pruning)";
 
       return `
-        <article class="card ${isActive ? "active" : ""} ${isCustom ? "card--custom" : ""}" data-id="${articleId}">
+        <article class="card ${isActive ? "active" : ""} ${isCustom ? "card--custom" : ""} ${isCarryOver ? "card--carryover" : ""}" data-id="${articleId}">
           <div class="card-media">
             ${thumb ? `<img class="card-media-img" src="${raw_escape(thumb)}" data-thumb-candidates="${thumbCandidatesAttr}" data-thumb-index="0" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="raw_onThumbError(this)"/>` : ""}
             <label class="card-select" data-stop-card-toggle="1" title="Select article for report generation">
@@ -2048,6 +2080,7 @@
             </label>
             ${selectionNumber ? `<span class="selectionOrderBadge">#${selectionNumber}</span>` : ""}
             ${isCustom ? '<span class="customBadge">Custom</span>' : ""}
+            ${isCarryOver ? '<span class="carryOverBadge">Kept</span>' : ""}
             <span class="card-date">${dateLabel}</span>
             <div class="scoreBadge">LLM<span>${llmScore}</span></div>
           </div>
@@ -2055,6 +2088,7 @@
             <div class="card-title">${titleHtml}</div>
             <div class="card-desc">${desc}</div>
             <div class="card-actions-top">
+              <button class="btn mini ${isCarryOver ? "btn--carryover" : ""}" data-action="carry-over" data-id="${articleId}" data-stop-card-toggle="1" title="${carryOverTitle}">${carryOverLabel}</button>
               <button class="btn mini card-llm-btn" data-action="llm-refresh" data-id="${articleId}" ${isLlmLoading ? "disabled" : ""} title="Refresh LLM output using the currently saved article text">${llmBtnLabel}</button>
               <button class="btn mini card-llm-btn" data-action="llm-reread" data-id="${articleId}" ${isLlmLoading ? "disabled" : ""} title="Fetch article text again, then rerun LLM scoring and summary">${llmRereadLabel}</button>
             </div>
@@ -2098,8 +2132,32 @@
       String(row.keywords || "") + " " +
       String(row.llmRecommendation || "") + " " +
       String(row.llmSummary || "") + " " +
-      llmReasons.join(" ")
+      llmReasons.join(" ") +
+      (row.carryOver ? " carryover" : "")
     ).toLowerCase();
+  }
+
+  function raw_toggleCarryOver(articleId) {
+    const id = Number(articleId || 0);
+    if (!id) return;
+    const row = rawState.allRows.find(r => Number(r?.id || 0) === id);
+    if (!row) return;
+
+    const newVal = !row.carryOver;
+    row.carryOver = newVal;
+    raw_refreshSearchText(row);
+    raw_renderPage();
+
+    google.script.run
+      .withSuccessHandler(function() {})
+      .withFailureHandler(function(err) {
+        // Revert on failure
+        row.carryOver = !newVal;
+        raw_refreshSearchText(row);
+        raw_renderPage();
+        raw_notice("err", "Failed to update carry-over: " + (err?.message || err));
+      })
+      .ui_setArticleCarryOver_v1({ rows: [{ id: id, carryOver: newVal }] });
   }
 
   function raw_isPublishRecommendation_(value){
@@ -2359,12 +2417,18 @@
     const llmRereadLabel = isLlmLoading ? "Working..." : "Re-read &amp; rescore";
 
     const isCustomPanel = !!row.isCustom;
+    const isCarryOverPanel = !!row.carryOver;
+    const coPanelLabel = isCarryOverPanel ? "Remove Keep" : "Keep";
+    const coPanelTitle = isCarryOverPanel
+      ? "Remove carry-over protection (article can be pruned)"
+      : "Keep this article for next week (protect from pruning)";
 
     panelBody.innerHTML = `
       <div class="dp-article-title">${titleHtml}</div>
 
       <div class="dp-meta">
         ${isCustomPanel ? '<span class="customBadge">Custom</span>' : ""}
+        ${isCarryOverPanel ? '<span class="carryOverBadge">Kept</span>' : ""}
         <span class="card-date">${dateLabel}</span>
         <div class="scoreBadge" style="position:static;">LLM<span>${llmScore}</span></div>
         <span class="llmBadge llmBadge--${recClass}">${raw_escape(recLabel)}</span>
@@ -2395,6 +2459,7 @@
       </div>
 
       <div class="dp-actions">
+        <button class="btn mini ${isCarryOverPanel ? "btn--carryover" : ""}" data-action="carry-over" data-id="${id}" title="${coPanelTitle}">${coPanelLabel}</button>
         <button class="btn mini card-llm-btn" data-action="llm-refresh" data-id="${id}" ${isLlmLoading ? "disabled" : ""} title="Refresh LLM output using the currently saved article text">${llmBtnLabel}</button>
         <button class="btn mini card-llm-btn" data-action="llm-reread" data-id="${id}" ${isLlmLoading ? "disabled" : ""} title="Fetch article text again, then rerun LLM scoring and summary">${llmRereadLabel}</button>
       </div>
@@ -2421,8 +2486,14 @@
   // Panel close button
   R("raw-panel-close").addEventListener("click", () => raw_closePanel());
 
-  // Handle LLM button clicks inside the panel
+  // Handle button clicks inside the panel
   R("raw-detail-panel").addEventListener("click", (e) => {
+    const coBtn = e.target.closest('[data-action="carry-over"]');
+    if (coBtn && coBtn.dataset) {
+      const id = Number(coBtn.dataset.id || 0);
+      if (id) raw_toggleCarryOver(id);
+      return;
+    }
     const llmBtn = e.target.closest('[data-action="llm-refresh"], [data-action="llm-reread"]');
     if (!llmBtn || !llmBtn.dataset) return;
     const id = Number(llmBtn.dataset.id || 0);
@@ -2437,6 +2508,13 @@
   R("raw-cards").addEventListener("click", (e) => {
     const t = e.target;
     if (!t) return;
+
+    const coBtn = t.closest('[data-action="carry-over"]');
+    if (coBtn && coBtn.dataset) {
+      const id = Number(coBtn.dataset.id || 0);
+      if (id) raw_toggleCarryOver(id);
+      return;
+    }
 
     if (t.closest("[data-stop-card-toggle='1']")) return;
 

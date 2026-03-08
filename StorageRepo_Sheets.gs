@@ -31,9 +31,34 @@ function repo_getOrCreateSheet_(name) {
 // --- RAW ARTICLES ---
 function repo_resetRawArticles_() {
   const sh = repo_getOrCreateSheet_(repo_getRawSheetName_());
-  sh.clearContents();
 
+  // Preserve carry-over articles across reset
+  var carryOverRows = [];
+  var lastRow = sh.getLastRow();
+  if (lastRow >= 2) {
+    var totalCols = Math.max(8, sh.getLastColumn());
+    var headers = sh.getRange(1, 1, 1, totalCols).getValues()[0];
+    var hmap = headerMap_(headers);
+    var coIdx = (hmap["carry over"] || hmap["carryover"] || 0) - 1;
+    if (coIdx >= 0) {
+      var data = sh.getRange(2, 1, lastRow - 1, totalCols).getValues();
+      data.forEach(function(row) {
+        var coVal = row[coIdx];
+        if (coVal === true || coVal === 1 || String(coVal).trim().toLowerCase() === "true") {
+          carryOverRows.push(row);
+        }
+      });
+    }
+  }
+
+  sh.clearContents();
   repo_ensureRawArticlesHeader_(sh);
+
+  // Re-append carry-over articles
+  if (carryOverRows.length) {
+    var cols = carryOverRows[0].length;
+    sh.getRange(2, 1, carryOverRows.length, cols).setValues(carryOverRows);
+  }
 
   return sh;
 }
@@ -43,8 +68,14 @@ function repo_appendRawArticles_(rows) {
   const sh = repo_getOrCreateSheet_(repo_getRawSheetName_());
   repo_ensureRawArticlesHeader_(sh);
   const firstRow = sh.getLastRow() + 1;
-  sh.getRange(firstRow, 1, rows.length, 7).setValues(rows);
-  return { count: rows.length, firstRow: firstRow };
+  // Pad rows to 8 columns (col H = Carry Over, default empty)
+  const padded = rows.map(r => {
+    var a = r.slice(0, 8);
+    while (a.length < 8) a.push("");
+    return a;
+  });
+  sh.getRange(firstRow, 1, padded.length, 8).setValues(padded);
+  return { count: padded.length, firstRow: firstRow };
 }
 
 /**
@@ -84,12 +115,25 @@ function repo_pruneRawArticlesByAge_(maxAgeDays) {
   const cutoff = new Date();
   cutoff.setDate(cutoff.getDate() - days);
 
-  const totalCols = Math.max(7, sh.getLastColumn());
+  const totalCols = Math.max(8, sh.getLastColumn());
+  const headers = sh.getRange(1, 1, 1, totalCols).getValues()[0];
+  const hmap = headerMap_(headers);
+  const carryOverIdx = (hmap["carry over"] || hmap["carryover"] || 0) - 1;
+
   const data = sh.getRange(2, 1, lastRow - 1, totalCols).getValues();
   const kept = [];
   let removed = 0;
 
   data.forEach(row => {
+    // Never prune carry-over articles
+    if (carryOverIdx >= 0) {
+      const coVal = row[carryOverIdx];
+      if (coVal === true || coVal === 1 || String(coVal).trim().toLowerCase() === "true") {
+        kept.push(row);
+        return;
+      }
+    }
+
     const rawDate = row[2];
     let keep = true;
     if (rawDate) {
@@ -122,7 +166,7 @@ function repo_ensureRawArticlesHeader_(sh) {
   sh.appendRow([
     "Title", "Link", "Date", "Source",
     "Theme", "Point of Interest",
-    "Matching Keywords"
+    "Matching Keywords", "Carry Over"
   ]);
 }
 
