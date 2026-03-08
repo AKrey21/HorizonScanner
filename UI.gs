@@ -1532,3 +1532,256 @@ function ui_addBulkFeeds(payload) {
     return { ok: false, message: err?.message || String(err) };
   }
 }
+
+/* =========================================================================
+ * Article Repository UI APIs
+ * ========================================================================= */
+
+/**
+ * Bootstrap load for Article Repository tab.
+ * Returns all repository articles with facets for client-side filtering.
+ */
+function ui_getRepoArticles_v1() {
+  try {
+    const ss = getSpreadsheet_();
+    const sheetName = repo_getRepoSheetName_();
+    const sh = ss.getSheetByName(sheetName);
+    if (!sh || sh.getLastRow() < 2) {
+      return {
+        ok: true, sheet: sheetName,
+        meta: { total: 0 },
+        facets: { themes: [], sources: [], sections: [], weeks: [] },
+        rows: []
+      };
+    }
+
+    const lastRow = sh.getLastRow();
+    const lastCol = sh.getLastColumn();
+    const range = sh.getRange(1, 1, lastRow, lastCol);
+    const display = range.getDisplayValues().map(r => r.map(c => String(c || "").trim()));
+
+    const headers = display[0];
+    const norm = (s) =>
+      String(s || "").trim().toLowerCase().replace(/\s+/g, " ").replace(/[_\-]+/g, " ").replace(/[^\w\s]/g, "");
+
+    const headerMap = {};
+    headers.forEach((h, i) => { const k = norm(h); if (k) headerMap[k] = i; });
+
+    const findCol = (aliases) => {
+      for (const a of aliases) {
+        const k = norm(a);
+        if (k in headerMap) return headerMap[k];
+      }
+      return -1;
+    };
+
+    const idx = {
+      title:      findCol(["title"]),
+      link:       findCol(["link", "url"]),
+      pubDate:    findCol(["published date", "date"]),
+      source:     findCol(["source"]),
+      theme:      findCol(["theme"]),
+      poi:        findCol(["point of interest", "poi"]),
+      section:    findCol(["section title", "section"]),
+      summary:    findCol(["llm summary", "summary"]),
+      relevance:  findCol(["relevance"]),
+      llmScore:   findCol(["llm score"]),
+      reportWeek: findCol(["report week"]),
+      dateSent:   findCol(["date sent"]),
+      tags:       findCol(["tags"]),
+      notes:      findCol(["notes"]),
+      pdfFileId:  findCol(["pdf file id", "pdf"]),
+    };
+
+    const inc = (obj, key) => { if (!key) return; obj[key] = (obj[key] || 0) + 1; };
+    const themeCounts = {}, sourceCounts = {}, sectionCounts = {}, weekCounts = {};
+
+    const data = display.slice(1);
+    const rows = [];
+
+    data.forEach((r, i) => {
+      const title = (idx.title >= 0) ? r[idx.title] : "";
+      const link  = (idx.link >= 0) ? r[idx.link] : "";
+      if (!title && !link) return;
+
+      const theme = (idx.theme >= 0) ? r[idx.theme] : "";
+      const source = (idx.source >= 0) ? r[idx.source] : "";
+      const section = (idx.section >= 0) ? r[idx.section] : "";
+      const week = (idx.reportWeek >= 0) ? r[idx.reportWeek] : "";
+
+      inc(themeCounts, theme);
+      inc(sourceCounts, source);
+      inc(sectionCounts, section);
+      inc(weekCounts, week);
+
+      const pdfId = (idx.pdfFileId >= 0) ? r[idx.pdfFileId] : "";
+
+      rows.push({
+        rowNo: i + 2,
+        title: title,
+        link: link,
+        pubDate: (idx.pubDate >= 0) ? r[idx.pubDate] : "",
+        source: source,
+        theme: theme,
+        poi: (idx.poi >= 0) ? r[idx.poi] : "",
+        section: section,
+        summary: (idx.summary >= 0) ? r[idx.summary] : "",
+        relevance: (idx.relevance >= 0) ? r[idx.relevance] : "",
+        llmScore: (idx.llmScore >= 0) ? r[idx.llmScore] : "",
+        reportWeek: week,
+        dateSent: (idx.dateSent >= 0) ? r[idx.dateSent] : "",
+        tags: (idx.tags >= 0) ? r[idx.tags] : "",
+        notes: (idx.notes >= 0) ? r[idx.notes] : "",
+        pdfFileId: pdfId,
+        pdfUrl: pdfId ? ("https://drive.google.com/file/d/" + pdfId + "/view") : ""
+      });
+    });
+
+    const toFacet = (counts) =>
+      Object.entries(counts)
+        .filter(([k]) => k)
+        .map(([value, count]) => ({ value, count }))
+        .sort((a, b) => b.count - a.count);
+
+    return {
+      ok: true,
+      sheet: sheetName,
+      meta: { total: rows.length },
+      facets: {
+        themes: toFacet(themeCounts),
+        sources: toFacet(sourceCounts),
+        sections: toFacet(sectionCounts),
+        weeks: toFacet(weekCounts)
+      },
+      rows: rows
+    };
+  } catch (err) {
+    return { ok: false, message: err?.message || String(err) };
+  }
+}
+
+/**
+ * Update Tags and/or Notes for a repository article.
+ */
+function ui_updateRepoArticle_v1(payload) {
+  try {
+    const rowIndex = Number(payload?.rowIndex);
+    if (!rowIndex || rowIndex < 2) return { ok: false, message: "Invalid row index" };
+
+    const ss = getSpreadsheet_();
+    const sh = ss.getSheetByName(repo_getRepoSheetName_());
+    if (!sh) return { ok: false, message: "Repository sheet not found" };
+
+    const lastCol = sh.getLastColumn();
+    const headers = sh.getRange(1, 1, 1, lastCol).getValues()[0];
+    const hmap = headerMap_(headers);
+
+    const colTags = hmap["tags"] || 13;
+    const colNotes = hmap["notes"] || 14;
+
+    if (payload.tags !== undefined) {
+      sh.getRange(rowIndex, colTags).setValue(String(payload.tags || ""));
+    }
+    if (payload.notes !== undefined) {
+      sh.getRange(rowIndex, colNotes).setValue(String(payload.notes || ""));
+    }
+
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, message: err?.message || String(err) };
+  }
+}
+
+/**
+ * Delete repository articles by row indices.
+ */
+function ui_deleteRepoArticles_v1(payload) {
+  try {
+    const indices = (payload?.rowIndices || []).map(Number).filter(n => n >= 2).sort((a, b) => b - a);
+    if (!indices.length) return { ok: false, message: "No valid row indices" };
+
+    const ss = getSpreadsheet_();
+    const sh = ss.getSheetByName(repo_getRepoSheetName_());
+    if (!sh) return { ok: false, message: "Repository sheet not found" };
+
+    // Delete from bottom up to preserve indices
+    indices.forEach(row => {
+      if (row <= sh.getLastRow()) sh.deleteRow(row);
+    });
+
+    return { ok: true, removed: indices.length };
+  } catch (err) {
+    return { ok: false, message: err?.message || String(err) };
+  }
+}
+
+/**
+ * Manually add an article to the repository by URL.
+ */
+function ui_manualArchiveArticle_v1(payload) {
+  try {
+    const url = String(payload?.url || "").trim();
+    if (!url) return { ok: false, message: "Missing URL" };
+
+    // Check for duplicates
+    const existingLinks = repo_getRepoArticleLinks_();
+    if (existingLinks.has(normalizeLink_(url))) {
+      return { ok: false, message: "Article already in repository" };
+    }
+
+    // Fetch article meta
+    const resolvedUrl = (typeof resolveUrlIfGoogleNews_ === "function")
+      ? (resolveUrlIfGoogleNews_(url) || url)
+      : url;
+    const meta = (typeof fetchArticleMeta_ === "function")
+      ? fetchArticleMeta_(resolvedUrl)
+      : { title: "", text: "" };
+
+    // Enrich from Raw Articles if possible
+    const extra = repo_enrichTopicFromRawSheet_(resolvedUrl);
+
+    // Generate PDF if REPO_FOLDER_ID is configured
+    var pdfFileId = "";
+    try {
+      var folderId = PropertiesService.getScriptProperties().getProperty("REPO_FOLDER_ID") || "";
+      if (folderId && typeof pdf_makeArticlePdf_ === "function") {
+        var pdfRes = pdf_makeArticlePdf_(resolvedUrl, pdf_defaultEmailOpts_());
+        if (pdfRes && pdfRes.pdfBlob) {
+          var theme = extra.theme || String(payload.theme || "").trim();
+          var saved = repo_savePdfToArchive_(pdfRes.pdfBlob, meta.title || "Article", theme, extra.publishedDate);
+          pdfFileId = saved.fileId || "";
+        }
+      }
+    } catch (pdfErr) {
+      Logger.log("Manual archive PDF error: " + pdfErr);
+    }
+
+    var now = new Date();
+    var weekLabel = (typeof rpt_getWeekOfMondayLabel_ === "function")
+      ? rpt_getWeekOfMondayLabel_(now)
+      : "";
+
+    var row = [
+      String(meta.title || "").trim() || "Untitled",       // A: Title
+      resolvedUrl,                                          // B: Link
+      extra.publishedDate || "",                            // C: Published Date
+      String(meta.siteName || "").trim(),                   // D: Source
+      extra.theme || String(payload.theme || "").trim(),    // E: Theme
+      extra.poi || "",                                      // F: POI
+      "",                                                   // G: Section Title
+      "",                                                   // H: LLM Summary
+      "",                                                   // I: Relevance
+      extra.llmScore || 0,                                  // J: LLM Score
+      weekLabel,                                            // K: Report Week
+      now,                                                  // L: Date Sent
+      String(payload.tags || "").trim(),                    // M: Tags
+      String(payload.notes || "").trim(),                   // N: Notes
+      pdfFileId                                             // O: PDF File ID
+    ];
+
+    repo_appendRepoArticles_([row]);
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, message: err?.message || String(err) };
+  }
+}

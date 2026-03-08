@@ -223,6 +223,14 @@ function ui_buildOutlookEmlFromLinks_v2(linksText) {
     pkg.attachments
   );
 
+  // Archive sent articles to repository (sheet + Drive PDFs)
+  try {
+    var pdfBlobs = (pkg.attachments || []).map(function(a) { return a.blob || a; });
+    repo_archiveTopicsToRepo_(topics, weekLabel, pdfBlobs);
+  } catch (e) {
+    Logger.log("repo_archiveTopicsToRepo_ error: " + e);
+  }
+
   const b64 = Utilities.base64EncodeWebSafe(eml);
   const filename = `FutureScans_${weekLabel.replace(/ /g, "_")}.eml`;
   return { filename, b64 };
