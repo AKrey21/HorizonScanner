@@ -391,7 +391,9 @@ function decodeHtmlEntities_(s) {
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'");
+    .replace(/&#39;/g, "'")
+    .replace(/&#x27;/gi, "'")
+    .replace(/&#x2F;/gi, "/");
 }
 
 /* ----------------------------
@@ -847,7 +849,9 @@ function renderTopicBlock_(topicNo, title, relevance20, summaryHtml, imgUrl, pdf
  * ========================================================================= */
 
 function safeTitle_(title, url) {
-  const t = String(title || "").trim();
+  let t = String(title || "").trim();
+  // Decode HTML entities that may come from RSS feeds or scraped HTML
+  t = decodeHtmlEntities_(t);
   if (t && t.toLowerCase() !== "untitled") return t;
 
   try {
