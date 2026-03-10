@@ -323,6 +323,86 @@ function rpt_getCachedTopics_(linksText) {
   return null;
 }
 
+/* =========================================================================
+ * UI: Diagnose fetch for a URL (test what content sources return)
+ * ========================================================================= */
+
+function ui_diagnoseFetchUrl_v1(url) {
+  var inputUrl = String(url || "").trim();
+  if (!inputUrl) return { ok: false, message: "Missing URL." };
+
+  var result = { ok: true, inputUrl: inputUrl };
+
+  // 1. Direct fetch diagnosis
+  try {
+    var resp = UrlFetchApp.fetch(inputUrl, {
+      followRedirects: true,
+      muteHttpExceptions: true,
+      headers: {
+        "User-Agent": BROWSER_USER_AGENT,
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "en-GB,en;q=0.9"
+      }
+    });
+    var directHtml = resp.getContentText();
+    result.direct = {
+      httpCode: resp.getResponseCode(),
+      htmlLength: directHtml.length,
+      blocked: isBlockedArticleText_(directHtml),
+      textSnippet: extractReadableText_(directHtml).slice(0, 300)
+    };
+  } catch (e) {
+    result.direct = { httpCode: 0, error: e.message || String(e) };
+  }
+
+  // 2. Google Cache check
+  try {
+    var cacheUrl = "https://webcache.googleusercontent.com/search?q=cache:" + encodeURIComponent(inputUrl);
+    var cacheResp = UrlFetchApp.fetch(cacheUrl, {
+      followRedirects: true, muteHttpExceptions: true,
+      headers: { "User-Agent": BROWSER_USER_AGENT }
+    });
+    result.googleCache = {
+      httpCode: cacheResp.getResponseCode(),
+      htmlLength: cacheResp.getContentText().length,
+      available: cacheResp.getResponseCode() < 400 && cacheResp.getContentText().length > 500
+    };
+  } catch (e) {
+    result.googleCache = { available: false, error: e.message || String(e) };
+  }
+
+  // 3. Wayback Machine check
+  try {
+    var wbCheckUrl = "https://archive.org/wayback/available?url=" + encodeURIComponent(inputUrl);
+    var wbResp = UrlFetchApp.fetch(wbCheckUrl, { muteHttpExceptions: true });
+    var wbData = JSON.parse(wbResp.getContentText());
+    var snapshot = wbData && wbData.archived_snapshots && wbData.archived_snapshots.closest;
+    result.wayback = {
+      available: !!(snapshot && snapshot.available),
+      snapshotUrl: snapshot ? snapshot.url : null,
+      timestamp: snapshot ? snapshot.timestamp : null
+    };
+  } catch (e) {
+    result.wayback = { available: false, error: e.message || String(e) };
+  }
+
+  // 4. Full pipeline test (uses fallback chain)
+  try {
+    var meta = fetchArticleMeta_(inputUrl);
+    result.pipeline = {
+      title: meta.title,
+      hasText: !!(meta.text && meta.text.length > 80),
+      textLength: (meta.text || "").length,
+      hasImage: !!(meta.ogImage),
+      siteName: meta.siteName || ""
+    };
+  } catch (e) {
+    result.pipeline = { error: e.message || String(e) };
+  }
+
+  return result;
+}
+
 function rpt_startOfWeekMonday_(dateValue, tz) {
   const source = dateValue instanceof Date ? dateValue : new Date(dateValue || Date.now());
   const safeDate = new Date(source.getTime());

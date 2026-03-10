@@ -2,22 +2,14 @@
  * ArticleFetch.gs
  ******************************/
 function fetchArticleMeta_(url) {
-  var resp = UrlFetchApp.fetch(url, {
-    followRedirects: true,
-    muteHttpExceptions: true,
-    headers: {
-      "User-Agent": BROWSER_USER_AGENT,
-      "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-      "Accept-Language": "en-GB,en;q=0.9",
-      "Cache-Control": "no-cache"
-    }
-  });
+  var result = fetchHtmlWithFallbacks_(url);
+  var html = result.html;
 
-  var code = resp.getResponseCode();
-  var html = resp.getContentText();
+  if (result.source !== "direct") {
+    Logger.log("fetchArticleMeta_: used " + result.source + " for " + url);
+  }
 
-  // If blocked (403/451/etc.) and response body is tiny, return empty meta
-  if (code >= 400 && (!html || html.length < 200)) {
+  if (!html || html.length < 200) {
     return { url: url, title: "Untitled", description: "", ogImage: "", siteName: "", text: "" };
   }
 
@@ -51,6 +43,83 @@ function fetchArticleMeta_(url) {
     siteName: siteName,
     text: bodyText
   };
+}
+
+/**
+ * Fetch HTML with fallback chain: direct → Google Cache → Wayback Machine.
+ * Returns {html, source, httpCode}.
+ * source is "direct", "googlecache", "wayback", or "none".
+ */
+function fetchHtmlWithFallbacks_(url) {
+  var fetchHeaders = {
+    "User-Agent": BROWSER_USER_AGENT,
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "en-GB,en;q=0.9",
+    "Cache-Control": "no-cache"
+  };
+
+  // 1. Direct fetch
+  var directCode = 0;
+  var directHtml = "";
+  try {
+    var resp = UrlFetchApp.fetch(url, {
+      followRedirects: true,
+      muteHttpExceptions: true,
+      headers: fetchHeaders
+    });
+    directCode = resp.getResponseCode();
+    directHtml = resp.getContentText();
+  } catch (e) {
+    Logger.log("fetchHtmlWithFallbacks_: direct fetch error for " + url + ": " + (e.message || e));
+  }
+
+  // If direct fetch looks good, return it
+  if (directCode < 400 && directHtml.length > 200 && !isBlockedArticleText_(directHtml)) {
+    return { html: directHtml, source: "direct", httpCode: directCode };
+  }
+
+  // 2. Try Google Cache
+  try {
+    var cacheUrl = "https://webcache.googleusercontent.com/search?q=cache:" + encodeURIComponent(url);
+    var cacheResp = UrlFetchApp.fetch(cacheUrl, {
+      followRedirects: true,
+      muteHttpExceptions: true,
+      headers: { "User-Agent": BROWSER_USER_AGENT }
+    });
+    var cacheCode = cacheResp.getResponseCode();
+    var cacheHtml = cacheResp.getContentText();
+    if (cacheCode < 400 && cacheHtml.length > 500 && !isBlockedArticleText_(cacheHtml)) {
+      return { html: cacheHtml, source: "googlecache", httpCode: cacheCode };
+    }
+  } catch (e) {
+    Logger.log("fetchHtmlWithFallbacks_: Google Cache error: " + (e.message || e));
+  }
+
+  // 3. Try Wayback Machine
+  try {
+    var wbCheckUrl = "https://archive.org/wayback/available?url=" + encodeURIComponent(url);
+    var wbCheck = UrlFetchApp.fetch(wbCheckUrl, { muteHttpExceptions: true });
+    if (wbCheck.getResponseCode() < 400) {
+      var wbData = JSON.parse(wbCheck.getContentText());
+      var snapshot = wbData && wbData.archived_snapshots && wbData.archived_snapshots.closest;
+      if (snapshot && snapshot.available && snapshot.url) {
+        var wbResp = UrlFetchApp.fetch(snapshot.url, {
+          followRedirects: true,
+          muteHttpExceptions: true,
+          headers: { "User-Agent": BROWSER_USER_AGENT }
+        });
+        var wbHtml = wbResp.getContentText();
+        if (wbHtml.length > 500 && !isBlockedArticleText_(wbHtml)) {
+          return { html: wbHtml, source: "wayback", httpCode: wbResp.getResponseCode() };
+        }
+      }
+    }
+  } catch (e) {
+    Logger.log("fetchHtmlWithFallbacks_: Wayback error: " + (e.message || e));
+  }
+
+  // 4. Nothing worked — return whatever we got from direct fetch
+  return { html: directHtml || "", source: "none", httpCode: directCode };
 }
 
 function extractImageCandidates_(html) {
