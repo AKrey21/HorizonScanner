@@ -154,8 +154,18 @@ function isThinContent_(html) {
     .replace(/\s+/g, " ")
     .trim();
 
-  // If total HTML is sizable but readable text is tiny, it's a JS shell
-  // Threshold: less than 300 chars of readable text from 2KB+ of HTML
+  // If HTML text is adequate, not thin
+  if (text.length >= 300) return false;
+
+  // HTML text is sparse — but check for embedded data (JSON-LD, __NEXT_DATA__) before
+  // declaring thin content. extractEmbeddedArticleText_ can extract text from these
+  // sources, so there's no need to trigger slow archive fallbacks.
+  if (typeof extractEmbeddedArticleText_ === "function") {
+    var embedded = extractEmbeddedArticleText_(html);
+    if (embedded && embedded.length > 300) return false;
+  }
+
+  // Truly thin — no readable HTML text and no embedded data
   if (html.length > 2000 && text.length < 300) return true;
 
   // Ratio check: if readable text is <5% of HTML size, likely a JS app shell
@@ -253,9 +263,162 @@ function extractReadableText_(html) {
   // clean whitespace
   t = t.replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
 
+  // If HTML-stripped text is thin, try embedded data sources (JSON-LD, __NEXT_DATA__)
+  // These are common in JS-rendered sites like McKinsey (Next.js) that serve app shells
+  if (t.length < 500) {
+    var embedded = extractEmbeddedArticleText_(html);
+    if (embedded && embedded.length > t.length) {
+      t = embedded;
+    }
+  }
+
   // keep it bounded (Gemini + PDF)
   if (t.length > 12000) t = t.slice(0, 12000) + " ...";
   return t;
+}
+
+/**
+ * Extract article text from embedded structured data in the HTML.
+ * Works on JS-rendered sites (Next.js, React, etc.) where the article content
+ * is embedded in JSON rather than rendered as visible HTML.
+ *
+ * Sources checked (in priority order):
+ *   1. JSON-LD (schema.org) — articleBody, description fields
+ *   2. __NEXT_DATA__ — Next.js page props containing article text
+ */
+function extractEmbeddedArticleText_(html) {
+  if (!html) return "";
+
+  // 1. Try JSON-LD structured data
+  var jsonLdText = extractJsonLdArticleText_(html);
+  if (jsonLdText && jsonLdText.length > 200) return jsonLdText;
+
+  // 2. Try Next.js __NEXT_DATA__
+  var nextText = extractNextDataText_(html);
+  if (nextText && nextText.length > 200) return nextText;
+
+  // Return whichever gave more content (even if short)
+  return (jsonLdText && jsonLdText.length > (nextText || "").length) ? jsonLdText : (nextText || "");
+}
+
+/**
+ * Extract article text from JSON-LD <script type="application/ld+json"> blocks.
+ * Looks for schema.org Article types with articleBody or description fields.
+ */
+function extractJsonLdArticleText_(html) {
+  var blocks = html.match(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi);
+  if (!blocks) return "";
+
+  var best = "";
+  for (var i = 0; i < blocks.length; i++) {
+    var inner = blocks[i].replace(/<script[^>]*>/i, "").replace(/<\/script>/i, "").trim();
+    try {
+      var data = JSON.parse(inner);
+      // Handle @graph arrays (common in WordPress, some CMS)
+      var items = Array.isArray(data) ? data : (data["@graph"] ? data["@graph"] : [data]);
+      for (var j = 0; j < items.length; j++) {
+        var item = items[j];
+        if (!item || typeof item !== "object") continue;
+        var type = String(item["@type"] || "").toLowerCase();
+        // Match article-like types
+        if (type.indexOf("article") >= 0 || type.indexOf("report") >= 0
+            || type.indexOf("blogposting") >= 0 || type.indexOf("newsarticle") >= 0
+            || type.indexOf("webpage") >= 0) {
+          var body = item.articleBody || item.text || "";
+          if (typeof body === "string" && body.length > best.length) {
+            best = body;
+          }
+          // Fall back to description if no body
+          if (!best && item.description) {
+            best = String(item.description);
+          }
+        }
+      }
+    } catch (e) { /* malformed JSON-LD, skip */ }
+  }
+  // Strip any HTML tags that might be in the JSON-LD text
+  return cleanText_(best.replace(/<[^>]+>/g, " "));
+}
+
+/**
+ * Extract article text from Next.js __NEXT_DATA__ embedded JSON.
+ * Next.js apps (like mckinsey.com) embed page data in:
+ *   <script id="__NEXT_DATA__" type="application/json">{ ... }</script>
+ *
+ * The article content is usually nested in pageProps under keys like
+ * body, content, articleBody, text, description, or similar.
+ */
+function extractNextDataText_(html) {
+  var m = html.match(/<script[^>]+id=["']__NEXT_DATA__["'][^>]*>([\s\S]*?)<\/script>/i);
+  if (!m) return "";
+
+  try {
+    var data = JSON.parse(m[1]);
+    // Recursively search for text content in the page props
+    var props = data && data.props && data.props.pageProps;
+    if (!props) return "";
+    return findDeepestText_(props, 0);
+  } catch (e) {
+    return "";
+  }
+}
+
+/**
+ * Recursively find the longest text string in a nested object.
+ * Used to extract article body from __NEXT_DATA__ page props
+ * where the nesting structure varies by site.
+ * Prioritizes keys that look like article content fields.
+ */
+function findDeepestText_(obj, depth) {
+  if (depth > 8) return ""; // prevent infinite recursion
+  if (!obj || typeof obj !== "object") return "";
+
+  // Priority keys likely to contain article text
+  var priorityKeys = ["articleBody", "body", "content", "text", "rawContent",
+    "bodyContent", "articleContent", "mainContent", "description", "summary",
+    "htmlBody", "markdownBody", "bodyHtml", "contentHtml"];
+
+  var best = "";
+
+  // First pass: check priority keys for direct string values
+  for (var i = 0; i < priorityKeys.length; i++) {
+    var val = obj[priorityKeys[i]];
+    if (typeof val === "string" && val.length > best.length) {
+      best = val;
+    }
+  }
+  // If we found a substantial text in a priority key, use it
+  if (best.length > 500) {
+    return cleanText_(best.replace(/<[^>]+>/g, " "));
+  }
+
+  // Second pass: recurse into nested objects/arrays
+  var keys = Object.keys(obj);
+  for (var k = 0; k < keys.length; k++) {
+    var child = obj[keys[k]];
+    if (typeof child === "string") {
+      if (child.length > best.length && child.length > 200) {
+        best = child;
+      }
+    } else if (Array.isArray(child)) {
+      // For arrays, check if it's an array of text blocks (common in CMS)
+      var joined = "";
+      for (var a = 0; a < child.length && a < 50; a++) {
+        if (typeof child[a] === "string") {
+          joined += child[a] + " ";
+        } else if (child[a] && typeof child[a] === "object") {
+          var sub = findDeepestText_(child[a], depth + 1);
+          if (sub.length > best.length) best = sub;
+        }
+      }
+      if (joined.length > best.length) best = joined;
+    } else if (child && typeof child === "object") {
+      var sub = findDeepestText_(child, depth + 1);
+      if (sub.length > best.length) best = sub;
+    }
+  }
+
+  return cleanText_(best.replace(/<[^>]+>/g, " "));
 }
 
 /** Extract first capture group from a regex match. */
