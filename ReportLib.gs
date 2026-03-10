@@ -169,7 +169,8 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
       pdfUrl: pdfUrl,
       articleUrl: a.url,
       sourceName: a.siteName || "",
-      sectionTitle
+      sectionTitle,
+      fetchSource: a.fetchSource || ""
     });
   }
 

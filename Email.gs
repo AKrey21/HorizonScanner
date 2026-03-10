@@ -496,7 +496,8 @@ function buildFuturescansPreviewHtml_(topics, weekLabel, options) {
       summaryHtml: sanitizeHtmlBasic_(t.summaryHtml || ""),
       articleUrl: t.articleUrl || "#",
       imgSrc: t.imageUrl || opts.imagePlaceholderSrc,
-      attachmentLabel
+      attachmentLabel,
+      isCached: (t.fetchSource === "cache" || t.fetchSource === "none")
     };
   });
 

@@ -83,6 +83,9 @@
               <p class="MsoNormal" style="margin:0;padding:0 10px;text-align:justify;"><?= t.relevance20 ?></p>
               <p class="MsoNormal" style="margin:0;padding:0 10px;">&nbsp;</p>
               <p class="MsoNormal" style="margin:0;padding:0 10px;text-align:justify;"><?!= t.summaryHtml ?></p>
+              <? if (t.isCached) { ?>
+              <p class="MsoNormal" style="margin:0;padding:2px 10px 0 10px;"><i><span style="font-size:8.0pt;color:#999;">(Summary generated from cached data &mdash; full article was not accessible)</span></i></p>
+              <? } ?>
               <p class="MsoNormal" style="margin:0;padding:0 10px;">&nbsp;</p>
               <p class="MsoNormal" style="margin:0;padding:0 10px;">Click <u><span style="color:#467886"><a href="<?= t.articleUrl ?>" target="_blank" rel="noopener">here</a></span></u> to read more.</p>
               <p class="MsoNormal" style="margin:0;padding:0 10px 6px 10px;">&nbsp;</p>
