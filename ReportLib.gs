@@ -121,59 +121,34 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
     const resolved = resolveUrlIfGoogleNews_(inputUrl);
     const finalUrl = resolved || inputUrl;
 
-    // Check for cached LLM data in Raw Articles sheet
+    // Check for cached LLM data in Raw Articles sheet (used as last resort if fetch fails)
     const cached = rpt_lookupRawArticleData_(finalUrl) || (finalUrl !== inputUrl ? rpt_lookupRawArticleData_(inputUrl) : null);
-    const hasStrongCache = cached && cached.llmSummary && cached.llmSummary.length > 30;
-    const hasWeakCache = !hasStrongCache && cached && (
+    const hasCachedFallback = cached && (
+      (cached.llmSummary && cached.llmSummary.length > 30) ||
       (cached.llmReasons && cached.llmReasons.length > 30) ||
       (cached.title && cached.theme)
     );
-    const hasCachedFallback = hasStrongCache || hasWeakCache;
 
-    // Fetch strategy:
-    // - Strong cache (has LLM summary): skip fetch entirely — GAS can't set fetch
-    //   timeouts, so a single direct fetch to a paywalled site hangs ~60s. Build
-    //   the article object from sheet data instead.
-    // - Weak cache (has reasons/title but no summary): try direct fetch only (15s budget).
-    // - No cache: full fetch chain (direct → scraping API → wayback, 90s budget).
-    var a;
-    var fetchSkipped = false;
-    if (hasStrongCache) {
-      rpt_setProgress_("fetch", "Article " + idx + "/" + total + " — using sheet data (skip fetch)…");
-      a = {
-        url: finalUrl,
-        title: safeTitle_(cached.title || "Untitled", finalUrl),
-        description: "",
-        ogImage: "",
-        siteName: cached.source || "",
-        text: "",
-        fetchSource: "",
-        llmSummary: cached.llmSummary || "",
-        llmReasons: cached.llmReasons || "",
-        keywords: cached.keywords || "",
-        theme: cached.theme || "",
-        poi: cached.poi || ""
-      };
-      fetchSkipped = true;
-    } else {
-      rpt_setProgress_("fetch", "Fetching article " + idx + "/" + total + "…");
-      var fetchIdx = idx, fetchTotal = total;
-      a = rpt_fetchArticleMetaSafe_(finalUrl, inputUrl, {
-        timeBudgetMs: hasWeakCache ? 15000 : 90000,
-        directOnly: hasWeakCache,
-        onTier: function(tier) {
-          rpt_setProgress_("fetch", "Fetching article " + fetchIdx + "/" + fetchTotal + " — trying " + tier + "…");
-        }
-      });
-      var fetchInfo = a.fetchSource ? " (via " + a.fetchSource + ")" : "";
-      rpt_setProgress_("fetch", "Fetched article " + idx + "/" + total + fetchInfo
-        + " — " + (a.text ? a.text.length + " chars" : "no text"));
-    }
+    // Always attempt to fetch the article first.
+    // If we have cached fallback data, use directOnly mode (skip scraping API + wayback)
+    // to avoid wasting 120s+ on tiers that won't help for paywalled sites.
+    rpt_setProgress_("fetch", "Fetching article " + idx + "/" + total + "…");
+    var fetchIdx = idx, fetchTotal = total;
+    const a = rpt_fetchArticleMetaSafe_(finalUrl, inputUrl, {
+      timeBudgetMs: hasCachedFallback ? 15000 : 90000,
+      directOnly: hasCachedFallback,
+      onTier: function(tier) {
+        rpt_setProgress_("fetch", "Fetching article " + fetchIdx + "/" + fetchTotal + " — trying " + tier + "…");
+      }
+    });
+    var fetchInfo = a.fetchSource ? " (via " + a.fetchSource + ")" : "";
+    rpt_setProgress_("fetch", "Fetched article " + idx + "/" + total + fetchInfo
+      + " — " + (a.text ? a.text.length + " chars" : "no text"));
 
-    // If fetch returned empty/blocked content, enrich from cached data
-    const textUsable = !fetchSkipped && a.text && a.text.length >= 80 && !isBlockedArticleText_(a.text);
-    if (!textUsable && hasCachedFallback && !fetchSkipped) {
-      rpt_setProgress_("fetch", "Using cached data for article " + idx + "/" + total + "…");
+    // If fetch returned empty/blocked content, fall back to sheet data as last resort
+    const textUsable = a.text && a.text.length >= 80 && !isBlockedArticleText_(a.text);
+    if (!textUsable && hasCachedFallback) {
+      rpt_setProgress_("fetch", "Fetch failed — falling back to sheet data for article " + idx + "/" + total + "…");
       a.llmSummary = cached.llmSummary || "";
       a.llmReasons = cached.llmReasons || "";
       a.keywords = cached.keywords || "";
@@ -189,7 +164,7 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
       : "fallback";
     const extractionDetail = textUsable
       ? (a.fetchSource || "direct") + " — " + (a.text ? a.text.length : 0) + " chars"
-      : hasCachedFallback ? "Using cached LLM data from sheet"
+      : hasCachedFallback ? "Fetch failed — using cached LLM data from sheet"
       : "No text available — generic summary";
 
     // AI
