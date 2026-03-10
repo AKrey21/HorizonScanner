@@ -93,6 +93,12 @@ function fetchHtmlWithFallbacks_(url, opts) {
     return { html: directHtml, source: "direct", httpCode: directCode };
   }
 
+  // directOnly mode: caller has cached fallback data, skip expensive tiers
+  if (o.directOnly) {
+    Logger.log("fetchHtmlWithFallbacks_: directOnly mode, skipping scraping/wayback for " + url);
+    return { html: directHtml || "", source: "none", httpCode: directCode };
+  }
+
   // 2. Scraping API — handles Akamai/Cloudflare-blocked sites with JS rendering
   if (Date.now() - t0 > timeBudget) {
     Logger.log("fetchHtmlWithFallbacks_: time budget exhausted after direct fetch for " + url);
