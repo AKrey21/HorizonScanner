@@ -2,7 +2,7 @@
  * pdf.gs — Article → Offline PDF
  *
  * Fetching:
- * - Uses fetchHtmlWithFallbacks_() (direct → Google Cache → Wayback Machine)
+ * - Uses fetchHtmlWithFallbacks_() (direct → scraping API → Wayback Machine)
  * - Archive.org Save Page Now as last-resort for blocked pages
  *
  * Rendering fallback ladder:

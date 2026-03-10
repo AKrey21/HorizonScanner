@@ -64,7 +64,7 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
     rpt_setProgress_("fetch", "Fetching article " + idx + "/" + total + "…");
     var fetchIdx = idx, fetchTotal = total;
     const a = rpt_fetchArticleMetaSafe_(finalUrl, inputUrl, {
-      timeout: 20000,
+      timeBudgetMs: 90000,
       onTier: function(tier) {
         rpt_setProgress_("fetch", "Fetching article " + fetchIdx + "/" + fetchTotal + " — trying " + tier + "…");
       }

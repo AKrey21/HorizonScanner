@@ -48,17 +48,22 @@ function fetchArticleMeta_(url, opts) {
 
 /**
  * Fetch HTML with fallback chain:
- *   direct → scraping API (for blocked sites) → Google Cache → Wayback Machine.
+ *   direct → scraping API (for blocked sites) → Wayback Machine.
  * Returns {html, source, httpCode}.
- * source is "direct", "scrapingapi", "googlecache", "wayback", or "none".
+ * source is "direct", "scrapingapi", "wayback", or "none".
  *
- * opts.timeout  — per-tier timeout in ms (default 20000)
- * opts.onTier   — callback(tierName) called before each fallback tier attempt
+ * NOTE: UrlFetchApp.fetch() does NOT support a configurable timeout —
+ * GAS enforces a hard ~60s per-request limit. We use timeBudgetMs to
+ * cap the cumulative wall-clock time across all tiers instead.
+ *
+ * opts.timeBudgetMs — max total ms across all tiers (default 90000)
+ * opts.onTier       — callback(tierName) called before each fallback tier attempt
  */
 function fetchHtmlWithFallbacks_(url, opts) {
   var o = opts || {};
-  var tierTimeout = (typeof o.timeout === "number" && o.timeout > 0) ? o.timeout : 20000;
+  var timeBudget = (typeof o.timeBudgetMs === "number" && o.timeBudgetMs > 0) ? o.timeBudgetMs : 90000;
   var onTier = typeof o.onTier === "function" ? o.onTier : function() {};
+  var t0 = Date.now();
 
   var fetchHeaders = {
     "User-Agent": BROWSER_USER_AGENT,
@@ -75,8 +80,7 @@ function fetchHtmlWithFallbacks_(url, opts) {
     var resp = UrlFetchApp.fetch(url, {
       followRedirects: true,
       muteHttpExceptions: true,
-      headers: fetchHeaders,
-      timeout: tierTimeout
+      headers: fetchHeaders
     });
     directCode = resp.getResponseCode();
     directHtml = resp.getContentText();
@@ -90,45 +94,39 @@ function fetchHtmlWithFallbacks_(url, opts) {
   }
 
   // 2. Scraping API — handles Akamai/Cloudflare-blocked sites with JS rendering
+  if (Date.now() - t0 > timeBudget) {
+    Logger.log("fetchHtmlWithFallbacks_: time budget exhausted after direct fetch for " + url);
+    return { html: directHtml || "", source: "none", httpCode: directCode };
+  }
   onTier("scrapingapi");
-  var scrapingResult = fetchViaScrapingApi_(url, tierTimeout);
+  var scrapingResult = fetchViaScrapingApi_(url);
   if (scrapingResult) {
     return scrapingResult;
   }
 
-  // 3. Try Google Cache
-  onTier("googlecache");
-  try {
-    var cacheUrl = "https://webcache.googleusercontent.com/search?q=cache:" + encodeURIComponent(url);
-    var cacheResp = UrlFetchApp.fetch(cacheUrl, {
-      followRedirects: true,
-      muteHttpExceptions: true,
-      headers: { "User-Agent": BROWSER_USER_AGENT },
-      timeout: tierTimeout
-    });
-    var cacheCode = cacheResp.getResponseCode();
-    var cacheHtml = cacheResp.getContentText();
-    if (cacheCode < 400 && cacheHtml.length > 500 && !isBlockedArticleText_(cacheHtml)) {
-      return { html: cacheHtml, source: "googlecache", httpCode: cacheCode };
-    }
-  } catch (e) {
-    Logger.log("fetchHtmlWithFallbacks_: Google Cache error: " + (e.message || e));
-  }
+  // Google Cache removed — service shut down Dec 2024
 
-  // 4. Try Wayback Machine
+  // 3. Try Wayback Machine
+  if (Date.now() - t0 > timeBudget) {
+    Logger.log("fetchHtmlWithFallbacks_: time budget exhausted after scrapingapi for " + url);
+    return { html: directHtml || "", source: "none", httpCode: directCode };
+  }
   onTier("wayback");
   try {
     var wbCheckUrl = "https://archive.org/wayback/available?url=" + encodeURIComponent(url);
-    var wbCheck = UrlFetchApp.fetch(wbCheckUrl, { muteHttpExceptions: true, timeout: tierTimeout });
+    var wbCheck = UrlFetchApp.fetch(wbCheckUrl, { muteHttpExceptions: true });
     if (wbCheck.getResponseCode() < 400) {
       var wbData = JSON.parse(wbCheck.getContentText());
       var snapshot = wbData && wbData.archived_snapshots && wbData.archived_snapshots.closest;
       if (snapshot && snapshot.available && snapshot.url) {
+        if (Date.now() - t0 > timeBudget) {
+          Logger.log("fetchHtmlWithFallbacks_: time budget exhausted before wayback snapshot fetch for " + url);
+          return { html: directHtml || "", source: "none", httpCode: directCode };
+        }
         var wbResp = UrlFetchApp.fetch(snapshot.url, {
           followRedirects: true,
           muteHttpExceptions: true,
-          headers: { "User-Agent": BROWSER_USER_AGENT },
-          timeout: tierTimeout
+          headers: { "User-Agent": BROWSER_USER_AGENT }
         });
         var wbHtml = wbResp.getContentText();
         if (wbHtml.length > 500 && !isBlockedArticleText_(wbHtml)) {
@@ -140,7 +138,7 @@ function fetchHtmlWithFallbacks_(url, opts) {
     Logger.log("fetchHtmlWithFallbacks_: Wayback error: " + (e.message || e));
   }
 
-  // 5. Nothing worked — return whatever we got from direct fetch
+  // 4. Nothing worked — return whatever we got from direct fetch
   return { html: directHtml || "", source: "none", httpCode: directCode };
 }
 
@@ -158,7 +156,7 @@ function fetchHtmlWithFallbacks_(url, opts) {
  *
  * Returns {html, source, httpCode} or null if unavailable/failed.
  */
-function fetchViaScrapingApi_(url, timeout) {
+function fetchViaScrapingApi_(url) {
   var apiKey = "";
   try {
     apiKey = String(PropertiesService.getScriptProperties().getProperty("SCRAPE_KEY") || "").trim();
@@ -174,11 +172,10 @@ function fetchViaScrapingApi_(url, timeout) {
 
   try {
     var apiUrl = "";
-    var scrapeTimeout = (typeof timeout === "number" && timeout > 0) ? timeout : 30000;
+    // NOTE: GAS UrlFetchApp does not support configurable timeouts (~60s hard limit)
     var options = {
       muteHttpExceptions: true,
-      followRedirects: true,
-      timeout: scrapeTimeout
+      followRedirects: true
     };
 
     if (provider === "scraperapi") {
