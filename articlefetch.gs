@@ -130,12 +130,16 @@ function fetchHtmlWithFallbacks_(url) {
 }
 
 /**
- * Fetch rendered HTML via a scraping API service (ScrapingAnt).
+ * Fetch rendered HTML via a scraping API service.
  * Handles Akamai, Cloudflare, and JS-rendered sites by using a headless
- * browser with residential proxies on the API side.
+ * browser with proxy rotation on the API side.
+ *
+ * Default provider: ScraperAPI (dedicated Akamai bypass, 1 credit per
+ * JS-rendered request, 1,000 free credits/month, no credit card).
+ * Also supports ScrapingAnt and ScrapingBee.
  *
  * Requires SCRAPING_API_KEY script property to be set.
- * Optional SCRAPING_API_PROVIDER property (default: "scrapingant").
+ * Optional SCRAPING_API_PROVIDER property (default: "scraperapi").
  *
  * Returns {html, source, httpCode} or null if unavailable/failed.
  */
@@ -151,7 +155,7 @@ function fetchViaScrapingApi_(url) {
   try {
     provider = String(PropertiesService.getScriptProperties().getProperty("SCRAPING_API_PROVIDER") || "").trim().toLowerCase();
   } catch (e) { /* default */ }
-  if (!provider) provider = "scrapingant";
+  if (!provider) provider = "scraperapi";
 
   try {
     var apiUrl = "";
@@ -160,23 +164,23 @@ function fetchViaScrapingApi_(url) {
       followRedirects: true
     };
 
-    if (provider === "scrapingant") {
-      apiUrl = "https://api.scrapingant.com/v2/general"
-        + "?url=" + encodeURIComponent(url)
-        + "&x-api-key=" + apiKey
-        + "&browser=true"
-        + "&proxy_type=residential";
-    } else if (provider === "scrapingbee") {
-      apiUrl = "https://app.scrapingbee.com/api/v1/"
-        + "?api_key=" + apiKey
-        + "&url=" + encodeURIComponent(url)
-        + "&render_js=true"
-        + "&premium_proxy=true";
-    } else if (provider === "scraperapi") {
+    if (provider === "scraperapi") {
+      // ScraperAPI: dedicated Akamai bypass, JS render = 1 credit, 5 concurrent on free plan
       apiUrl = "https://api.scraperapi.com/"
         + "?api_key=" + apiKey
         + "&url=" + encodeURIComponent(url)
         + "&render=true";
+    } else if (provider === "scrapingant") {
+      // ScrapingAnt: 10K credits/month free, JS render = 10 credits each
+      apiUrl = "https://api.scrapingant.com/v2/general"
+        + "?url=" + encodeURIComponent(url)
+        + "&x-api-key=" + apiKey
+        + "&browser=true";
+    } else if (provider === "scrapingbee") {
+      apiUrl = "https://app.scrapingbee.com/api/v1/"
+        + "?api_key=" + apiKey
+        + "&url=" + encodeURIComponent(url)
+        + "&render_js=true";
     } else {
       Logger.log("fetchViaScrapingApi_: unknown provider '" + provider + "'");
       return null;
