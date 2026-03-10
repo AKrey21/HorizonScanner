@@ -349,18 +349,74 @@ function extractJsonLdArticleText_(html) {
  * body, content, articleBody, text, description, or similar.
  */
 function extractNextDataText_(html) {
+  // Strategy 1: Classic __NEXT_DATA__ (Next.js 12 and Pages Router)
   var m = html.match(/<script[^>]+id=["']__NEXT_DATA__["'][^>]*>([\s\S]*?)<\/script>/i);
-  if (!m) return "";
-
-  try {
-    var data = JSON.parse(m[1]);
-    // Recursively search for text content in the page props
-    var props = data && data.props && data.props.pageProps;
-    if (!props) return "";
-    return findDeepestText_(props, 0);
-  } catch (e) {
-    return "";
+  if (m) {
+    try {
+      var data = JSON.parse(m[1]);
+      var props = data && data.props && data.props.pageProps;
+      if (props) {
+        var text = findDeepestText_(props, 0);
+        if (text && text.length > 200) return text;
+      }
+    } catch (e) { /* fall through to RSC strategy */ }
   }
+
+  // Strategy 2: Next.js 13+ App Router with React Server Components
+  // Uses self.__next_f.push([1,"..."]) calls containing serialized RSC payloads
+  return extractNextRscText_(html);
+}
+
+/**
+ * Extract article text from Next.js 13+ RSC (React Server Components) payloads.
+ * App Router sites embed data via: self.__next_f.push([1,"...encoded JSON..."])
+ * The payloads contain serialized component data with article text scattered across
+ * multiple push() calls. We extract all string payloads and search for article content.
+ */
+function extractNextRscText_(html) {
+  var pushes = html.match(/self\.__next_f\.push\(\s*\[\s*\d+\s*,\s*"((?:[^"\\]|\\.)*)"\s*\]\s*\)/g);
+  if (!pushes || pushes.length === 0) return "";
+
+  var best = "";
+  for (var i = 0; i < pushes.length; i++) {
+    // Extract the string payload from push([1,"..."])
+    var payloadMatch = pushes[i].match(/push\(\s*\[\s*\d+\s*,\s*"((?:[^"\\]|\\.)*)"\s*\]\s*\)/);
+    if (!payloadMatch) continue;
+
+    var raw = payloadMatch[1];
+    // Unescape the JS string (\\n → \n, \\" → ", \\/ → /, etc.)
+    try {
+      raw = JSON.parse('"' + raw + '"');
+    } catch (e) { continue; }
+
+    if (raw.length < 100) continue;
+
+    // RSC payloads contain mixed format — look for JSON objects within them
+    var jsonBlocks = raw.match(/\{[^{}]{200,}\}/g);
+    if (jsonBlocks) {
+      for (var j = 0; j < jsonBlocks.length; j++) {
+        try {
+          var obj = JSON.parse(jsonBlocks[j]);
+          var found = findDeepestText_(obj, 0);
+          if (found.length > best.length) best = found;
+        } catch (e) { /* not valid JSON, skip */ }
+      }
+    }
+
+    // Also check for long plain text segments (article paragraphs often appear as
+    // raw strings between RSC control characters)
+    var textSegments = raw.split(/[\x00-\x1f\[\]{}]/);
+    for (var s = 0; s < textSegments.length; s++) {
+      var seg = textSegments[s].trim();
+      // Look for paragraph-length text (likely article content)
+      if (seg.length > 200 && seg.length > best.length && !seg.match(/^[<\/{}":\[\]]/)) {
+        // Strip any remaining HTML tags
+        var cleaned = cleanText_(seg.replace(/<[^>]+>/g, " "));
+        if (cleaned.length > best.length) best = cleaned;
+      }
+    }
+  }
+  return best;
 }
 
 /**
