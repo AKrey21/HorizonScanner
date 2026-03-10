@@ -13,6 +13,9 @@ const REPO_SHEET    = "Article Repository";
 const INGEST_ALL_ARTICLES = false;   // set true to ingest even if no rule matches
 const INGEST_PRUNE_DAYS = 14;       // daily raw prune retention window
 
+// Shared browser User-Agent for fetching web pages (used by articlefetch, ingest enrichment, pdf)
+const BROWSER_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36";
+
 /* ========= Shared URL normalizer =========
  * Single canonical normalizer used across the codebase.
  * Protocol -> https, trailing slashes stripped, hash removed.

@@ -552,6 +552,13 @@ function isBlockedArticleText_(text) {
   if (t.includes("cloudflare")) return true;
   if (t.includes("captcha")) return true;
   if (t.includes("verify you are human")) return true;
+  if (t.includes("checking your browser")) return true;
+  if (t.includes("please enable cookies") && t.length < 2000) return true;
+  if (t.includes("_cf_chl")) return true;
+  if (t.includes("turnstile") && t.includes("challenge")) return true;
+  if (t.includes("ray id") && t.length < 2000) return true;
+  if (t.includes("403 forbidden") && t.length < 1500) return true;
+  if (t.includes("please verify") && t.includes("human")) return true;
   return false;
 }
 

@@ -2,11 +2,24 @@
  * ArticleFetch.gs
  ******************************/
 function fetchArticleMeta_(url) {
-  const html = UrlFetchApp.fetch(url, {
+  var resp = UrlFetchApp.fetch(url, {
     followRedirects: true,
     muteHttpExceptions: true,
-    headers: { "User-Agent": "Mozilla/5.0" }
-  }).getContentText();
+    headers: {
+      "User-Agent": BROWSER_USER_AGENT,
+      "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+      "Accept-Language": "en-GB,en;q=0.9",
+      "Cache-Control": "no-cache"
+    }
+  });
+
+  var code = resp.getResponseCode();
+  var html = resp.getContentText();
+
+  // If blocked (403/451/etc.) and response body is tiny, return empty meta
+  if (code >= 400 && (!html || html.length < 200)) {
+    return { url: url, title: "Untitled", description: "", ogImage: "", siteName: "", text: "" };
+  }
 
   // Title: prefer og:title, then <title>
   const ogTitle = matchMeta_(html, /<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["'][^>]*>/i);
