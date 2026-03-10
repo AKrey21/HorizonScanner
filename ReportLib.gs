@@ -11,6 +11,30 @@
  ******************************/
 
 /* =========================================================================
+ * Report progress tracking (CacheService-based, same pattern as ingest)
+ * Frontend polls ui_getReportProgress_v1() to read live updates.
+ * ========================================================================= */
+
+var RPT_PROGRESS_CACHE_KEY_ = "RPT_PROGRESS_V1";
+
+function rpt_setProgress_(phase, detail) {
+  try {
+    var payload = JSON.stringify({
+      phase: phase || "",
+      detail: detail || "",
+      ts: Date.now()
+    });
+    CacheService.getScriptCache().put(RPT_PROGRESS_CACHE_KEY_, payload, 300);
+  } catch (e) { /* non-fatal */ }
+}
+
+function rpt_clearProgress_() {
+  try {
+    CacheService.getScriptCache().remove(RPT_PROGRESS_CACHE_KEY_);
+  } catch (e) { /* ignore */ }
+}
+
+/* =========================================================================
  * Public helper: build topics from user links
  * Returns array of topic objects:
  * { topicNo, title, relevance20, summaryHtml, imageUrl, pdfUrl, articleUrl, sectionTitle }
@@ -23,25 +47,35 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
   const links = rpt_parseLinks_(linksText);
   if (links.length < 3) throw new Error("Please provide at least 3 links.");
 
+  const total = links.length;
   const topics = [];
+
+  rpt_setProgress_("init", "Starting report generation for " + total + " articles…");
 
   for (let i = 0; i < links.length; i++) {
     const idx = i + 1;
     const inputUrl = links[i];
 
+    rpt_setProgress_("resolve", "Resolving URL " + idx + "/" + total + "…");
     const resolved = resolveUrlIfGoogleNews_(inputUrl);
     const finalUrl = resolved || inputUrl;
 
     // fetch meta safely
+    rpt_setProgress_("fetch", "Fetching article " + idx + "/" + total + "…");
     const a = rpt_fetchArticleMetaSafe_(finalUrl, inputUrl);
+    var fetchInfo = a.fetchSource ? " (via " + a.fetchSource + ")" : "";
+    rpt_setProgress_("fetch", "Fetched article " + idx + "/" + total + fetchInfo
+      + " — " + (a.text ? a.text.length + " chars" : "no text"));
 
     // AI
+    rpt_setProgress_("ai", "AI summary " + idx + "/" + total + "…");
     const sectionTitle = generateAiTopicHeader_(a);
     const ai = generateAiBits_(a, sectionTitle);
 
     // optional PDF (offline article replica)
     let pdfUrl = "";
     if (includePdf && typeof pdf_makeArticlePdf_ === "function") {
+      rpt_setProgress_("pdf", "Generating PDF " + idx + "/" + total + "…");
       try {
         pdfUrl = rpt_makeArticlePdfFromUrl_(finalUrl) || "";
       } catch (e) {
@@ -62,6 +96,7 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
     });
   }
 
+  rpt_setProgress_("done", "Complete — " + topics.length + " topics built");
   return topics;
 }
 
@@ -112,6 +147,7 @@ function rpt_fetchArticleMetaSafe_(finalUrl, inputUrl) {
   a.description = safeTextSnippet_(a.description, 600);
   a.text = safeTextSnippet_(a.text, 12000);
   a.ogImage = (a.ogImage || "").trim();
+  a.fetchSource = a.fetchSource || "";
 
   return a;
 }

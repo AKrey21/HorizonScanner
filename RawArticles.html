@@ -1580,11 +1580,15 @@
     }
 
     rawState.reportBusy = true;
+    rawState.reportPolling = true;
+    rawState.reportStartTs = Date.now();
     raw_updateSelectionSummary("Generating report preview from selected articles…");
+    setTimeout(raw_pollReportProgress_, 1200);
 
     google.script.run
       .withSuccessHandler((html) => {
         rawState.reportBusy = false;
+        rawState.reportPolling = false;
         if (R("raw-reportFrame")) R("raw-reportFrame").srcdoc = String(html || "");
         if (R("raw-reportPreviewPanel")) R("raw-reportPreviewPanel").open = true;
         raw_notice("ok", "✅ Report preview generated from selected articles.");
@@ -1592,11 +1596,46 @@
       })
       .withFailureHandler((err) => {
         rawState.reportBusy = false;
+        rawState.reportPolling = false;
         const msg = err?.message || String(err || "Unknown error");
         raw_notice("err", "❌ Report generation failed:\n" + msg);
         raw_updateSelectionSummary("Report generation failed.");
       })
       .ui_generateFuturescanReportFromLinks(lines.join("\n"));
+  }
+
+  function raw_pollReportProgress_() {
+    if (!rawState.reportPolling) return;
+    google.script.run
+      .withSuccessHandler((prog) => {
+        if (!rawState.reportPolling) return;
+        if (!prog || !prog.phase) {
+          setTimeout(raw_pollReportProgress_, 1500);
+          return;
+        }
+        const PHASE_LABELS = {
+          init: "Initialising",
+          resolve: "Resolving URL",
+          fetch: "Fetching article",
+          ai: "AI processing",
+          pdf: "Generating PDF",
+          done: "Complete",
+          error: "Error"
+        };
+        const label = PHASE_LABELS[prog.phase] || prog.phase;
+        const secs = Math.round((Date.now() - rawState.reportStartTs) / 1000);
+        const detail = prog.detail ? "\n" + prog.detail : "";
+        raw_notice("busy", "⏳ " + label + "… (" + secs + "s)" + detail);
+        raw_updateSelectionSummary(label + "… " + secs + "s" + (prog.detail ? " — " + prog.detail : ""));
+        if (prog.phase !== "done" && prog.phase !== "error") {
+          setTimeout(raw_pollReportProgress_, 1500);
+        }
+      })
+      .withFailureHandler(() => {
+        if (!rawState.reportPolling) return;
+        setTimeout(raw_pollReportProgress_, 2000);
+      })
+      .ui_getReportProgress_v1();
   }
 
   function raw_downloadEmlFromSelection(){

@@ -22,22 +22,39 @@ const RPT_TOPICS_CACHE_TTL_ = 600; // 10 minutes
  * ========================================================================= */
 
 function ui_generateFuturescanReportFromLinks(linksText) {
-  const includePdf = (typeof ENABLE_PDF_GENERATION !== "undefined")
-    ? !!ENABLE_PDF_GENERATION
-    : false;
+  rpt_clearProgress_();
 
-  const topics = rpt_buildTopicsFromLinks_(linksText, {
-    includePdf
-  });
+  try {
+    const includePdf = (typeof ENABLE_PDF_GENERATION !== "undefined")
+      ? !!ENABLE_PDF_GENERATION
+      : false;
 
-  // Cache topics so the email builder can reuse them (avoids re-fetching)
-  rpt_cacheTopics_(linksText, topics);
+    const topics = rpt_buildTopicsFromLinks_(linksText, {
+      includePdf
+    });
 
-  const weekLabel = rpt_getWeekOfMondayLabel_(new Date());
+    // Cache topics so the email builder can reuse them (avoids re-fetching)
+    rpt_cacheTopics_(linksText, topics);
 
-  return buildFuturescansPreviewHtml_(topics, weekLabel);
+    const weekLabel = rpt_getWeekOfMondayLabel_(new Date());
+
+    return buildFuturescansPreviewHtml_(topics, weekLabel);
+  } catch (e) {
+    rpt_setProgress_("error", (e && e.message) ? e.message : String(e));
+    throw e;
+  }
 }
 
+function ui_getReportProgress_v1() {
+  try {
+    var raw = CacheService.getScriptCache().get(RPT_PROGRESS_CACHE_KEY_);
+    if (!raw) return { ok: true, phase: "", detail: "", ts: 0 };
+    var obj = JSON.parse(raw);
+    return { ok: true, phase: obj.phase || "", detail: obj.detail || "", ts: obj.ts || 0 };
+  } catch (e) {
+    return { ok: true, phase: "", detail: "", ts: 0 };
+  }
+}
 
 function ui_getArticleFullText(url) {
   const inputUrl = String(url || "").trim();
