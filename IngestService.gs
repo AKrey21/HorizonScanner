@@ -682,18 +682,6 @@ function ingest_importRSS_(daysBack, opts) {
               "encoded"
             ]) || "";
 
-            // Extract RSS <category> tags — useful for sites like McKinsey where
-            // the description is very short but categories carry theme-relevant terms
-            var categories = "";
-            try {
-              var catEls = ingest_getChildrenByLocalName_(entry, "category");
-              if (catEls.length) {
-                categories = catEls.map(function(c) {
-                  return String(c.getText() || "").trim();
-                }).filter(Boolean).join(" ");
-              }
-            } catch (catErr) { /* non-fatal */ }
-
             if (!title || !linkKey) {
               stats.skippedMissingFields++;
               return;
@@ -726,7 +714,7 @@ function ingest_importRSS_(daysBack, opts) {
             // from full-article content in RSS <content>/<content:encoded> fields
             var cleanDesc = ingest_stripHtmlForMatching_(desc);
             if (cleanDesc.length > 600) cleanDesc = cleanDesc.slice(0, 600);
-            var blob = (title + " " + cleanDesc + (categories ? " " + categories : "")).toLowerCase();
+            var blob = (title + " " + cleanDesc).toLowerCase();
 
             var skipAiNoise = false;
             try {
@@ -1173,169 +1161,66 @@ function ingest_enrichBorderlineArticles_(candidates, themeRules, seenTitleKeys,
       continue;
     }
 
-    var failedArticles = []; // track articles where direct fetch failed
-
     responses.forEach(function (resp, idx) {
       var c = batch[idx];
       result.attempted++;
 
       try {
         var code = resp.getResponseCode();
+        if (code < 200 || code >= 300) return;
+
         var html = String(resp.getContentText() || "");
+        if (!html || html.length < 200) return;
 
-        // Direct fetch failed or returned blocked/thin content — queue for archive fallback
-        if (code < 200 || code >= 300 || !html || html.length < 200) {
-          failedArticles.push(c);
-          return;
-        }
-        if (typeof isBlockedArticleText_ === "function" && isBlockedArticleText_(html)) {
-          failedArticles.push(c);
-          return;
-        }
-
-        var bodyText = ingest_extractEnrichText_(html);
-        if (!bodyText || bodyText.length < 50) {
-          failedArticles.push(c);
-          return;
+        // Extract readable body text (reuse helper from articlefetch.gs)
+        var bodyText = "";
+        if (typeof extractReadableText_ === "function") {
+          bodyText = extractReadableText_(html);
+        } else {
+          // Minimal fallback: strip tags
+          bodyText = html.replace(/<script[\s\S]*?<\/script>/gi, " ")
+            .replace(/<style[\s\S]*?<\/style>/gi, " ")
+            .replace(/<[^>]+>/g, " ")
+            .replace(/\s+/g, " ").trim();
+          if (bodyText.length > 8000) bodyText = bodyText.slice(0, 8000);
         }
 
-        ingest_tryMatchEnriched_(c, bodyText, themeRules, seenTitleKeys, result);
+        if (!bodyText || bodyText.length < 50) return;
+
+        // Re-run keyword matching with enriched text (clean desc, bodyText is already clean)
+        var cleanEnrichDesc = ingest_stripHtmlForMatching_(c.desc || "");
+        if (cleanEnrichDesc.length > 600) cleanEnrichDesc = cleanEnrichDesc.slice(0, 600);
+        var enrichedBlob = (c.title + " " + cleanEnrichDesc + " " + bodyText).toLowerCase();
+        var detected = ingest_detectFromRules_(enrichedBlob, themeRules);
+        var theme = detected[0];
+        var poi = detected[1];
+        var matchedKeywords = detected[2];
+
+        if (!theme) return;
+
+        // Title dedup check
+        try {
+          var titleKey = ingest_buildTitleDedupKey_(c.title);
+          if (titleKey && seenTitleKeys.has(titleKey)) return;
+          if (titleKey) seenTitleKeys.add(titleKey);
+        } catch (e) {}
+
+        result.rows.push([
+          c.title,
+          c.rawLink,
+          c.pubDateText,
+          c.source,
+          theme,
+          poi,
+          matchedKeywords.join(", ")
+        ]);
       } catch (e) {
         // Non-fatal: skip this article
       }
     });
-
-    // Second pass: try Wayback Machine for articles that failed direct fetch
-    // (e.g. Akamai-blocked sites like mckinsey.com)
-    if (failedArticles.length > 0 && maxRuntimeMs && (Date.now() - t0) < (maxRuntimeMs - Number(ING_CFG.INGEST_ENRICH_MIN_BUDGET_MS || 15000))) {
-      ingest_enrichViaWayback_(failedArticles, themeRules, seenTitleKeys, result, t0, maxRuntimeMs);
-    }
   }
 
   return result;
-}
-
-/**
- * Extract readable text from HTML for enrichment matching.
- */
-function ingest_extractEnrichText_(html) {
-  if (typeof extractReadableText_ === "function") {
-    return extractReadableText_(html);
-  }
-  // Minimal fallback: strip tags
-  var text = html.replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\s+/g, " ").trim();
-  if (text.length > 8000) text = text.slice(0, 8000);
-  return text;
-}
-
-/**
- * Try to match an enriched article against theme rules and add to results.
- */
-function ingest_tryMatchEnriched_(c, bodyText, themeRules, seenTitleKeys, result) {
-  var cleanEnrichDesc = ingest_stripHtmlForMatching_(c.desc || "");
-  if (cleanEnrichDesc.length > 600) cleanEnrichDesc = cleanEnrichDesc.slice(0, 600);
-  var enrichedBlob = (c.title + " " + cleanEnrichDesc + " " + bodyText).toLowerCase();
-  var detected = ingest_detectFromRules_(enrichedBlob, themeRules);
-  var theme = detected[0];
-  var poi = detected[1];
-  var matchedKeywords = detected[2];
-
-  if (!theme) return;
-
-  // Title dedup check
-  try {
-    var titleKey = ingest_buildTitleDedupKey_(c.title);
-    if (titleKey && seenTitleKeys.has(titleKey)) return;
-    if (titleKey) seenTitleKeys.add(titleKey);
-  } catch (e) {}
-
-  result.rows.push([
-    c.title,
-    c.rawLink,
-    c.pubDateText,
-    c.source,
-    theme,
-    poi,
-    matchedKeywords.join(", ")
-  ]);
-}
-
-/**
- * Wayback Machine fallback for enrichment — for articles where direct fetch was
- * blocked (Akamai, Cloudflare, etc.). Checks availability in batch via the
- * Wayback API, then fetches archived snapshots for those that have one.
- */
-function ingest_enrichViaWayback_(articles, themeRules, seenTitleKeys, result, t0, maxRuntimeMs) {
-  // Check Wayback availability for each article
-  var wbRequests = articles.map(function(c) {
-    return {
-      url: "https://archive.org/wayback/available?url=" + encodeURIComponent(c.rawLink),
-      muteHttpExceptions: true,
-      followRedirects: true
-    };
-  });
-
-  var wbResponses;
-  try {
-    wbResponses = UrlFetchApp.fetchAll(wbRequests);
-  } catch (e) {
-    Logger.log("ingest_enrichViaWayback_: batch availability check failed: " + (e.message || e));
-    return;
-  }
-
-  // Collect snapshot URLs for articles that have Wayback snapshots
-  var toFetch = [];
-  wbResponses.forEach(function(resp, idx) {
-    try {
-      if (resp.getResponseCode() >= 400) return;
-      var data = JSON.parse(resp.getContentText());
-      var snap = data && data.archived_snapshots && data.archived_snapshots.closest;
-      if (snap && snap.available && snap.url) {
-        toFetch.push({ article: articles[idx], snapshotUrl: snap.url });
-      }
-    } catch (e) { /* skip */ }
-  });
-
-  if (!toFetch.length) return;
-
-  // Budget check before fetching snapshots
-  if (maxRuntimeMs && (Date.now() - t0) > (maxRuntimeMs - Number(ING_CFG.INGEST_ENRICH_MIN_BUDGET_MS || 15000))) {
-    return;
-  }
-
-  // Fetch the archived pages
-  var archiveRequests = toFetch.map(function(item) {
-    return {
-      url: item.snapshotUrl,
-      muteHttpExceptions: true,
-      followRedirects: true,
-      headers: { "User-Agent": BROWSER_USER_AGENT }
-    };
-  });
-
-  var archiveResponses;
-  try {
-    archiveResponses = UrlFetchApp.fetchAll(archiveRequests);
-  } catch (e) {
-    Logger.log("ingest_enrichViaWayback_: batch snapshot fetch failed: " + (e.message || e));
-    return;
-  }
-
-  archiveResponses.forEach(function(resp, idx) {
-    try {
-      var html = String(resp.getContentText() || "");
-      if (!html || html.length < 500) return;
-      if (typeof isBlockedArticleText_ === "function" && isBlockedArticleText_(html)) return;
-
-      var bodyText = ingest_extractEnrichText_(html);
-      if (!bodyText || bodyText.length < 50) return;
-
-      ingest_tryMatchEnriched_(toFetch[idx].article, bodyText, themeRules, seenTitleKeys, result);
-    } catch (e) { /* skip */ }
-  });
 }
 
 /* ========= LLM RELEVANCE PRE-FILTER =========
