@@ -46,9 +46,10 @@ function fetchArticleMeta_(url) {
 }
 
 /**
- * Fetch HTML with fallback chain: direct → Google Cache → Wayback Machine.
+ * Fetch HTML with fallback chain:
+ *   direct → scraping API (for blocked sites) → Google Cache → Wayback Machine.
  * Returns {html, source, httpCode}.
- * source is "direct", "googlecache", "wayback", or "none".
+ * source is "direct", "scrapingapi", "googlecache", "wayback", or "none".
  */
 function fetchHtmlWithFallbacks_(url) {
   var fetchHeaders = {
@@ -78,7 +79,13 @@ function fetchHtmlWithFallbacks_(url) {
     return { html: directHtml, source: "direct", httpCode: directCode };
   }
 
-  // 2. Try Google Cache
+  // 2. Scraping API — handles Akamai/Cloudflare-blocked sites with JS rendering
+  var scrapingResult = fetchViaScrapingApi_(url);
+  if (scrapingResult) {
+    return scrapingResult;
+  }
+
+  // 3. Try Google Cache
   try {
     var cacheUrl = "https://webcache.googleusercontent.com/search?q=cache:" + encodeURIComponent(url);
     var cacheResp = UrlFetchApp.fetch(cacheUrl, {
@@ -95,7 +102,7 @@ function fetchHtmlWithFallbacks_(url) {
     Logger.log("fetchHtmlWithFallbacks_: Google Cache error: " + (e.message || e));
   }
 
-  // 3. Try Wayback Machine
+  // 4. Try Wayback Machine
   try {
     var wbCheckUrl = "https://archive.org/wayback/available?url=" + encodeURIComponent(url);
     var wbCheck = UrlFetchApp.fetch(wbCheckUrl, { muteHttpExceptions: true });
@@ -118,8 +125,84 @@ function fetchHtmlWithFallbacks_(url) {
     Logger.log("fetchHtmlWithFallbacks_: Wayback error: " + (e.message || e));
   }
 
-  // 4. Nothing worked — return whatever we got from direct fetch
+  // 5. Nothing worked — return whatever we got from direct fetch
   return { html: directHtml || "", source: "none", httpCode: directCode };
+}
+
+/**
+ * Fetch rendered HTML via a scraping API service.
+ * Handles Akamai, Cloudflare, and JS-rendered sites by using a headless
+ * browser with proxy rotation on the API side.
+ *
+ * Default provider: ScraperAPI (dedicated Akamai bypass, 1 credit per
+ * JS-rendered request, 1,000 free credits/month, no credit card).
+ * Also supports ScrapingAnt and ScrapingBee.
+ *
+ * Requires SCRAPE_KEY script property to be set.
+ * Optional SCRAPING_API_PROVIDER property (default: "scraperapi").
+ *
+ * Returns {html, source, httpCode} or null if unavailable/failed.
+ */
+function fetchViaScrapingApi_(url) {
+  var apiKey = "";
+  try {
+    apiKey = String(PropertiesService.getScriptProperties().getProperty("SCRAPE_KEY") || "").trim();
+  } catch (e) { /* properties unavailable */ }
+
+  if (!apiKey) return null;
+
+  var provider = "";
+  try {
+    provider = String(PropertiesService.getScriptProperties().getProperty("SCRAPING_API_PROVIDER") || "").trim().toLowerCase();
+  } catch (e) { /* default */ }
+  if (!provider) provider = "scraperapi";
+
+  try {
+    var apiUrl = "";
+    var options = {
+      muteHttpExceptions: true,
+      followRedirects: true
+    };
+
+    if (provider === "scraperapi") {
+      // ScraperAPI: dedicated Akamai bypass, JS render = 1 credit, 5 concurrent on free plan
+      apiUrl = "https://api.scraperapi.com/"
+        + "?api_key=" + apiKey
+        + "&url=" + encodeURIComponent(url)
+        + "&render=true";
+    } else if (provider === "scrapingant") {
+      // ScrapingAnt: 10K credits/month free, JS render = 10 credits each
+      apiUrl = "https://api.scrapingant.com/v2/general"
+        + "?url=" + encodeURIComponent(url)
+        + "&x-api-key=" + apiKey
+        + "&browser=true";
+    } else if (provider === "scrapingbee") {
+      apiUrl = "https://app.scrapingbee.com/api/v1/"
+        + "?api_key=" + apiKey
+        + "&url=" + encodeURIComponent(url)
+        + "&render_js=true";
+    } else {
+      Logger.log("fetchViaScrapingApi_: unknown provider '" + provider + "'");
+      return null;
+    }
+
+    var resp = UrlFetchApp.fetch(apiUrl, options);
+    var code = resp.getResponseCode();
+    var html = resp.getContentText();
+
+    if (code >= 200 && code < 300 && html.length > 500 && !isBlockedArticleText_(html)) {
+      Logger.log("fetchViaScrapingApi_: success via " + provider + " for " + url
+        + " (" + html.length + " chars)");
+      return { html: html, source: "scrapingapi", httpCode: code };
+    }
+
+    Logger.log("fetchViaScrapingApi_: " + provider + " returned " + code
+      + " (" + html.length + " chars) for " + url);
+  } catch (e) {
+    Logger.log("fetchViaScrapingApi_: error for " + url + ": " + (e.message || e));
+  }
+
+  return null;
 }
 
 function extractImageCandidates_(html) {
