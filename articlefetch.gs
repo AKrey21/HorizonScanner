@@ -489,3 +489,92 @@ var matchMeta_ = match_;
 function cleanText_(s) {
   return (s || "").replace(/\s+/g, " ").trim();
 }
+
+/**
+ * Debug helper — run from GAS editor to test the full fetch+extract pipeline
+ * for any URL. Logs each extraction strategy's output length so you can see
+ * what's working. Usage: paste a URL and run via Apps Script Run button.
+ *
+ * Example:
+ *   debugFetchUrl_("https://www.mckinsey.com/capabilities/...")
+ */
+function debugFetchUrl_(url) {
+  url = url || "https://www.mckinsey.com/capabilities/mckinsey-technology/our-insights/women-in-tech-and-ai-in-europe-can-the-region-close-its-gender-gap";
+
+  Logger.log("=== debugFetchUrl_ ===");
+  Logger.log("URL: " + url);
+
+  // Step 1: Raw direct fetch (no fallbacks)
+  var directHtml = "";
+  var directCode = 0;
+  try {
+    var resp = UrlFetchApp.fetch(url, {
+      followRedirects: true,
+      muteHttpExceptions: true,
+      headers: {
+        "User-Agent": BROWSER_USER_AGENT,
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+      }
+    });
+    directCode = resp.getResponseCode();
+    directHtml = resp.getContentText();
+  } catch (e) {
+    Logger.log("Direct fetch error: " + e.message);
+  }
+
+  Logger.log("\n--- Direct Fetch ---");
+  Logger.log("HTTP status: " + directCode);
+  Logger.log("HTML length: " + directHtml.length);
+  Logger.log("Blocked? " + isBlockedArticleText_(directHtml));
+  Logger.log("Thin content? " + (directHtml.length > 200 ? isThinContent_(directHtml) : "n/a (too short)"));
+
+  if (directHtml.length > 0) {
+    // Test each extraction strategy against direct HTML
+    var ogTitle = matchMeta_(directHtml, /<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["'][^>]*>/i);
+    var ogDesc = matchMeta_(directHtml, /<meta[^>]+property=["']og:description["'][^>]+content=["']([^"']+)["'][^>]*>/i);
+    Logger.log("og:title: " + (ogTitle || "(none)"));
+    Logger.log("og:description: " + (ogDesc ? ogDesc.substring(0, 150) : "(none)"));
+
+    var jsonLd = extractJsonLdArticleText_(directHtml);
+    Logger.log("JSON-LD text: " + jsonLd.length + " chars" + (jsonLd ? " — " + jsonLd.substring(0, 100) : ""));
+
+    var nextData = extractNextDataText_(directHtml);
+    Logger.log("Next.js text: " + nextData.length + " chars" + (nextData ? " — " + nextData.substring(0, 100) : ""));
+
+    Logger.log("Has __NEXT_DATA__: " + !!directHtml.match(/__NEXT_DATA__/));
+    Logger.log("RSC push() count: " + (directHtml.match(/self\.__next_f\.push/g) || []).length);
+
+    var readable = extractReadableText_(directHtml);
+    Logger.log("Readable text: " + readable.length + " chars" + (readable ? " — " + readable.substring(0, 100) : ""));
+  }
+
+  // Step 2: Full pipeline with fallbacks
+  Logger.log("\n--- Full Pipeline (with fallbacks) ---");
+  var result = fetchHtmlWithFallbacks_(url);
+  Logger.log("Source used: " + result.source);
+  Logger.log("HTTP code: " + result.httpCode);
+  Logger.log("HTML length: " + (result.html ? result.html.length : 0));
+
+  if (result.html && result.html.length > 200) {
+    var nextData2 = extractNextDataText_(result.html);
+    Logger.log("Next.js text from " + result.source + ": " + nextData2.length + " chars");
+
+    var jsonLd2 = extractJsonLdArticleText_(result.html);
+    Logger.log("JSON-LD text from " + result.source + ": " + jsonLd2.length + " chars");
+
+    var readable2 = extractReadableText_(result.html);
+    Logger.log("Readable text from " + result.source + ": " + readable2.length + " chars");
+  }
+
+  // Step 3: Final fetchArticleMeta_ result
+  Logger.log("\n--- fetchArticleMeta_ Result ---");
+  var meta = fetchArticleMeta_(url);
+  Logger.log("Title: " + meta.title);
+  Logger.log("Description: " + (meta.description ? meta.description.substring(0, 150) : "(none)"));
+  Logger.log("Text length: " + (meta.text ? meta.text.length : 0));
+  Logger.log("Text preview: " + (meta.text ? meta.text.substring(0, 200) : "(none)"));
+  Logger.log("Image: " + (meta.ogImage || "(none)"));
+
+  Logger.log("\n=== Done ===");
+  return meta;
+}
