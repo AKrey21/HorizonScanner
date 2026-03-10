@@ -114,11 +114,17 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
     const resolved = resolveUrlIfGoogleNews_(inputUrl);
     const finalUrl = resolved || inputUrl;
 
-    // fetch meta safely — pass onTier callback for per-tier progress visibility
+    // Check for cached LLM data in Raw Articles sheet
+    const cached = rpt_lookupRawArticleData_(finalUrl) || (finalUrl !== inputUrl ? rpt_lookupRawArticleData_(inputUrl) : null);
+    const hasCachedFallback = cached && cached.llmSummary && cached.llmSummary.length > 30;
+
+    // Fetch article — if we have cached data, only try direct fetch (skip scraping API + wayback)
+    // to avoid wasting 120s+ on tiers that won't help for paywalled sites
     rpt_setProgress_("fetch", "Fetching article " + idx + "/" + total + "…");
     var fetchIdx = idx, fetchTotal = total;
     const a = rpt_fetchArticleMetaSafe_(finalUrl, inputUrl, {
-      timeBudgetMs: 90000,
+      timeBudgetMs: hasCachedFallback ? 15000 : 90000,
+      directOnly: hasCachedFallback,
       onTier: function(tier) {
         rpt_setProgress_("fetch", "Fetching article " + fetchIdx + "/" + fetchTotal + " — trying " + tier + "…");
       }
@@ -127,18 +133,15 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
     rpt_setProgress_("fetch", "Fetched article " + idx + "/" + total + fetchInfo
       + " — " + (a.text ? a.text.length + " chars" : "no text"));
 
-    // Enrich from Raw Articles sheet if fetch returned empty/blocked content
+    // If fetch returned empty/blocked content, enrich from cached data
     const textUsable = a.text && a.text.length >= 80 && !isBlockedArticleText_(a.text);
-    if (!textUsable) {
-      const cached = rpt_lookupRawArticleData_(finalUrl) || (finalUrl !== inputUrl ? rpt_lookupRawArticleData_(inputUrl) : null);
-      if (cached) {
-        rpt_setProgress_("fetch", "Using cached data for article " + idx + "/" + total + "…");
-        a.llmSummary = cached.llmSummary;
-        if (!a.title || a.title === "Untitled") a.title = cached.title || a.title;
-        if (!a.siteName) a.siteName = cached.source || a.siteName;
-        if (!a.theme) a.theme = cached.theme;
-        if (!a.poi) a.poi = cached.poi;
-      }
+    if (!textUsable && hasCachedFallback) {
+      rpt_setProgress_("fetch", "Using cached data for article " + idx + "/" + total + "…");
+      a.llmSummary = cached.llmSummary;
+      if (!a.title || a.title === "Untitled") a.title = safeTitle_(cached.title || "Untitled", finalUrl);
+      if (!a.siteName) a.siteName = cached.source || "";
+      if (!a.theme) a.theme = cached.theme || "";
+      if (!a.poi) a.poi = cached.poi || "";
     }
 
     // AI
