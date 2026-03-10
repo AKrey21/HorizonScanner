@@ -1,8 +1,8 @@
 /******************************
  * ArticleFetch.gs
  ******************************/
-function fetchArticleMeta_(url) {
-  var result = fetchHtmlWithFallbacks_(url);
+function fetchArticleMeta_(url, opts) {
+  var result = fetchHtmlWithFallbacks_(url, opts);
   var html = result.html;
 
   if (result.source !== "direct") {
@@ -51,8 +51,15 @@ function fetchArticleMeta_(url) {
  *   direct → scraping API (for blocked sites) → Google Cache → Wayback Machine.
  * Returns {html, source, httpCode}.
  * source is "direct", "scrapingapi", "googlecache", "wayback", or "none".
+ *
+ * opts.timeout  — per-tier timeout in ms (default 20000)
+ * opts.onTier   — callback(tierName) called before each fallback tier attempt
  */
-function fetchHtmlWithFallbacks_(url) {
+function fetchHtmlWithFallbacks_(url, opts) {
+  var o = opts || {};
+  var tierTimeout = (typeof o.timeout === "number" && o.timeout > 0) ? o.timeout : 20000;
+  var onTier = typeof o.onTier === "function" ? o.onTier : function() {};
+
   var fetchHeaders = {
     "User-Agent": BROWSER_USER_AGENT,
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
@@ -61,13 +68,15 @@ function fetchHtmlWithFallbacks_(url) {
   };
 
   // 1. Direct fetch
+  onTier("direct");
   var directCode = 0;
   var directHtml = "";
   try {
     var resp = UrlFetchApp.fetch(url, {
       followRedirects: true,
       muteHttpExceptions: true,
-      headers: fetchHeaders
+      headers: fetchHeaders,
+      timeout: tierTimeout
     });
     directCode = resp.getResponseCode();
     directHtml = resp.getContentText();
@@ -81,18 +90,21 @@ function fetchHtmlWithFallbacks_(url) {
   }
 
   // 2. Scraping API — handles Akamai/Cloudflare-blocked sites with JS rendering
-  var scrapingResult = fetchViaScrapingApi_(url);
+  onTier("scrapingapi");
+  var scrapingResult = fetchViaScrapingApi_(url, tierTimeout);
   if (scrapingResult) {
     return scrapingResult;
   }
 
   // 3. Try Google Cache
+  onTier("googlecache");
   try {
     var cacheUrl = "https://webcache.googleusercontent.com/search?q=cache:" + encodeURIComponent(url);
     var cacheResp = UrlFetchApp.fetch(cacheUrl, {
       followRedirects: true,
       muteHttpExceptions: true,
-      headers: { "User-Agent": BROWSER_USER_AGENT }
+      headers: { "User-Agent": BROWSER_USER_AGENT },
+      timeout: tierTimeout
     });
     var cacheCode = cacheResp.getResponseCode();
     var cacheHtml = cacheResp.getContentText();
@@ -104,9 +116,10 @@ function fetchHtmlWithFallbacks_(url) {
   }
 
   // 4. Try Wayback Machine
+  onTier("wayback");
   try {
     var wbCheckUrl = "https://archive.org/wayback/available?url=" + encodeURIComponent(url);
-    var wbCheck = UrlFetchApp.fetch(wbCheckUrl, { muteHttpExceptions: true });
+    var wbCheck = UrlFetchApp.fetch(wbCheckUrl, { muteHttpExceptions: true, timeout: tierTimeout });
     if (wbCheck.getResponseCode() < 400) {
       var wbData = JSON.parse(wbCheck.getContentText());
       var snapshot = wbData && wbData.archived_snapshots && wbData.archived_snapshots.closest;
@@ -114,7 +127,8 @@ function fetchHtmlWithFallbacks_(url) {
         var wbResp = UrlFetchApp.fetch(snapshot.url, {
           followRedirects: true,
           muteHttpExceptions: true,
-          headers: { "User-Agent": BROWSER_USER_AGENT }
+          headers: { "User-Agent": BROWSER_USER_AGENT },
+          timeout: tierTimeout
         });
         var wbHtml = wbResp.getContentText();
         if (wbHtml.length > 500 && !isBlockedArticleText_(wbHtml)) {
@@ -144,7 +158,7 @@ function fetchHtmlWithFallbacks_(url) {
  *
  * Returns {html, source, httpCode} or null if unavailable/failed.
  */
-function fetchViaScrapingApi_(url) {
+function fetchViaScrapingApi_(url, timeout) {
   var apiKey = "";
   try {
     apiKey = String(PropertiesService.getScriptProperties().getProperty("SCRAPE_KEY") || "").trim();
@@ -160,9 +174,11 @@ function fetchViaScrapingApi_(url) {
 
   try {
     var apiUrl = "";
+    var scrapeTimeout = (typeof timeout === "number" && timeout > 0) ? timeout : 30000;
     var options = {
       muteHttpExceptions: true,
-      followRedirects: true
+      followRedirects: true,
+      timeout: scrapeTimeout
     };
 
     if (provider === "scraperapi") {
