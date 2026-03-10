@@ -41,7 +41,8 @@ function fetchArticleMeta_(url) {
     description: cleanText_(desc || ""),
     ogImage: ogImage || "",
     siteName: siteName,
-    text: bodyText
+    text: bodyText,
+    fetchSource: result.source
   };
 }
 
