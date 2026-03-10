@@ -90,7 +90,7 @@ function pdf_makeArticlePdf_(url, opts) {
     fetched = pdf_fetchHtml_(normalizedUrl);
   } catch (fetchErr) {
     // All fetch sources exhausted — try Archive.org Save Page Now as last resort
-    archiveUrl = pdf_tryArchiveOrgSave_(normalizedUrl);
+    archiveUrl = (typeof tryArchiveOrgSave_ === "function" ? tryArchiveOrgSave_ : pdf_tryArchiveOrgSave_)(normalizedUrl);
     if (archiveUrl) {
       try { fetched = pdf_fetchHtml_(archiveUrl); } catch (e) { /* fall through */ }
     }
@@ -102,7 +102,7 @@ function pdf_makeArticlePdf_(url, opts) {
 
   // If fetch returned very little content, try Archive.org before giving up
   if (fetched.html.length < 200 && !archiveUrl) {
-    archiveUrl = pdf_tryArchiveOrgSave_(normalizedUrl);
+    archiveUrl = (typeof tryArchiveOrgSave_ === "function" ? tryArchiveOrgSave_ : pdf_tryArchiveOrgSave_)(normalizedUrl);
     if (archiveUrl) {
       try {
         var archiveFetched = pdf_fetchHtml_(archiveUrl);

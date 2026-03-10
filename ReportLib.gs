@@ -559,6 +559,9 @@ function isBlockedArticleText_(text) {
   if (t.includes("ray id") && t.length < 2000) return true;
   if (t.includes("403 forbidden") && t.length < 1500) return true;
   if (t.includes("please verify") && t.includes("human")) return true;
+  // Akamai bot detection (used by mckinsey.com and similar enterprise sites)
+  if (t.includes("akam") && t.includes("noscript") && t.length < 3000) return true;
+  if (t.includes("reference #") && t.includes("browser") && t.length < 2000) return true;
   return false;
 }
 

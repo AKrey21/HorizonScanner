@@ -46,9 +46,13 @@ function fetchArticleMeta_(url) {
 }
 
 /**
- * Fetch HTML with fallback chain: direct → Google Cache → Wayback Machine.
+ * Fetch HTML with fallback chain: direct → Wayback Machine → Archive.org Save Page Now.
  * Returns {html, source, httpCode}.
- * source is "direct", "googlecache", "wayback", or "none".
+ * source is "direct", "wayback", "archivesave", or "none".
+ *
+ * For JS-rendered sites (e.g. mckinsey.com) the direct fetch may return a large HTML
+ * shell but with very little readable text. We detect this "thin content" scenario and
+ * fall through to archive-based sources that may have a server-rendered snapshot.
  */
 function fetchHtmlWithFallbacks_(url) {
   var fetchHeaders = {
@@ -73,29 +77,19 @@ function fetchHtmlWithFallbacks_(url) {
     Logger.log("fetchHtmlWithFallbacks_: direct fetch error for " + url + ": " + (e.message || e));
   }
 
-  // If direct fetch looks good, return it
-  if (directCode < 400 && directHtml.length > 200 && !isBlockedArticleText_(directHtml)) {
+  // If direct fetch looks good AND has enough readable content, return it
+  if (directCode < 400 && directHtml.length > 200
+      && !isBlockedArticleText_(directHtml) && !isThinContent_(directHtml)) {
     return { html: directHtml, source: "direct", httpCode: directCode };
   }
 
-  // 2. Try Google Cache
-  try {
-    var cacheUrl = "https://webcache.googleusercontent.com/search?q=cache:" + encodeURIComponent(url);
-    var cacheResp = UrlFetchApp.fetch(cacheUrl, {
-      followRedirects: true,
-      muteHttpExceptions: true,
-      headers: { "User-Agent": BROWSER_USER_AGENT }
-    });
-    var cacheCode = cacheResp.getResponseCode();
-    var cacheHtml = cacheResp.getContentText();
-    if (cacheCode < 400 && cacheHtml.length > 500 && !isBlockedArticleText_(cacheHtml)) {
-      return { html: cacheHtml, source: "googlecache", httpCode: cacheCode };
-    }
-  } catch (e) {
-    Logger.log("fetchHtmlWithFallbacks_: Google Cache error: " + (e.message || e));
+  // Log why we're falling through
+  if (directHtml.length > 200 && isThinContent_(directHtml)) {
+    Logger.log("fetchHtmlWithFallbacks_: thin content detected (JS-rendered?) for " + url
+      + " — trying archive sources");
   }
 
-  // 3. Try Wayback Machine
+  // 2. Try Wayback Machine
   try {
     var wbCheckUrl = "https://archive.org/wayback/available?url=" + encodeURIComponent(url);
     var wbCheck = UrlFetchApp.fetch(wbCheckUrl, { muteHttpExceptions: true });
@@ -109,7 +103,7 @@ function fetchHtmlWithFallbacks_(url) {
           headers: { "User-Agent": BROWSER_USER_AGENT }
         });
         var wbHtml = wbResp.getContentText();
-        if (wbHtml.length > 500 && !isBlockedArticleText_(wbHtml)) {
+        if (wbHtml.length > 500 && !isBlockedArticleText_(wbHtml) && !isThinContent_(wbHtml)) {
           return { html: wbHtml, source: "wayback", httpCode: wbResp.getResponseCode() };
         }
       }
@@ -118,8 +112,97 @@ function fetchHtmlWithFallbacks_(url) {
     Logger.log("fetchHtmlWithFallbacks_: Wayback error: " + (e.message || e));
   }
 
+  // 3. Try Archive.org Save Page Now (triggers a fresh crawl — their crawler renders JS)
+  try {
+    var archiveUrl = tryArchiveOrgSave_(url);
+    if (archiveUrl) {
+      var archResp = UrlFetchApp.fetch(archiveUrl, {
+        followRedirects: true,
+        muteHttpExceptions: true,
+        headers: { "User-Agent": BROWSER_USER_AGENT }
+      });
+      var archHtml = archResp.getContentText();
+      if (archHtml.length > 500 && !isBlockedArticleText_(archHtml)) {
+        return { html: archHtml, source: "archivesave", httpCode: archResp.getResponseCode() };
+      }
+    }
+  } catch (e) {
+    Logger.log("fetchHtmlWithFallbacks_: Archive.org Save error: " + (e.message || e));
+  }
+
   // 4. Nothing worked — return whatever we got from direct fetch
   return { html: directHtml || "", source: "none", httpCode: directCode };
+}
+
+/**
+ * Detect "thin content" — pages where the HTML is large but readable text is minimal.
+ * Common with JS-rendered sites (React/Next.js) like mckinsey.com, where UrlFetchApp
+ * gets the shell HTML but not the client-rendered article body.
+ *
+ * Returns true if the page looks like a JS shell with little readable content.
+ */
+function isThinContent_(html) {
+  if (!html || html.length < 500) return false;
+
+  // Quick readable-text extraction (lighter than extractReadableText_)
+  var text = html
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<(nav|footer|aside|header)[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  // If total HTML is sizable but readable text is tiny, it's a JS shell
+  // Threshold: less than 300 chars of readable text from 2KB+ of HTML
+  if (html.length > 2000 && text.length < 300) return true;
+
+  // Ratio check: if readable text is <5% of HTML size, likely a JS app shell
+  if (html.length > 5000 && (text.length / html.length) < 0.05) return true;
+
+  return false;
+}
+
+/**
+ * Trigger Archive.org's Save Page Now to get a fresh server-rendered snapshot.
+ * Returns the archived page URL or null if it fails.
+ * Shared helper used by both articlefetch and pdf fallback chains.
+ */
+function tryArchiveOrgSave_(url) {
+  try {
+    var saveUrl = "https://web.archive.org/save/" + url;
+    var resp = UrlFetchApp.fetch(saveUrl, {
+      method: "get",
+      muteHttpExceptions: true,
+      followRedirects: true,
+      headers: {
+        "User-Agent": BROWSER_USER_AGENT,
+        "Accept": "text/html,*/*"
+      }
+    });
+    var code = resp.getResponseCode();
+    if (code >= 200 && code < 400) {
+      var finalUrl = (resp.getFinalUrl && resp.getFinalUrl()) ? resp.getFinalUrl() : null;
+      if (finalUrl && finalUrl.indexOf("web.archive.org") >= 0) {
+        return finalUrl;
+      }
+      var headers = resp.getHeaders();
+      var contentLocation = headers["Content-Location"] || headers["content-location"];
+      if (contentLocation) {
+        return "https://web.archive.org" + contentLocation;
+      }
+      var linkHeader = headers["Link"] || headers["link"];
+      if (linkHeader) {
+        var archiveMatch = linkHeader.match(/<(https?:\/\/web\.archive\.org\/web\/[^>]+)>/);
+        if (archiveMatch) return archiveMatch[1];
+      }
+    }
+    return null;
+  } catch (e) {
+    Logger.log("tryArchiveOrgSave_: error for " + url + ": " + (e.message || e));
+    return null;
+  }
 }
 
 function extractImageCandidates_(html) {
