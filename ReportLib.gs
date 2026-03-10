@@ -60,9 +60,15 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
     const resolved = resolveUrlIfGoogleNews_(inputUrl);
     const finalUrl = resolved || inputUrl;
 
-    // fetch meta safely
+    // fetch meta safely — pass onTier callback for per-tier progress visibility
     rpt_setProgress_("fetch", "Fetching article " + idx + "/" + total + "…");
-    const a = rpt_fetchArticleMetaSafe_(finalUrl, inputUrl);
+    var fetchIdx = idx, fetchTotal = total;
+    const a = rpt_fetchArticleMetaSafe_(finalUrl, inputUrl, {
+      timeout: 20000,
+      onTier: function(tier) {
+        rpt_setProgress_("fetch", "Fetching article " + fetchIdx + "/" + fetchTotal + " — trying " + tier + "…");
+      }
+    });
     var fetchInfo = a.fetchSource ? " (via " + a.fetchSource + ")" : "";
     rpt_setProgress_("fetch", "Fetched article " + idx + "/" + total + fetchInfo
       + " — " + (a.text ? a.text.length + " chars" : "no text"));
@@ -124,10 +130,10 @@ function rpt_getMaxReportLinks_() {
  * Article meta fetch wrapper + sanitisation
  * ========================================================================= */
 
-function rpt_fetchArticleMetaSafe_(finalUrl, inputUrl) {
+function rpt_fetchArticleMetaSafe_(finalUrl, inputUrl, fetchOpts) {
   let a;
   try {
-    a = fetchArticleMeta_(finalUrl); // dependency elsewhere
+    a = fetchArticleMeta_(finalUrl, fetchOpts); // dependency elsewhere
   } catch (e) {
     a = { url: finalUrl, title: "Untitled", description: "", ogImage: "", siteName: "", text: "" };
   }
