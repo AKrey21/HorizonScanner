@@ -1146,7 +1146,10 @@ function ingest_enrichBorderlineArticles_(candidates, themeRules, seenTitleKeys,
         muteHttpExceptions: true,
         followRedirects: true,
         timeout: timeout,
-        headers: { "User-Agent": "Mozilla/5.0" }
+        headers: {
+          "User-Agent": BROWSER_USER_AGENT,
+          "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+        }
       };
     });
 
