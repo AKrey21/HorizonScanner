@@ -144,6 +144,15 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
       if (!a.poi) a.poi = cached.poi || "";
     }
 
+    // Determine extraction status for preview badge
+    const extractionStatus = textUsable ? "full-text"
+      : hasCachedFallback ? "cached"
+      : "fallback";
+    const extractionDetail = textUsable
+      ? (a.fetchSource || "direct") + " — " + (a.text ? a.text.length : 0) + " chars"
+      : hasCachedFallback ? "Using cached LLM summary from sheet"
+      : "No text available — generic summary";
+
     // AI
     rpt_setProgress_("ai", "AI summary " + idx + "/" + total + "…");
     const sectionTitle = generateAiTopicHeader_(a);
@@ -169,7 +178,9 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
       pdfUrl: pdfUrl,
       articleUrl: a.url,
       sourceName: a.siteName || "",
-      sectionTitle
+      sectionTitle,
+      extractionStatus,
+      extractionDetail
     });
   }
 

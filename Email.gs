@@ -496,7 +496,9 @@ function buildFuturescansPreviewHtml_(topics, weekLabel, options) {
       summaryHtml: sanitizeHtmlBasic_(t.summaryHtml || ""),
       articleUrl: t.articleUrl || "#",
       imgSrc: t.imageUrl || opts.imagePlaceholderSrc,
-      attachmentLabel
+      attachmentLabel,
+      extractionStatus: t.extractionStatus || "unknown",
+      extractionDetail: t.extractionDetail || ""
     };
   });
 
@@ -504,6 +506,7 @@ function buildFuturescansPreviewHtml_(topics, weekLabel, options) {
   tpl.weekOf = weekLabel;
   tpl.bannerSrc = opts.bannerSrc;
   tpl.topics = tplTopics;
+  tpl.showExtractionStatus = true;
 
   let htmlOut = tpl.evaluate().getContent();
   htmlOut = cleanWordHtmlCruft_(htmlOut);
