@@ -138,7 +138,7 @@ function fetchHtmlWithFallbacks_(url) {
  * JS-rendered request, 1,000 free credits/month, no credit card).
  * Also supports ScrapingAnt and ScrapingBee.
  *
- * Requires SCRAPING_API_KEY script property to be set.
+ * Requires SCRAPE_KEY script property to be set.
  * Optional SCRAPING_API_PROVIDER property (default: "scraperapi").
  *
  * Returns {html, source, httpCode} or null if unavailable/failed.
@@ -146,7 +146,7 @@ function fetchHtmlWithFallbacks_(url) {
 function fetchViaScrapingApi_(url) {
   var apiKey = "";
   try {
-    apiKey = String(PropertiesService.getScriptProperties().getProperty("SCRAPING_API_KEY") || "").trim();
+    apiKey = String(PropertiesService.getScriptProperties().getProperty("SCRAPE_KEY") || "").trim();
   } catch (e) { /* properties unavailable */ }
 
   if (!apiKey) return null;
