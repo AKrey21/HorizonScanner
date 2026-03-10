@@ -66,18 +66,25 @@ function rpt_lookupRawArticleData_(url) {
     for (var i = 0; i < data.length; i++) {
       if (normalizeLink_(data[i][colLink]) === normUrl) {
         var llmSummary = colSummary >= 0 ? String(data[i][colSummary] || "").trim() : "";
-        if (!llmSummary) return null; // no useful cached data
+        var llmReasons = colReasons >= 0 ? String(data[i][colReasons] || "").trim() : "";
+        var llmScore   = colScore >= 0 ? (Number(data[i][colScore]) || 0) : 0;
+        var title      = String(data[i][colTitle] || "").trim();
+        var theme      = String(data[i][colTheme] || "").trim();
+
+        // Return data if ANY useful LLM field exists (not just summary)
+        if (!llmSummary && !llmReasons && llmScore <= 0 && !title) return null;
+
         return {
-          title:       String(data[i][colTitle] || "").trim(),
-          theme:       String(data[i][colTheme] || "").trim(),
+          title:       title,
+          theme:       theme,
           poi:         String(data[i][colPoi] || "").trim(),
           date:        data[i][colDate] || "",
           source:      String(data[i][colSource] || "").trim(),
           keywords:    String(data[i][colKw] || "").trim(),
           llmSummary:  llmSummary,
-          llmScore:    colScore >= 0 ? (Number(data[i][colScore]) || 0) : 0,
+          llmScore:    llmScore,
           llmRecommendation: colRec >= 0 ? String(data[i][colRec] || "").trim() : "",
-          llmReasons:  colReasons >= 0 ? String(data[i][colReasons] || "").trim() : ""
+          llmReasons:  llmReasons
         };
       }
     }
@@ -116,7 +123,11 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
 
     // Check for cached LLM data in Raw Articles sheet
     const cached = rpt_lookupRawArticleData_(finalUrl) || (finalUrl !== inputUrl ? rpt_lookupRawArticleData_(inputUrl) : null);
-    const hasCachedFallback = cached && cached.llmSummary && cached.llmSummary.length > 30;
+    const hasCachedFallback = cached && (
+      (cached.llmSummary && cached.llmSummary.length > 30) ||
+      (cached.llmReasons && cached.llmReasons.length > 30) ||
+      (cached.title && cached.theme)
+    );
 
     // Fetch article — if we have cached data, only try direct fetch (skip scraping API + wayback)
     // to avoid wasting 120s+ on tiers that won't help for paywalled sites
@@ -137,7 +148,9 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
     const textUsable = a.text && a.text.length >= 80 && !isBlockedArticleText_(a.text);
     if (!textUsable && hasCachedFallback) {
       rpt_setProgress_("fetch", "Using cached data for article " + idx + "/" + total + "…");
-      a.llmSummary = cached.llmSummary;
+      a.llmSummary = cached.llmSummary || "";
+      a.llmReasons = cached.llmReasons || "";
+      a.keywords = cached.keywords || "";
       if (!a.title || a.title === "Untitled") a.title = safeTitle_(cached.title || "Untitled", finalUrl);
       if (!a.siteName) a.siteName = cached.source || "";
       if (!a.theme) a.theme = cached.theme || "";
@@ -599,10 +612,24 @@ function generateAiBits_(article, themeLabel) {
   const theme = String(themeLabel || "").trim();
 
   if (!sourceText || sourceText.length < 80 || isBlockedArticleText_(sourceText)) {
-    // Try to generate from cached LLM summary before falling back to generic
+    // Try to generate from cached LLM data before falling back to generic
     const cachedSummary = String(article.llmSummary || "").trim();
-    if (cachedSummary.length > 30) {
-      const rewritten = rpt_rewriteCachedSummary_(article, cachedSummary, theme);
+    const cachedReasons = String(article.llmReasons || "").trim();
+    const cachedKeywords = String(article.keywords || "").trim();
+
+    // Build combined context from all available sheet data
+    var cachedContext = cachedSummary;
+    if (cachedReasons && cachedReasons.length > 10) {
+      cachedContext = cachedContext
+        ? cachedContext + "\n\nScoring reasons: " + cachedReasons
+        : "Scoring reasons: " + cachedReasons;
+    }
+    if (cachedKeywords) {
+      cachedContext = (cachedContext || "") + "\nKeywords: " + cachedKeywords;
+    }
+
+    if (cachedContext && cachedContext.length > 30) {
+      const rewritten = rpt_rewriteCachedSummary_(article, cachedContext, theme);
       if (rewritten) return rewritten;
     }
     return fallbackAi_(article);
@@ -853,18 +880,20 @@ function safeJsonParse_(raw) {
  * Rewrite a cached LLM summary into report format (relevance20 + summary80).
  * Returns {relevance20, summaryHtml} or null if AI rewrite fails.
  */
-function rpt_rewriteCachedSummary_(article, cachedSummary, theme) {
+function rpt_rewriteCachedSummary_(article, cachedContext, theme) {
   const title = String(article.title || "").trim();
+  const poi = String(article.poi || "").trim();
   const prompt = `
 You are writing a short FutureScans-style article write-up for a MOM Singapore weekly brief.
-The original article could not be fetched, but a previous AI summary is available.
+The original article could not be fetched, but previous AI analysis data is available.
 
-THEME: ${theme || "Unknown"}
+THEME: ${theme || "Unknown"}${poi ? "\nPOINT OF INTEREST: " + poi : ""}
 TITLE: ${title}
 URL: ${article.url || ""}
-PREVIOUS SUMMARY: ${cachedSummary}
+AVAILABLE CONTEXT:
+${cachedContext}
 
-Using the summary above as your source, return STRICT JSON only with:
+Using the context above as your source, return STRICT JSON only with:
 {
   "relevance20": "One sentence, 30–40 words, starting with 'This article', stating what it covers with a workforce/manpower lens.",
   "summary80": "One paragraph, 80–90 words, covering what is happening, who is affected, what mechanisms or policies are involved, and the key workforce implications. No bullets.",
@@ -874,8 +903,9 @@ Using the summary above as your source, return STRICT JSON only with:
 Rules:
 - Output JSON only (no markdown fences, no commentary).
 - Use double quotes for JSON keys/strings.
-- Do not invent statistics beyond what the summary states.
+- Do not invent statistics beyond what the context states.
 - Use clear, neutral, professional UK English.
+- If the context is sparse, focus on the theme and title to craft a relevant summary.
 `.trim();
 
   try {
@@ -900,11 +930,13 @@ Rules:
 
     return { relevance20: relevance20, summaryHtml: summaryHtml };
   } catch (e) {
-    Logger.log("rpt_rewriteCachedSummary_ AI failed, using cached summary directly: " + e);
-    // Direct fallback: use cached summary as-is
+    Logger.log("rpt_rewriteCachedSummary_ AI failed, using cached context directly: " + e);
+    // Direct fallback: use cached context as-is (strip scoring metadata for display)
+    var displayText = String(cachedContext || "").replace(/^Scoring reasons:\s*/i, "").trim();
+    displayText = displayText.replace(/\nKeywords:.*$/i, "").trim();
     return {
       relevance20: fallbackRelevance20_(),
-      summaryHtml: escapeHtml_(safeTextSnippet_(cachedSummary, 420))
+      summaryHtml: escapeHtml_(safeTextSnippet_(displayText || cachedContext, 420))
     };
   }
 }
@@ -918,6 +950,30 @@ function fallbackAi_(article) {
     return {
       relevance20,
       summaryHtml: escapeHtml_(safeTextSnippet_(cachedSummary, 420))
+    };
+  }
+
+  // Try LLM reasons if no summary available
+  const cachedReasons = String(article.llmReasons || "").trim();
+  if (cachedReasons.length > 30) {
+    return {
+      relevance20,
+      summaryHtml: escapeHtml_(safeTextSnippet_(cachedReasons, 420))
+    };
+  }
+
+  // Build from available metadata (title + theme + POI + keywords)
+  const metaParts = [
+    article.title && article.title !== "Untitled" ? article.title : "",
+    article.theme ? "Theme: " + article.theme : "",
+    article.poi ? "Point of Interest: " + article.poi : "",
+    article.keywords ? "Keywords: " + article.keywords : ""
+  ].filter(Boolean);
+
+  if (metaParts.length >= 2) {
+    return {
+      relevance20,
+      summaryHtml: escapeHtml_(metaParts.join(". ") + ".")
     };
   }
 
