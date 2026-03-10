@@ -50,6 +50,8 @@ function fetchArticleMeta_(url) {
  * Returns {html, source, httpCode}.
  * source is "direct", "googlecache", "wayback", or "none".
  */
+var FETCH_FALLBACK_TIMEOUT_MS_ = 10000; // 10s per request to avoid burning GAS budget
+
 function fetchHtmlWithFallbacks_(url) {
   var fetchHeaders = {
     "User-Agent": BROWSER_USER_AGENT,
@@ -65,6 +67,7 @@ function fetchHtmlWithFallbacks_(url) {
     var resp = UrlFetchApp.fetch(url, {
       followRedirects: true,
       muteHttpExceptions: true,
+      timeout: FETCH_FALLBACK_TIMEOUT_MS_,
       headers: fetchHeaders
     });
     directCode = resp.getResponseCode();
@@ -84,6 +87,7 @@ function fetchHtmlWithFallbacks_(url) {
     var cacheResp = UrlFetchApp.fetch(cacheUrl, {
       followRedirects: true,
       muteHttpExceptions: true,
+      timeout: FETCH_FALLBACK_TIMEOUT_MS_,
       headers: { "User-Agent": BROWSER_USER_AGENT }
     });
     var cacheCode = cacheResp.getResponseCode();
@@ -98,7 +102,7 @@ function fetchHtmlWithFallbacks_(url) {
   // 3. Try Wayback Machine
   try {
     var wbCheckUrl = "https://archive.org/wayback/available?url=" + encodeURIComponent(url);
-    var wbCheck = UrlFetchApp.fetch(wbCheckUrl, { muteHttpExceptions: true });
+    var wbCheck = UrlFetchApp.fetch(wbCheckUrl, { muteHttpExceptions: true, timeout: FETCH_FALLBACK_TIMEOUT_MS_ });
     if (wbCheck.getResponseCode() < 400) {
       var wbData = JSON.parse(wbCheck.getContentText());
       var snapshot = wbData && wbData.archived_snapshots && wbData.archived_snapshots.closest;
@@ -106,6 +110,7 @@ function fetchHtmlWithFallbacks_(url) {
         var wbResp = UrlFetchApp.fetch(snapshot.url, {
           followRedirects: true,
           muteHttpExceptions: true,
+          timeout: FETCH_FALLBACK_TIMEOUT_MS_,
           headers: { "User-Agent": BROWSER_USER_AGENT }
         });
         var wbHtml = wbResp.getContentText();

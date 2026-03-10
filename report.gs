@@ -327,10 +327,22 @@ function rpt_getCachedTopics_(linksText) {
  * UI: Diagnose fetch for a URL (test what content sources return)
  * ========================================================================= */
 
+/**
+ * Diagnose fetch for a URL — tests all content sources independently.
+ * 10s timeout per source so worst case ~40s total, well under GAS 6-min limit.
+ *
+ * To test in Apps Script editor:
+ *   function testUrl() {
+ *     Logger.log(JSON.stringify(ui_diagnoseFetchUrl_v1(
+ *       "https://www.mckinsey.com/capabilities/mckinsey-technology/our-insights/women-in-tech-and-ai-in-europe-can-the-region-close-its-gender-gap"
+ *     ), null, 2));
+ *   }
+ */
 function ui_diagnoseFetchUrl_v1(url) {
   var inputUrl = String(url || "").trim();
   if (!inputUrl) return { ok: false, message: "Missing URL." };
 
+  var timeout = 10000; // 10s per source
   var result = { ok: true, inputUrl: inputUrl };
 
   // 1. Direct fetch diagnosis
@@ -338,6 +350,7 @@ function ui_diagnoseFetchUrl_v1(url) {
     var resp = UrlFetchApp.fetch(inputUrl, {
       followRedirects: true,
       muteHttpExceptions: true,
+      timeout: timeout,
       headers: {
         "User-Agent": BROWSER_USER_AGENT,
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
@@ -360,12 +373,16 @@ function ui_diagnoseFetchUrl_v1(url) {
     var cacheUrl = "https://webcache.googleusercontent.com/search?q=cache:" + encodeURIComponent(inputUrl);
     var cacheResp = UrlFetchApp.fetch(cacheUrl, {
       followRedirects: true, muteHttpExceptions: true,
+      timeout: timeout,
       headers: { "User-Agent": BROWSER_USER_AGENT }
     });
+    var cacheHtml = cacheResp.getContentText();
     result.googleCache = {
       httpCode: cacheResp.getResponseCode(),
-      htmlLength: cacheResp.getContentText().length,
-      available: cacheResp.getResponseCode() < 400 && cacheResp.getContentText().length > 500
+      htmlLength: cacheHtml.length,
+      available: cacheResp.getResponseCode() < 400 && cacheHtml.length > 500,
+      textSnippet: (cacheResp.getResponseCode() < 400 && cacheHtml.length > 500)
+        ? extractReadableText_(cacheHtml).slice(0, 200) : ""
     };
   } catch (e) {
     result.googleCache = { available: false, error: e.message || String(e) };
@@ -374,7 +391,7 @@ function ui_diagnoseFetchUrl_v1(url) {
   // 3. Wayback Machine check
   try {
     var wbCheckUrl = "https://archive.org/wayback/available?url=" + encodeURIComponent(inputUrl);
-    var wbResp = UrlFetchApp.fetch(wbCheckUrl, { muteHttpExceptions: true });
+    var wbResp = UrlFetchApp.fetch(wbCheckUrl, { muteHttpExceptions: true, timeout: timeout });
     var wbData = JSON.parse(wbResp.getContentText());
     var snapshot = wbData && wbData.archived_snapshots && wbData.archived_snapshots.closest;
     result.wayback = {
