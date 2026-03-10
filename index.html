@@ -215,8 +215,15 @@
             </select>
           </div>
           <div>
-            <label for="ai-model">Model (optional)</label>
+            <label for="ai-model">Search / Scoring Model</label>
             <select id="ai-model"></select>
+          </div>
+          <div>
+            <label for="ai-text-model">Text Generation Model</label>
+            <select id="ai-text-model"></select>
+            <div style="font-size:11px; color:var(--muted); margin-top:2px;">
+              Used for report summaries &amp; relevance. Falls back to default if not set.
+            </div>
           </div>
           <button id="ai-save">Save</button>
           <div class="ai-status" id="ai-status">Loading settings…</div>
@@ -313,8 +320,8 @@
         ]
       };
 
-      function populateAiModelOptions(provider, selectedModel) {
-        const modelEl = document.getElementById("ai-model");
+      function populateModelDropdown(elementId, provider, selectedModel, emptyLabel) {
+        const modelEl = document.getElementById(elementId);
         if (!modelEl) return;
 
         const activeProvider = String(provider || "gemini").toLowerCase() === "openai" ? "openai" : "gemini";
@@ -325,7 +332,7 @@
 
         const defaultOption = document.createElement("option");
         defaultOption.value = "";
-        defaultOption.textContent = "Default model";
+        defaultOption.textContent = emptyLabel || "Default model";
         modelEl.appendChild(defaultOption);
 
         options.forEach(model => {
@@ -345,6 +352,10 @@
         modelEl.value = current;
       }
 
+      function populateAiModelOptions(provider, selectedModel) {
+        populateModelDropdown("ai-model", provider, selectedModel, "Default model");
+      }
+
       function loadAiSettings() {
         if (!google || !google.script || !google.script.run) {
           setAiStatus("Apps Script not available.");
@@ -355,9 +366,11 @@
             const safe = data || {};
             const provider = String(safe.provider || "gemini").toLowerCase();
             const model = String(safe.model || "");
+            const textModel = String(safe.textModel || "");
             const providerEl = document.getElementById("ai-provider");
             if (providerEl) providerEl.value = provider;
             populateAiModelOptions(provider, model);
+            populateModelDropdown("ai-text-model", provider, textModel, "Same as default");
             setAiStatus("Ready.");
           })
           .withFailureHandler(err => {
@@ -370,8 +383,10 @@
       function saveAiSettings() {
         const providerEl = document.getElementById("ai-provider");
         const modelEl = document.getElementById("ai-model");
+        const textModelEl = document.getElementById("ai-text-model");
         const provider = providerEl ? providerEl.value : "gemini";
         const model = modelEl ? modelEl.value : "";
+        const textModel = textModelEl ? textModelEl.value : "";
         setAiStatus("Saving…");
         google.script.run
           .withSuccessHandler(() => {
@@ -381,12 +396,13 @@
             setAiStatus("Save failed.");
             console.error(err);
           })
-          .ui_setAiSettings_v1(provider, model);
+          .ui_setAiSettings_v1(provider, model, textModel);
       }
 
       document.getElementById("ai-save").addEventListener("click", saveAiSettings);
       document.getElementById("ai-provider").addEventListener("change", e => {
         populateAiModelOptions(e.target.value, "");
+        populateModelDropdown("ai-text-model", e.target.value, "", "Same as default");
       });
 
       function setPromptDebugStatus(msg) {
@@ -456,6 +472,7 @@
 
       showPage("raw");
       populateAiModelOptions("gemini", "");
+      populateModelDropdown("ai-text-model", "gemini", "", "Same as default");
       loadAiSettings();
     </script>
   </body>

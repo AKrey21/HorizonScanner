@@ -43,6 +43,17 @@ function getAiModel_(provider, overrideModel) {
   return (provider === "openai") ? OPENAI_DEFAULT_MODEL : GEMINI_DEFAULT_MODEL;
 }
 
+/**
+ * Resolves the text-generation model.
+ * Reads AI_TEXT_MODEL from ScriptProperties; falls back to getAiModel_().
+ */
+function getAiTextModel_(provider) {
+  const props = PropertiesService.getScriptProperties();
+  const textModel = props.getProperty("AI_TEXT_MODEL");
+  if (textModel) return textModel;
+  return getAiModel_(provider, null);
+}
+
 function getAiMaxOutputTokens_(requested) {
   const props = PropertiesService.getScriptProperties();
   const capRaw = Number(props.getProperty("AI_MAX_OUTPUT_TOKENS"));

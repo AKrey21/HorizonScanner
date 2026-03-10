@@ -507,7 +507,7 @@ Rules:
 
   let raw = "";
   try {
-    raw = aiGenerateJson_(prompt); // dependency elsewhere
+    raw = aiGenerateJson_(prompt, { model: getAiTextModel_(getAiProvider_()) });
   } catch (e) {
     return fallbackAi_(article);
   }
@@ -589,7 +589,7 @@ Rules:
 `.trim();
 
   try {
-    const raw = aiGenerateJson_(prompt);
+    const raw = aiGenerateJson_(prompt, { model: getAiTextModel_(getAiProvider_()) });
     const obj = safeJsonParse_(raw);
     const picked = String(obj.topic || "").trim();
     if (isReportTopicOption_(picked, options)) {
