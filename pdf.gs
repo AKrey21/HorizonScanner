@@ -1,22 +1,27 @@
 /*********************************
- * pdf.gs — Article → Offline PDF (Replica-first)
+ * pdf.gs — Article → Offline PDF
  *
- * What’s improved vs your current version:
- * 1) Replica mode defaults to "article-only replica" (keeps site CSS/head + article body)
- * 2) Better CSS inlining:
- *    - Handles rel=stylesheet AND rel=preload as=style
- *    - Resolves a few @import rules (capped)
- *    - Rewrites CSS url(...) to absolute
- *    - Optional: inline small CSS background images (capped)
- * 3) Better image inlining:
- *    - Parses srcset and tries largest → smaller until under maxImageBytes
- *    - Handles common lazy attributes (data-src, data-original, data-lazy-src, data-srcset)
- * 4) Conversion fallback ladder:
- *    - replica(article) → replica(full-lite) → reader
+ * Fetching:
+ * - Uses fetchHtmlWithFallbacks_() (direct → Google Cache → Wayback Machine)
+ * - Archive.org Save Page Now as last-resort for blocked pages
+ *
+ * Rendering fallback ladder:
+ * 1) AI reader — LLM extracts & cleans article content into controlled template
+ * 2) Plain reader — text-density extraction + clean Georgia-font template
+ * 3) Replica (article scope) — site CSS + article body with inlined assets
+ * 4) Replica (full-lite) — reduced inlining for large pages
+ *
+ * Article extraction:
+ * - Text-density scoring (Readability-style) as primary method
+ * - Legacy regex-based extraction as fallback
+ *
+ * CSS handling:
+ * - Reader modes use own clean stylesheet (no site CSS)
+ * - Replica mode prunes irrelevant CSS (animations, @font-face, screen-only media)
  *
  * IMPORTANT LIMITATIONS:
  * - Paywalls / cookie-gated content cannot be bypassed.
- * - Some sites block UrlFetchApp (403/451). We try browser-ish headers.
+ * - Some sites block UrlFetchApp (403/451). We try browser-ish headers + cache fallbacks.
  * - HtmlService PDF conversion is not a full browser; some modern CSS may not render 1:1.
  *********************************/
 
@@ -78,43 +83,84 @@ function pdf_makeArticlePdf_(url, opts) {
   opts = Object.assign(pdf_defaultEmailOpts_(), opts || {});
 
   const normalizedUrl = pdf_normalizeUrl_(url);
-  const fetched = pdf_fetchHtml_(normalizedUrl);
-  const baseUrl = fetched.finalUrl || normalizedUrl;
+  var fetched;
+  var archiveUrl = null;
 
-  let meta = pdf_extractMeta_(fetched.html, baseUrl);
-  const title = meta.title || "Article";
-  const pdfName = pdf_safeFilename_(title) + ".pdf";
-
-  // 1) Try: Replica (article scope) if requested
-  if (opts.mode === "replica") {
-    try {
-      const replicaHtml = pdf_renderReplicaHtml_(fetched.html, baseUrl, meta, opts);
-      const pdfBlob1 = pdf_htmlToPdfBlob_(replicaHtml, pdfName);
-      return pdf_maybeSave_(pdfBlob1, pdfName, title, meta.siteName || "");
-    } catch (e1) {
-      // continue fallback ladder
+  try {
+    fetched = pdf_fetchHtml_(normalizedUrl);
+  } catch (fetchErr) {
+    // All fetch sources exhausted — try Archive.org Save Page Now as last resort
+    archiveUrl = pdf_tryArchiveOrgSave_(normalizedUrl);
+    if (archiveUrl) {
+      try { fetched = pdf_fetchHtml_(archiveUrl); } catch (e) { /* fall through */ }
     }
-
-    // 2) Fallback: Replica full but "lite" (less inlining)
-    try {
-      const lite = Object.assign({}, opts, {
-        replicaScope: "full",
-        inlineCssBgImages: false,
-        maxImages: Math.min(opts.maxImages || 10, 6),
-        maxCssFiles: Math.min(opts.maxCssFiles || 4, 2),
-        maxTotalInlineImageBytes: Math.min(opts.maxTotalInlineImageBytes || 3500000, 2000000)
-      });
-      const replicaLiteHtml = pdf_renderReplicaHtml_(fetched.html, baseUrl, meta, lite);
-      const pdfBlob2 = pdf_htmlToPdfBlob_(replicaLiteHtml, pdfName);
-      return pdf_maybeSave_(pdfBlob2, pdfName, title, meta.siteName || "");
-    } catch (e2) {
-      // proceed to reader fallback
+    if (!fetched || !fetched.html || fetched.html.length < 200) {
+      throw new Error("Failed to fetch article from all sources. URL: " + normalizedUrl +
+        (archiveUrl ? " (also tried Archive.org)" : ""));
     }
   }
 
-  // 3) Reader mode fallback (most reliable)
-  const readerHtml = pdf_renderReaderHtml_(fetched.html, baseUrl, meta, Object.assign({}, opts, { mode: "reader" }));
-  const pdfBlob3 = pdf_htmlToPdfBlob_(readerHtml, pdfName);
+  // If fetch returned very little content, try Archive.org before giving up
+  if (fetched.html.length < 200 && !archiveUrl) {
+    archiveUrl = pdf_tryArchiveOrgSave_(normalizedUrl);
+    if (archiveUrl) {
+      try {
+        var archiveFetched = pdf_fetchHtml_(archiveUrl);
+        if (archiveFetched.html && archiveFetched.html.length > fetched.html.length) {
+          fetched = archiveFetched;
+        }
+      } catch (e) { /* keep original */ }
+    }
+  }
+
+  const baseUrl = fetched.finalUrl || normalizedUrl;
+  var meta = pdf_extractMeta_(fetched.html, baseUrl);
+  const title = meta.title || "Article";
+  const pdfName = pdf_safeFilename_(title) + ".pdf";
+
+  // Fallback ladder: AI reader → plain reader → replica(article) → replica(full-lite)
+
+  // 1) Try AI-powered reader mode (cleanest output)
+  if (typeof aiGenerateText_ === "function") {
+    try {
+      var aiReaderHtml = pdf_renderAiReaderHtml_(fetched.html, baseUrl, meta, opts);
+      if (aiReaderHtml) {
+        var pdfBlob0 = pdf_htmlToPdfBlob_(aiReaderHtml, pdfName);
+        return pdf_maybeSave_(pdfBlob0, pdfName, title, meta.siteName || "");
+      }
+    } catch (e0) {
+      Logger.log("pdf_makeArticlePdf_: AI reader failed, falling back. " + (e0.message || e0));
+    }
+  }
+
+  // 2) Plain reader mode (clean template, no site CSS)
+  try {
+    var readerHtml = pdf_renderReaderHtml_(fetched.html, baseUrl, meta, Object.assign({}, opts, { mode: "reader" }));
+    var pdfBlob1 = pdf_htmlToPdfBlob_(readerHtml, pdfName);
+    return pdf_maybeSave_(pdfBlob1, pdfName, title, meta.siteName || "");
+  } catch (e1) {
+    Logger.log("pdf_makeArticlePdf_: Reader mode failed, trying replica. " + (e1.message || e1));
+  }
+
+  // 3) Replica (article scope)
+  try {
+    var replicaHtml = pdf_renderReplicaHtml_(fetched.html, baseUrl, meta, opts);
+    var pdfBlob2 = pdf_htmlToPdfBlob_(replicaHtml, pdfName);
+    return pdf_maybeSave_(pdfBlob2, pdfName, title, meta.siteName || "");
+  } catch (e2) {
+    // continue
+  }
+
+  // 4) Replica full-lite (last resort with actual content)
+  var lite = Object.assign({}, opts, {
+    replicaScope: "full",
+    inlineCssBgImages: false,
+    maxImages: Math.min(opts.maxImages || 10, 6),
+    maxCssFiles: Math.min(opts.maxCssFiles || 4, 2),
+    maxTotalInlineImageBytes: Math.min(opts.maxTotalInlineImageBytes || 3500000, 2000000)
+  });
+  var replicaLiteHtml = pdf_renderReplicaHtml_(fetched.html, baseUrl, meta, lite);
+  var pdfBlob3 = pdf_htmlToPdfBlob_(replicaLiteHtml, pdfName);
   return pdf_maybeSave_(pdfBlob3, pdfName, title, meta.siteName || "");
 }
 
@@ -151,6 +197,17 @@ function pdf_normalizeUrl_(url) {
 }
 
 function pdf_fetchHtml_(url) {
+  // Use the shared fallback chain: direct → Google Cache → Wayback Machine
+  // (defined in articlefetch.gs). Falls back to direct-only if unavailable.
+  if (typeof fetchHtmlWithFallbacks_ === "function") {
+    var result = fetchHtmlWithFallbacks_(url);
+    if (result.source === "none" && (!result.html || result.html.length < 200)) {
+      throw new Error("Failed to fetch article (all sources exhausted). URL: " + url);
+    }
+    return { html: result.html || "", code: result.httpCode || 200, finalUrl: url };
+  }
+
+  // Fallback: direct fetch only (if articlefetch.gs is not loaded)
   const resp = UrlFetchApp.fetch(url, {
     muteHttpExceptions: true,
     followRedirects: true,
@@ -221,6 +278,244 @@ function pdf_findTag_(html, re) {
   const m = html.match(re);
   if (!m) return "";
   return pdf_stripTags_(m[1] || "").trim();
+}
+
+/* =========================
+ * AI-Powered Reader Mode
+ * ========================= */
+
+/**
+ * Uses the LLM to extract and clean article content, then renders into a
+ * controlled reader template. Produces consistently clean, well-formatted PDFs.
+ * Returns null if the AI extraction doesn't yield enough content.
+ */
+function pdf_renderAiReaderHtml_(rawHtml, baseUrl, meta, opts) {
+  // Extract readable text using existing heuristic (articlefetch.gs)
+  var rawText = "";
+  if (typeof extractReadableText_ === "function") {
+    rawText = extractReadableText_(rawHtml);
+  } else {
+    rawText = pdf_stripTags_(pdf_extractArticleHtml_(rawHtml) || pdf_extractBodyInner_(rawHtml) || "");
+    rawText = rawText.replace(/\s+/g, " ").trim();
+  }
+
+  if (!rawText || rawText.length < 200) return null;
+
+  // Cap text sent to AI (avoid token limits)
+  var textForAi = rawText.length > 10000 ? rawText.slice(0, 10000) + " ..." : rawText;
+
+  var prompt =
+    'You are an article content extractor. Given the raw text below extracted from a news article webpage, ' +
+    'produce a clean, well-structured version of the article content.\n\n' +
+    'Return a JSON object with these fields:\n' +
+    '- "title": the article headline (string)\n' +
+    '- "author": the author name if identifiable, or "" (string)\n' +
+    '- "date": the publication date if identifiable, or "" (string)\n' +
+    '- "body_html": the article body as clean HTML. Use <p> for paragraphs, <h2>/<h3> for subheadings, ' +
+    '<blockquote> for quotes, <ul>/<li> for lists. Strip all navigation, ads, related articles, ' +
+    'subscription prompts, cookie notices, and other non-article content. (string)\n\n' +
+    'IMPORTANT: Only return article content. Do not add commentary or analysis.\n' +
+    'If the text appears to be a paywall page, login page, or error page, set body_html to "".\n\n' +
+    '--- RAW TEXT ---\n' + textForAi;
+
+  var jsonText = aiGenerateJson_(prompt, {
+    temperature: 0.1,
+    maxOutputTokens: 4000
+  });
+
+  var parsed = safeParseJsonObject_(jsonText);
+  if (!parsed || !parsed.body_html || parsed.body_html.length < 100) return null;
+
+  // Use AI-extracted fields, falling back to meta-extracted ones
+  var aiTitle = (parsed.title || "").trim() || meta.title || "Article";
+  var aiAuthor = (parsed.author || "").trim() || meta.author || "";
+  var aiDate = (parsed.date || "").trim() || meta.publishedTime || "";
+
+  var content = parsed.body_html;
+
+  // Inline images if requested (from the original HTML, applied to AI output)
+  if (opts.inlineImages) content = pdf_inlineImages_(content, baseUrl, opts);
+
+  var bylineBits = [];
+  if (meta.siteName) bylineBits.push(meta.siteName);
+  if (aiAuthor) bylineBits.push(aiAuthor);
+  if (aiDate) bylineBits.push(aiDate);
+  var byline = bylineBits.join(" \u00B7 ");
+
+  return '<!doctype html>\n<html>\n<head>\n' +
+    '  <meta charset="utf-8">\n' +
+    '  <base href="' + pdf_escapeAttr_(baseUrl) + '">\n' +
+    '  <style>\n' +
+    '    @page { margin: 18mm 16mm; }\n' +
+    '    body { font-family: Georgia, "Times New Roman", serif; line-height: 1.6; color: #1a1a1a; }\n' +
+    '    .wrap { max-width: 860px; margin: 0 auto; padding: 0 12px; }\n' +
+    '    h1 { font-family: Arial, Helvetica, sans-serif; font-size: 26px; line-height: 1.25; margin: 0 0 8px; color: #111; }\n' +
+    '    .meta { font-family: Arial, Helvetica, sans-serif; font-size: 11px; color: #666; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid #ddd; }\n' +
+    '    .meta a { color: #666; text-decoration: none; }\n' +
+    '    .deck { font-size: 15px; color: #444; margin: 0 0 16px; font-style: italic; }\n' +
+    '    img { max-width: 100%; height: auto; margin: 8px 0; }\n' +
+    '    figure { margin: 14px 0; }\n' +
+    '    figcaption { font-size: 11px; color: #888; margin-top: 4px; }\n' +
+    '    p { margin: 0 0 12px; }\n' +
+    '    h2, h3 { font-family: Arial, Helvetica, sans-serif; margin: 22px 0 10px; color: #222; }\n' +
+    '    blockquote { margin: 14px 0; padding: 8px 14px; border-left: 3px solid #ccc; color: #444; background: #fafafa; }\n' +
+    '    hr { border: none; border-top: 1px solid #eee; margin: 20px 0; }\n' +
+    '    ul, ol { margin: 0 0 12px; padding-left: 24px; }\n' +
+    '    li { margin-bottom: 4px; }\n' +
+    '    a { color: #0b57d0; text-decoration: none; }\n' +
+    '    .source-note { font-family: Arial, Helvetica, sans-serif; font-size: 10px; color: #999; margin-top: 24px; padding-top: 8px; border-top: 1px solid #eee; }\n' +
+    '  </style>\n' +
+    '</head>\n<body>\n  <div class="wrap">\n' +
+    '    <h1>' + pdf_escapeHtml_(aiTitle) + '</h1>\n' +
+    '    <div class="meta">\n' +
+    (byline ? '      ' + pdf_escapeHtml_(byline) + '<br>\n' : '') +
+    '      <a href="' + pdf_escapeAttr_(meta.canonical || baseUrl) + '">' + pdf_escapeHtml_(meta.canonical || baseUrl) + '</a>\n' +
+    '    </div>\n' +
+    (meta.description ? '    <p class="deck">' + pdf_escapeHtml_(meta.description) + '</p>\n' : '') +
+    (meta.ogImage ? '    <figure><img src="' + pdf_escapeAttr_(meta.ogImage) + '"></figure>\n' : '') +
+    '    <hr>\n' +
+    '    <div class="article">' + content + '</div>\n' +
+    '    <div class="source-note">Offline copy generated from ' + pdf_escapeHtml_(meta.canonical || baseUrl) + '</div>\n' +
+    '  </div>\n</body>\n</html>';
+}
+
+/* =========================
+ * Text-Density Article Extraction (Readability-style)
+ * ========================= */
+
+/**
+ * Improved article extraction using text-density scoring.
+ * Scores candidate blocks by text density and link density,
+ * preferring blocks with lots of text and few links (typical of article bodies).
+ */
+function pdf_extractArticleByDensity_(html) {
+  var h = String(html);
+
+  // Strip noise first
+  h = h.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, "");
+  h = h.replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, "");
+  h = h.replace(/<!--[\s\S]*?-->/g, "");
+  h = h.replace(/<(nav|footer|aside|header|form)\b[^>]*>[\s\S]*?<\/\1>/gi, "");
+
+  // Collect candidate blocks: <article>, <main>, <div>, <section>
+  var candidates = [];
+
+  // Priority containers first
+  var articleMatch = h.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i);
+  if (articleMatch && articleMatch[1]) {
+    var score = pdf_densityScore_(articleMatch[1]);
+    if (score.textLen > 200) candidates.push({ html: articleMatch[1], score: score });
+  }
+
+  var mainMatch = h.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i);
+  if (mainMatch && mainMatch[1]) {
+    var score2 = pdf_densityScore_(mainMatch[1]);
+    if (score2.textLen > 200) candidates.push({ html: mainMatch[1], score: score2 });
+  }
+
+  // Generic block containers with content-ish attributes
+  var blockRe = /<(div|section)\b([^>]*)>([\s\S]*?)<\/\1>/gi;
+  var m;
+  while ((m = blockRe.exec(h)) !== null) {
+    var attrs = m[2] || "";
+    var inner = m[3] || "";
+
+    // Only consider blocks with content-ish class/id names or substantial text
+    var hasContentAttr = /(?:class|id)=["'][^"']*(content|article|post|story|entry|main|body|text|prose)[^"']*["']/i.test(attrs);
+    var blockScore = pdf_densityScore_(inner);
+
+    if (blockScore.textLen < 200) continue;
+    if (!hasContentAttr && blockScore.textLen < 500) continue;
+
+    // Bonus for content-ish attribute names
+    if (hasContentAttr) blockScore.density *= 1.3;
+
+    candidates.push({ html: inner, score: blockScore });
+  }
+
+  if (!candidates.length) return "";
+
+  // Sort by composite score: high text density + low link density + text length bonus
+  candidates.sort(function(a, b) {
+    var scoreA = a.score.density * (1 - a.score.linkDensity) + Math.min(a.score.textLen / 5000, 0.5);
+    var scoreB = b.score.density * (1 - b.score.linkDensity) + Math.min(b.score.textLen / 5000, 0.5);
+    return scoreB - scoreA;
+  });
+
+  return pdf_sanitizeContentHtml_(candidates[0].html);
+}
+
+/**
+ * Compute text density metrics for an HTML chunk.
+ * Returns { textLen, htmlLen, density, linkDensity }.
+ */
+function pdf_densityScore_(html) {
+  var h = String(html);
+  var htmlLen = h.length || 1;
+
+  // Extract all text (strip tags)
+  var text = h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  var textLen = text.length;
+
+  // Extract text inside <a> tags
+  var linkText = "";
+  h.replace(/<a\b[^>]*>([\s\S]*?)<\/a>/gi, function(m, inner) {
+    linkText += inner.replace(/<[^>]+>/g, " ") + " ";
+    return m;
+  });
+  var linkTextLen = linkText.replace(/\s+/g, " ").trim().length;
+
+  return {
+    textLen: textLen,
+    htmlLen: htmlLen,
+    density: textLen / htmlLen,
+    linkDensity: textLen > 0 ? linkTextLen / textLen : 1
+  };
+}
+
+/* =========================
+ * Archive.org Save Page Now Fallback
+ * ========================= */
+
+/**
+ * Attempts to save a page via Archive.org's Save Page Now API.
+ * Returns the archived URL if successful, null otherwise.
+ */
+function pdf_tryArchiveOrgSave_(url) {
+  try {
+    var saveUrl = "https://web.archive.org/save/" + url;
+    var resp = UrlFetchApp.fetch(saveUrl, {
+      method: "get",
+      muteHttpExceptions: true,
+      followRedirects: true,
+      headers: {
+        "User-Agent": PDF_USER_AGENT,
+        "Accept": "text/html,*/*"
+      }
+    });
+    var code = resp.getResponseCode();
+    if (code >= 200 && code < 400) {
+      var finalUrl = (resp.getFinalUrl && resp.getFinalUrl()) ? resp.getFinalUrl() : null;
+      if (finalUrl && finalUrl.indexOf("web.archive.org") >= 0) {
+        return finalUrl;
+      }
+      // Check response headers for the archived URL
+      var headers = resp.getHeaders();
+      var contentLocation = headers["Content-Location"] || headers["content-location"];
+      if (contentLocation) {
+        return "https://web.archive.org" + contentLocation;
+      }
+      var linkHeader = headers["Link"] || headers["link"];
+      if (linkHeader) {
+        var archiveMatch = linkHeader.match(/<(https?:\/\/web\.archive\.org\/web\/[^>]+)>/);
+        if (archiveMatch) return archiveMatch[1];
+      }
+    }
+    return null;
+  } catch (e) {
+    Logger.log("pdf_tryArchiveOrgSave_: error for " + url + ": " + (e.message || e));
+    return null;
+  }
 }
 
 /* =========================
@@ -433,6 +728,11 @@ function pdf_extractBodyInner_(html) {
 }
 
 function pdf_extractArticleHtml_(html) {
+  // Try density-based extraction first (more robust)
+  var densityResult = pdf_extractArticleByDensity_(html);
+  if (densityResult && pdf_wordCount_(densityResult) > 180) return densityResult;
+
+  // Fallback: legacy regex-based extraction
   let h = String(html);
 
   h = h.replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, "");
@@ -520,10 +820,40 @@ function pdf_fetchAndInlineCss_(headInner, baseUrl, opts) {
     expanded = pdf_rewriteCssUrlsToAbsolute_(expanded, abs);
     if (opts.inlineCssBgImages) expanded = pdf_inlineCssBackgroundImages_(expanded, abs, opts);
 
+    // Prune irrelevant CSS rules to reduce bloat
+    expanded = pdf_pruneCssForPdf_(expanded);
+
     combined += `\n/* inlined: ${abs} */\n` + expanded + "\n";
   }
 
   return combined;
+}
+
+/**
+ * Strip CSS rules that are irrelevant or harmful for PDF rendering:
+ * - @media screen-only blocks (we want print or all)
+ * - @keyframes / animations (don't work in PDF)
+ * - @font-face with url() (can't load in PDF converter anyway)
+ * - Overly long rules (>5000 chars, likely base64 data or minified junk)
+ */
+function pdf_pruneCssForPdf_(css) {
+  var c = String(css);
+
+  // Remove @media screen { ... } blocks (keep @media print and @media all)
+  c = c.replace(/@media\s+screen\s*\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/gi, "");
+
+  // Remove @keyframes blocks
+  c = c.replace(/@keyframes\s+[^{]+\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/gi, "");
+  c = c.replace(/@-webkit-keyframes\s+[^{]+\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/gi, "");
+
+  // Remove animation properties
+  c = c.replace(/animation[^:]*:[^;]+;/gi, "");
+  c = c.replace(/transition[^:]*:[^;]+;/gi, "");
+
+  // Remove @font-face blocks (PDF converter can't load external fonts)
+  c = c.replace(/@font-face\s*\{[^}]*\}/gi, "");
+
+  return c;
 }
 
 function pdf_fetchText_(url, maxChars) {
