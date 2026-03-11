@@ -195,10 +195,16 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
     if (skipFetch) {
       // Known-blocked domain with cached data — skip fetch to save ~60s
       rpt_setProgress_("fetch", "Skipping fetch for article " + idx + "/" + total + " (blocked domain — using sheet data)…");
-      Logger.log("rpt_buildTopicsFromLinks_: skipping fetch for blocked domain: " + finalUrl);
+      Logger.log("rpt_buildTopicsFromLinks_: skipping fetch for blocked domain: " + finalUrl
+        + " | cached title: " + (cached.title || "(empty)") + " | cached source: " + (cached.source || "(empty)"));
+      // Use the cached title from the sheet (col A of Raw Articles). Fall back to
+      // source name rather than the URL hostname — a Google News wrapper URL would
+      // produce a misleading hostname like "news.google.com" or a decoded fragment.
+      var cachedTitle = (cached.title || "").trim();
+      var fallbackTitle = cached.source ? ("Article from " + cached.source) : "Untitled";
       a = {
         url: finalUrl,
-        title: safeTitle_(cached.title || "Untitled", finalUrl),
+        title: safeTitle_(cachedTitle || fallbackTitle, finalUrl),
         description: "",
         ogImage: "",
         siteName: cached.source || "",
@@ -237,7 +243,11 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
         a.llmSummary = cached.llmSummary || "";
         a.llmReasons = cached.llmReasons || "";
         a.keywords = cached.keywords || "";
-        if (!a.title || a.title === "Untitled") a.title = safeTitle_(cached.title || "Untitled", finalUrl);
+        if (!a.title || a.title === "Untitled" || a.title.startsWith("Untitled (")) {
+          var ct = (cached.title || "").trim();
+          var ft = cached.source ? ("Article from " + cached.source) : "Untitled";
+          a.title = safeTitle_(ct || ft, finalUrl);
+        }
         if (!a.siteName) a.siteName = cached.source || "";
         if (!a.theme) a.theme = cached.theme || "";
         if (!a.poi) a.poi = cached.poi || "";
