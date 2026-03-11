@@ -290,3 +290,127 @@ var matchMeta_ = match_;
 function cleanText_(s) {
   return (s || "").replace(/\s+/g, " ").trim();
 }
+
+/* =========================================================================
+ * Scraping API helpers — reusable for fetchAll() batches
+ * ========================================================================= */
+
+/**
+ * Build a UrlFetchApp.fetchAll()-compatible request for the scraping API.
+ * Returns null if no SCRAPE_KEY is configured.
+ */
+function buildScrapingApiRequest_(targetUrl) {
+  var apiKey = "";
+  try {
+    apiKey = String(PropertiesService.getScriptProperties().getProperty("SCRAPE_KEY") || "").trim();
+  } catch (e) { /* properties unavailable */ }
+  if (!apiKey) return null;
+
+  var provider = "";
+  try {
+    provider = String(PropertiesService.getScriptProperties().getProperty("SCRAPING_API_PROVIDER") || "").trim().toLowerCase();
+  } catch (e) { /* default */ }
+  if (!provider) provider = "scraperapi";
+
+  var apiUrl = "";
+  if (provider === "scraperapi") {
+    apiUrl = "https://api.scraperapi.com/"
+      + "?api_key=" + apiKey
+      + "&url=" + encodeURIComponent(targetUrl)
+      + "&render=true";
+  } else if (provider === "scrapingant") {
+    apiUrl = "https://api.scrapingant.com/v2/general"
+      + "?url=" + encodeURIComponent(targetUrl)
+      + "&x-api-key=" + apiKey
+      + "&browser=true";
+  } else if (provider === "scrapingbee") {
+    apiUrl = "https://app.scrapingbee.com/api/v1/"
+      + "?api_key=" + apiKey
+      + "&url=" + encodeURIComponent(targetUrl)
+      + "&render_js=true";
+  } else {
+    return null;
+  }
+
+  return {
+    url: apiUrl,
+    method: "get",
+    followRedirects: true,
+    muteHttpExceptions: true
+  };
+}
+
+/**
+ * Validate a scraping API response.
+ * Returns {html, source, httpCode} or null if the response is bad/blocked.
+ */
+function parseScrapingApiResponse_(resp) {
+  if (!resp) return null;
+  try {
+    var code = resp.getResponseCode();
+    var html = resp.getContentText();
+    if (code >= 200 && code < 300 && html.length > 500 && !isBlockedArticleText_(html)) {
+      return { html: html, source: "scrapingapi", httpCode: code };
+    }
+  } catch (e) {
+    Logger.log("parseScrapingApiResponse_: error: " + (e.message || e));
+  }
+  return null;
+}
+
+/* =========================================================================
+ * Slow-domain cache — remembers domains that timeout/block on direct fetch
+ * ========================================================================= */
+
+var SLOW_DOMAIN_CACHE_KEY_ = "RPT_SLOW_DOMAINS_V1";
+var SLOW_DOMAIN_CACHE_TTL_ = 3600; // 1 hour
+
+/** Extract bare domain from URL (strips www.). */
+function rpt_extractDomain_(url) {
+  try {
+    return new URL(String(url)).hostname.toLowerCase().replace(/^www\./, "");
+  } catch (e) {
+    return "";
+  }
+}
+
+/** Read slow-domain set from CacheService. */
+function getSlowDomains_() {
+  try {
+    var raw = CacheService.getScriptCache().get(SLOW_DOMAIN_CACHE_KEY_);
+    if (raw) return new Set(JSON.parse(raw));
+  } catch (e) { /* ignore */ }
+  return new Set();
+}
+
+/** Add a domain to the slow-domain cache. */
+function addSlowDomain_(domain) {
+  if (!domain) return;
+  try {
+    var existing = getSlowDomains_();
+    existing.add(domain);
+    // Cap at 50 entries to stay well under CacheService 100KB limit
+    var arr = Array.from(existing).slice(-50);
+    CacheService.getScriptCache().put(SLOW_DOMAIN_CACHE_KEY_, JSON.stringify(arr), SLOW_DOMAIN_CACHE_TTL_);
+  } catch (e) {
+    Logger.log("addSlowDomain_: error: " + (e.message || e));
+  }
+}
+
+/**
+ * Check if a fetch response indicates failure (empty, blocked, error, timeout).
+ * Used to decide whether to mark a domain as slow and retry via scraping API.
+ */
+function isFailedFetchResponse_(resp) {
+  if (!resp) return true;
+  try {
+    var code = resp.getResponseCode();
+    if (code >= 400) return true;
+    var html = resp.getContentText();
+    if (!html || html.length < 200) return true;
+    if (isBlockedArticleText_(html)) return true;
+    return false;
+  } catch (e) {
+    return true;
+  }
+}

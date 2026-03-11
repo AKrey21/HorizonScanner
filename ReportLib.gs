@@ -140,14 +140,14 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
   }
 
   // ════════════════════════════════════════════════════════════════════════
-  // PHASE 2 — Parallel fetch all articles via UrlFetchApp.fetchAll()
+  // PHASE 2 — Two-pass parallel fetch with slow-domain awareness
   //
-  // GAS UrlFetchApp.fetch() has a hard ~60s timeout per request that
-  // CANNOT be shortened.  Sites like McKinsey hang for the full 60s.
-  // Sequential fetching of N articles = N × 60s worst case.
-  // fetchAll() runs all requests in parallel → 60s worst case total.
+  // GAS UrlFetchApp has a hard ~60s timeout that CANNOT be shortened.
+  // Sites like McKinsey hang for the full 60s, blocking the entire
+  // fetchAll() batch.  Solution: partition URLs by domain — known-slow
+  // domains go through the scraping API instead of direct fetch, so
+  // they don't hold up the fast ones.
   // ════════════════════════════════════════════════════════════════════════
-  rpt_setProgress_("fetch", "Fetching all " + total + " articles in parallel…");
 
   var fetchHeaders = {
     "User-Agent": BROWSER_USER_AGENT,
@@ -156,26 +156,133 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
     "Cache-Control": "no-cache"
   };
 
-  var fetchRequests = items.map(function(item) {
-    return {
-      url: item.finalUrl,
-      method: "get",
-      followRedirects: true,
-      muteHttpExceptions: true,
-      headers: fetchHeaders
-    };
-  });
+  // Results array — one entry per item, filled across passes
+  var fetchResults = new Array(items.length);  // {resp, source}
+  for (var fi = 0; fi < items.length; fi++) fetchResults[fi] = { resp: null, source: "none" };
 
-  var fetchResponses = [];
-  try {
-    fetchResponses = UrlFetchApp.fetchAll(fetchRequests);
-  } catch (e) {
-    Logger.log("rpt_buildTopicsFromLinks_: fetchAll error: " + (e.message || e));
-    // Fill with nulls so the loop below can fall back gracefully
-    fetchResponses = items.map(function() { return null; });
+  // Read slow-domain cache and partition items
+  var slowDomains = getSlowDomains_();
+  var directIndices = [];   // indices into items[] for direct fetch
+  var slowIndices = [];     // indices into items[] for scraping API
+
+  for (var pi = 0; pi < items.length; pi++) {
+    var domain = rpt_extractDomain_(items[pi].finalUrl);
+    items[pi]._domain = domain;
+    if (domain && slowDomains.has(domain)) {
+      slowIndices.push(pi);
+    } else {
+      directIndices.push(pi);
+    }
   }
 
-  rpt_setProgress_("fetch", "Fetched " + total + " articles — processing…");
+  // ── Pass A: Direct fetch for non-slow domains ──
+  if (directIndices.length > 0) {
+    rpt_setProgress_("fetch", "Fetching " + directIndices.length + " article(s) in parallel…"
+      + (slowIndices.length > 0 ? " (" + slowIndices.length + " via scraping API next)" : ""));
+
+    var directRequests = directIndices.map(function(idx) {
+      return {
+        url: items[idx].finalUrl,
+        method: "get",
+        followRedirects: true,
+        muteHttpExceptions: true,
+        headers: fetchHeaders
+      };
+    });
+
+    var directResponses = [];
+    try {
+      directResponses = UrlFetchApp.fetchAll(directRequests);
+    } catch (e) {
+      Logger.log("rpt_buildTopicsFromLinks_: direct fetchAll error: " + (e.message || e));
+      directResponses = directRequests.map(function() { return null; });
+    }
+
+    for (var di = 0; di < directIndices.length; di++) {
+      fetchResults[directIndices[di]] = { resp: directResponses[di], source: "direct" };
+    }
+  }
+
+  // ── Pass B: Scraping API for known-slow domains ──
+  if (slowIndices.length > 0) {
+    rpt_setProgress_("fetch", "Fetching " + slowIndices.length + " article(s) via scraping API (known slow domain)…");
+
+    var scrapingRequests = [];
+    var scrapingMapping = [];  // maps scrapingRequests index → items index
+    for (var si = 0; si < slowIndices.length; si++) {
+      var req = buildScrapingApiRequest_(items[slowIndices[si]].finalUrl);
+      if (req) {
+        scrapingRequests.push(req);
+        scrapingMapping.push(slowIndices[si]);
+      }
+      // If no scraping API key, leave fetchResults[idx] as {resp: null, source: "none"}
+    }
+
+    if (scrapingRequests.length > 0) {
+      var scrapingResponses = [];
+      try {
+        scrapingResponses = UrlFetchApp.fetchAll(scrapingRequests);
+      } catch (e) {
+        Logger.log("rpt_buildTopicsFromLinks_: scraping fetchAll error: " + (e.message || e));
+        scrapingResponses = scrapingRequests.map(function() { return null; });
+      }
+
+      for (var sri = 0; sri < scrapingMapping.length; sri++) {
+        fetchResults[scrapingMapping[sri]] = { resp: scrapingResponses[sri], source: "scrapingapi" };
+      }
+    }
+  }
+
+  // ── Pass C: Retry failed direct fetches via scraping API ──
+  var retryIndices = [];
+  for (var ri = 0; ri < directIndices.length; ri++) {
+    var idx = directIndices[ri];
+    if (isFailedFetchResponse_(fetchResults[idx].resp)) {
+      // Mark domain as slow for future runs
+      if (items[idx]._domain) {
+        addSlowDomain_(items[idx]._domain);
+        Logger.log("rpt_buildTopicsFromLinks_: marked domain as slow: " + items[idx]._domain);
+      }
+      retryIndices.push(idx);
+    }
+  }
+
+  if (retryIndices.length > 0) {
+    rpt_setProgress_("fetch", "Retrying " + retryIndices.length + " failed article(s) via scraping API…");
+
+    var retryRequests = [];
+    var retryMapping = [];
+    for (var rti = 0; rti < retryIndices.length; rti++) {
+      var retryReq = buildScrapingApiRequest_(items[retryIndices[rti]].finalUrl);
+      if (retryReq) {
+        retryRequests.push(retryReq);
+        retryMapping.push(retryIndices[rti]);
+      }
+    }
+
+    if (retryRequests.length > 0) {
+      var retryResponses = [];
+      try {
+        retryResponses = UrlFetchApp.fetchAll(retryRequests);
+      } catch (e) {
+        Logger.log("rpt_buildTopicsFromLinks_: retry fetchAll error: " + (e.message || e));
+        retryResponses = retryRequests.map(function() { return null; });
+      }
+
+      for (var rri = 0; rri < retryMapping.length; rri++) {
+        fetchResults[retryMapping[rri]] = { resp: retryResponses[rri], source: "scrapingapi" };
+      }
+    }
+  }
+
+  // Summary
+  var directOk = 0, scrapingOk = 0, failed = 0;
+  for (var ci = 0; ci < fetchResults.length; ci++) {
+    if (fetchResults[ci].source === "direct" && !isFailedFetchResponse_(fetchResults[ci].resp)) directOk++;
+    else if (fetchResults[ci].source === "scrapingapi" && !isFailedFetchResponse_(fetchResults[ci].resp)) scrapingOk++;
+    else failed++;
+  }
+  rpt_setProgress_("fetch", "Fetched " + total + " articles (" + directOk + " direct, " + scrapingOk + " scraping API, " + failed + " failed) — processing…");
 
   // ════════════════════════════════════════════════════════════════════════
   // PHASE 3 — Parse each response + AI summary + optional PDF
@@ -183,19 +290,28 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
   for (let i = 0; i < items.length; i++) {
     const idx = i + 1;
     const item = items[i];
-    const resp = fetchResponses[i];
+    const result = fetchResults[i];
     const cached = item.cached;
     const hasCachedFallback = item.hasCachedFallback;
     const finalUrl = item.finalUrl;
     const inputUrl = item.inputUrl;
+    const fetchSource = result.source;
 
     // Parse HTTP response into article meta object
-    var a = rpt_parseArticleFromResponse_(finalUrl, resp);
+    var a;
+    if (fetchSource === "scrapingapi") {
+      var parsed = parseScrapingApiResponse_(result.resp);
+      a = parsed
+        ? rpt_parseArticleFromResponse_(finalUrl, result.resp, "scrapingapi")
+        : { url: finalUrl, title: "Untitled", description: "", ogImage: "", siteName: "", text: "", fetchSource: "none" };
+    } else {
+      a = rpt_parseArticleFromResponse_(finalUrl, result.resp, fetchSource);
+    }
 
-    // If direct fetch returned empty/blocked, fall back to cached sheet data
+    // If fetch returned empty/blocked, fall back to cached sheet data
     var textUsable = a.text && a.text.length >= 80 && !isBlockedArticleText_(a.text);
     if (!textUsable && hasCachedFallback) {
-      rpt_setProgress_("fetch", "Direct fetch failed for article " + idx + "/" + total + " — using sheet data…");
+      rpt_setProgress_("fetch", "Fetch failed for article " + idx + "/" + total + " — using sheet data…");
       a.llmSummary = cached.llmSummary || "";
       a.llmReasons = cached.llmReasons || "";
       a.keywords = cached.keywords || "";
@@ -210,8 +326,8 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
       : hasCachedFallback ? "cached"
       : "fallback";
     var extractionDetail = textUsable
-      ? "direct — " + (a.text ? a.text.length : 0) + " chars"
-      : hasCachedFallback ? "Direct fetch failed — using cached LLM data from sheet"
+      ? (a.fetchSource || "direct") + " — " + (a.text ? a.text.length : 0) + " chars"
+      : hasCachedFallback ? "Fetch failed — using cached LLM data from sheet"
       : "No text available — generic summary";
 
     // AI
@@ -262,8 +378,11 @@ function rpt_hasCachedFallback_(cached) {
 /**
  * Parse a UrlFetchApp response into the same article meta object that
  * fetchArticleMeta_ returns, without making any additional network calls.
+ * @param {string} url — the article URL
+ * @param {HTTPResponse|null} resp — the UrlFetchApp response object
+ * @param {string} [source="direct"] — fetch source label ("direct", "scrapingapi", "none")
  */
-function rpt_parseArticleFromResponse_(url, resp) {
+function rpt_parseArticleFromResponse_(url, resp, source) {
   var html = "";
   var httpCode = 0;
   try {
@@ -277,7 +396,7 @@ function rpt_parseArticleFromResponse_(url, resp) {
 
   // If response is bad/blocked/empty, return minimal object
   if (!html || html.length < 200 || httpCode >= 400 || isBlockedArticleText_(html)) {
-    return { url: url, title: "Untitled", description: "", ogImage: "", siteName: "", text: "", fetchSource: "none" };
+    return { url: url, title: "Untitled", description: "", ogImage: "", siteName: "", text: "", fetchSource: source || "none" };
   }
 
   // Parse article meta from HTML (same logic as fetchArticleMeta_ but inline)
@@ -304,7 +423,7 @@ function rpt_parseArticleFromResponse_(url, resp) {
     ogImage: ogImage || "",
     siteName: siteName,
     text: safeTextSnippet_(bodyText, 12000),
-    fetchSource: "direct"
+    fetchSource: source || "direct"
   };
   return a;
 }
