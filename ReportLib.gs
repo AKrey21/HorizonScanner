@@ -168,44 +168,77 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
     }
 
     // ── 3. Fetch article content ──
-    // Budget: use remaining per-article cap minus time already spent, min 5s.
-    // With cached fallback, use direct-only mode (skip expensive scraping tiers).
-    var articleElapsedMs = Date.now() - articleT0;
-    var fetchBudgetMs = Math.max(5000, Math.floor((perArticleCapMs - articleElapsedMs) * 0.5));
-    if (hasCachedFallback) fetchBudgetMs = Math.min(fetchBudgetMs, 15000);
+    // When we have strong cached data (LLM summary or reasons), skip the fetch
+    // entirely. UrlFetchApp.fetch() has a hard ~60s timeout per request that
+    // cannot be reduced — blocking on Akamai/Cloudflare-protected sites (e.g.
+    // McKinsey) wastes the entire per-article budget and causes the pipeline
+    // to exceed the GAS 6-min execution limit with 4-5 mixed-source articles.
+    var hasStrongCache = cached && (
+      (cached.llmSummary && cached.llmSummary.length > 30) ||
+      (cached.llmReasons && cached.llmReasons.length > 30)
+    );
 
-    rpt_setProgress_("fetch", "Fetching article " + idx + "/" + total + "…");
-    var fetchIdx = idx, fetchTotal = total;
-    const a = rpt_fetchArticleMetaSafe_(finalUrl, inputUrl, {
-      timeBudgetMs: fetchBudgetMs,
-      directOnly: hasCachedFallback,
-      onTier: function(tier) {
-        rpt_setProgress_("fetch", "Fetching article " + fetchIdx + "/" + fetchTotal + " — trying " + tier + "…");
+    var a;
+    var textUsable = false;
+
+    if (hasStrongCache) {
+      // Skip fetch — build article object directly from cached sheet data
+      rpt_setProgress_("fetch", "Using cached data for article " + idx + "/" + total + " (skipping fetch)…");
+      a = {
+        url: finalUrl,
+        title: safeTitle_(cached.title || "Untitled", finalUrl),
+        description: "",
+        ogImage: "",
+        siteName: cached.source || "",
+        text: "",
+        fetchSource: "cache",
+        llmSummary: cached.llmSummary || "",
+        llmReasons: cached.llmReasons || "",
+        keywords: cached.keywords || "",
+        theme: cached.theme || "",
+        poi: cached.poi || ""
+      };
+    } else {
+      // No strong cache — must fetch article content
+      var articleElapsedMs = Date.now() - articleT0;
+      var fetchBudgetMs = Math.max(5000, Math.floor((perArticleCapMs - articleElapsedMs) * 0.5));
+      if (hasCachedFallback) fetchBudgetMs = Math.min(fetchBudgetMs, 15000);
+
+      rpt_setProgress_("fetch", "Fetching article " + idx + "/" + total + "…");
+      var fetchIdx = idx, fetchTotal = total;
+      a = rpt_fetchArticleMetaSafe_(finalUrl, inputUrl, {
+        timeBudgetMs: fetchBudgetMs,
+        directOnly: hasCachedFallback,
+        onTier: function(tier) {
+          rpt_setProgress_("fetch", "Fetching article " + fetchIdx + "/" + fetchTotal + " — trying " + tier + "…");
+        }
+      });
+      var fetchInfo = a.fetchSource ? " (via " + a.fetchSource + ")" : "";
+      rpt_setProgress_("fetch", "Fetched article " + idx + "/" + total + fetchInfo
+        + " — " + (a.text ? a.text.length + " chars" : "no text"));
+
+      textUsable = a.text && a.text.length >= 80 && !isBlockedArticleText_(a.text);
+
+      // If fetch returned empty/blocked content, fall back to sheet data
+      if (!textUsable && hasCachedFallback) {
+        rpt_setProgress_("fetch", "Fetch failed — falling back to sheet data for article " + idx + "/" + total + "…");
+        a.llmSummary = cached.llmSummary || "";
+        a.llmReasons = cached.llmReasons || "";
+        a.keywords = cached.keywords || "";
+        if (!a.title || a.title === "Untitled") a.title = safeTitle_(cached.title || "Untitled", finalUrl);
+        if (!a.siteName) a.siteName = cached.source || "";
+        if (!a.theme) a.theme = cached.theme || "";
+        if (!a.poi) a.poi = cached.poi || "";
       }
-    });
-    var fetchInfo = a.fetchSource ? " (via " + a.fetchSource + ")" : "";
-    rpt_setProgress_("fetch", "Fetched article " + idx + "/" + total + fetchInfo
-      + " — " + (a.text ? a.text.length + " chars" : "no text"));
-
-    // If fetch returned empty/blocked content, fall back to sheet data as last resort
-    const textUsable = a.text && a.text.length >= 80 && !isBlockedArticleText_(a.text);
-    if (!textUsable && hasCachedFallback) {
-      rpt_setProgress_("fetch", "Fetch failed — falling back to sheet data for article " + idx + "/" + total + "…");
-      a.llmSummary = cached.llmSummary || "";
-      a.llmReasons = cached.llmReasons || "";
-      a.keywords = cached.keywords || "";
-      if (!a.title || a.title === "Untitled") a.title = safeTitle_(cached.title || "Untitled", finalUrl);
-      if (!a.siteName) a.siteName = cached.source || "";
-      if (!a.theme) a.theme = cached.theme || "";
-      if (!a.poi) a.poi = cached.poi || "";
     }
 
     // Determine extraction status for preview badge
     const extractionStatus = textUsable ? "full-text"
-      : hasCachedFallback ? "cached"
+      : (hasStrongCache || hasCachedFallback) ? "cached"
       : "fallback";
     const extractionDetail = textUsable
       ? (a.fetchSource || "direct") + " — " + (a.text ? a.text.length : 0) + " chars"
+      : hasStrongCache ? "Using cached LLM data from sheet (fetch skipped)"
       : hasCachedFallback ? "Fetch failed — using cached LLM data from sheet"
       : "No text available — generic summary";
 
