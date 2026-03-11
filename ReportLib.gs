@@ -171,7 +171,12 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
     // Check if this domain is known to block server-side fetches (Akamai/Cloudflare
     // protection that always times out after ~60s). For these sites, skip the HTTP
     // fetch entirely and use cached sheet data instead.
-    var skipFetch = rpt_isFetchBlockedDomain_(finalUrl) && hasCachedFallback;
+    // Also check cached source name — handles cases where a Google News wrapper URL
+    // couldn't be resolved but the cached sheet data identifies the source domain.
+    var blockedByUrl = rpt_isFetchBlockedDomain_(finalUrl);
+    var blockedBySource = !blockedByUrl && cached && cached.source
+      && rpt_isFetchBlockedSource_(cached.source);
+    var skipFetch = (blockedByUrl || blockedBySource) && hasCachedFallback;
 
     var a;
     var textUsable = false;
@@ -325,6 +330,24 @@ function rpt_isFetchBlockedDomain_(url) {
       }
     }
   } catch (_) {}
+  return false;
+}
+
+/**
+ * Check if a cached source name matches a blocked domain.
+ * Handles cases where a Google News wrapper URL couldn't be resolved
+ * but the cached sheet data has the source (e.g. "McKinsey", "mckinsey.com").
+ */
+var RPT_FETCH_BLOCKED_SOURCES_ = [
+  "mckinsey"
+];
+
+function rpt_isFetchBlockedSource_(source) {
+  if (!source) return false;
+  var s = String(source).toLowerCase().trim();
+  for (var i = 0; i < RPT_FETCH_BLOCKED_SOURCES_.length; i++) {
+    if (s.indexOf(RPT_FETCH_BLOCKED_SOURCES_[i]) !== -1) return true;
+  }
   return false;
 }
 
