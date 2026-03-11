@@ -149,34 +149,45 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
       (cached.title && cached.theme)
     );
 
-    // ── 2. Resolve Google News wrapper → publisher URL ──
-    // Budget: tight 8s with cached fallback, otherwise up to 25% of per-article cap.
-    rpt_setProgress_("resolve", "Resolving URL " + idx + "/" + total + "…");
-    var resolveBudgetMs = hasCachedFallback ? 8000 : Math.min(20000, Math.floor(perArticleCapMs * 0.25));
-    var resolveOpts = { timeBudgetMs: resolveBudgetMs };
-    const resolved = resolveUrlIfGoogleNews_(inputUrl, resolveOpts);
-    const finalUrl = resolved || inputUrl;
+    // ── 2. Early blocked-source check ──
+    // If cached data already identifies the source as a blocked domain (e.g.
+    // McKinsey), skip both the Google News URL resolution AND the HTTP fetch.
+    // This avoids wasting 8-20s on resolution + 60s on a doomed fetch.
+    var earlyBlockedBySource = hasCachedFallback && cached && cached.source
+      && rpt_isFetchBlockedSource_(cached.source);
 
-    // If we didn't find cached data with the input URL, try with the resolved URL
-    if (!hasCachedFallback && finalUrl !== inputUrl) {
-      cached = rpt_lookupRawArticleData_(finalUrl);
-      hasCachedFallback = cached && (
-        (cached.llmSummary && cached.llmSummary.length > 30) ||
-        (cached.llmReasons && cached.llmReasons.length > 30) ||
-        (cached.title && cached.theme)
-      );
+    var finalUrl = inputUrl;
+
+    if (earlyBlockedBySource) {
+      // Skip resolution entirely — we know the fetch will fail anyway
+      rpt_setProgress_("resolve", "Skipping resolve for article " + idx + "/" + total + " (blocked source: " + cached.source + ")…");
+      Logger.log("rpt_buildTopicsFromLinks_: skipping resolve + fetch for blocked source '" + cached.source + "': " + inputUrl);
+    } else {
+      // ── Resolve Google News wrapper → publisher URL ──
+      // Budget: tight 8s with cached fallback, otherwise up to 25% of per-article cap.
+      rpt_setProgress_("resolve", "Resolving URL " + idx + "/" + total + "…");
+      var resolveBudgetMs = hasCachedFallback ? 8000 : Math.min(20000, Math.floor(perArticleCapMs * 0.25));
+      var resolveOpts = { timeBudgetMs: resolveBudgetMs };
+      var resolved = resolveUrlIfGoogleNews_(inputUrl, resolveOpts);
+      finalUrl = resolved || inputUrl;
+
+      // If we didn't find cached data with the input URL, try with the resolved URL
+      if (!hasCachedFallback && finalUrl !== inputUrl) {
+        cached = rpt_lookupRawArticleData_(finalUrl);
+        hasCachedFallback = cached && (
+          (cached.llmSummary && cached.llmSummary.length > 30) ||
+          (cached.llmReasons && cached.llmReasons.length > 30) ||
+          (cached.title && cached.theme)
+        );
+      }
     }
 
     // ── 3. Fetch article content ──
     // Check if this domain is known to block server-side fetches (Akamai/Cloudflare
     // protection that always times out after ~60s). For these sites, skip the HTTP
     // fetch entirely and use cached sheet data instead.
-    // Also check cached source name — handles cases where a Google News wrapper URL
-    // couldn't be resolved but the cached sheet data identifies the source domain.
-    var blockedByUrl = rpt_isFetchBlockedDomain_(finalUrl);
-    var blockedBySource = !blockedByUrl && cached && cached.source
-      && rpt_isFetchBlockedSource_(cached.source);
-    var skipFetch = (blockedByUrl || blockedBySource) && hasCachedFallback;
+    var skipFetch = earlyBlockedBySource
+      || (rpt_isFetchBlockedDomain_(finalUrl) && hasCachedFallback);
 
     var a;
     var textUsable = false;
