@@ -111,16 +111,37 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
   const total = links.length;
   const topics = [];
 
+  // ── Overall time budget ──
+  // GAS hard limit is 360s (6 min). Reserve 45s buffer for template rendering,
+  // caching, and return serialisation. Divide remaining time across articles.
+  const RPT_MAX_RUNTIME_MS = 300000; // 5 minutes
+  const pipelineT0 = Date.now();
+  var remainingMs = function() { return Math.max(0, RPT_MAX_RUNTIME_MS - (Date.now() - pipelineT0)); };
+
   rpt_setProgress_("init", "Starting report generation for " + total + " articles…");
 
   for (let i = 0; i < links.length; i++) {
     const idx = i + 1;
     const inputUrl = links[i];
     const articleT0 = Date.now();
+    const articlesLeft = total - i;
+
+    // ── Time budget guard ──
+    // If less than 15s remain, skip remaining articles and return what we have.
+    if (remainingMs() < 15000 && topics.length >= 3) {
+      rpt_setProgress_("done", "Time budget reached — returning " + topics.length + "/" + total + " topics");
+      Logger.log("rpt_buildTopicsFromLinks_: time budget reached after " + topics.length + " topics (" + Math.round((Date.now() - pipelineT0) / 1000) + "s)");
+      break;
+    }
+
+    // Per-article time cap: divide remaining time evenly across remaining articles,
+    // but never less than 20s or more than 80s per article.
+    var perArticleCapMs = Math.min(80000, Math.max(20000, Math.floor(remainingMs() / articlesLeft)));
+
+    // Wrap each article in try/catch so one failure doesn't abort the entire report.
+    try {
 
     // ── 1. Check cached data FIRST (before resolving Google News URL) ──
-    // Try the input URL as-is — articles in the Raw sheet may already be stored
-    // with the Google News wrapper URL or the resolved publisher URL.
     var cached = rpt_lookupRawArticleData_(inputUrl);
     var hasCachedFallback = cached && (
       (cached.llmSummary && cached.llmSummary.length > 30) ||
@@ -129,11 +150,10 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
     );
 
     // ── 2. Resolve Google News wrapper → publisher URL ──
-    // With cached fallback available, use a tight 10s budget so we don't
-    // waste 70+ seconds on multi-tier resolution when the sheet already
-    // has all the data we need for a good report.
+    // Budget: tight 8s with cached fallback, otherwise up to 25% of per-article cap.
     rpt_setProgress_("resolve", "Resolving URL " + idx + "/" + total + "…");
-    var resolveOpts = hasCachedFallback ? { timeBudgetMs: 10000 } : { timeBudgetMs: 45000 };
+    var resolveBudgetMs = hasCachedFallback ? 8000 : Math.min(20000, Math.floor(perArticleCapMs * 0.25));
+    var resolveOpts = { timeBudgetMs: resolveBudgetMs };
     const resolved = resolveUrlIfGoogleNews_(inputUrl, resolveOpts);
     const finalUrl = resolved || inputUrl;
 
@@ -148,11 +168,11 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
     }
 
     // ── 3. Fetch article content ──
-    // Per-article budget: 20s with cached fallback, 60s without.
-    // Remaining budget = total per-article budget minus time already spent on resolution.
-    var perArticleBudgetMs = hasCachedFallback ? 20000 : 60000;
-    var elapsedMs = Date.now() - articleT0;
-    var fetchBudgetMs = Math.max(5000, perArticleBudgetMs - elapsedMs);
+    // Budget: use remaining per-article cap minus time already spent, min 5s.
+    // With cached fallback, use direct-only mode (skip expensive scraping tiers).
+    var articleElapsedMs = Date.now() - articleT0;
+    var fetchBudgetMs = Math.max(5000, Math.floor((perArticleCapMs - articleElapsedMs) * 0.5));
+    if (hasCachedFallback) fetchBudgetMs = Math.min(fetchBudgetMs, 15000);
 
     rpt_setProgress_("fetch", "Fetching article " + idx + "/" + total + "…");
     var fetchIdx = idx, fetchTotal = total;
@@ -194,9 +214,9 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
     const sectionTitle = generateAiTopicHeader_(a);
     const ai = generateAiBits_(a, sectionTitle);
 
-    // optional PDF (offline article replica)
+    // optional PDF (offline article replica) — skip if time is tight
     let pdfUrl = "";
-    if (includePdf && typeof pdf_makeArticlePdf_ === "function") {
+    if (includePdf && typeof pdf_makeArticlePdf_ === "function" && remainingMs() > 30000) {
       rpt_setProgress_("pdf", "Generating PDF " + idx + "/" + total + "…");
       try {
         pdfUrl = rpt_makeArticlePdfFromUrl_(finalUrl) || "";
@@ -218,9 +238,41 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
       extractionStatus,
       extractionDetail
     });
+
+    } catch (articleErr) {
+      // Per-article error: log and continue with remaining articles
+      Logger.log("rpt_buildTopicsFromLinks_: article " + idx + "/" + total + " failed: " + (articleErr.message || articleErr));
+      rpt_setProgress_("fetch", "Article " + idx + "/" + total + " failed — skipping…");
+
+      // Push a minimal fallback topic so numbering stays consistent
+      var fallbackTitle = "Article unavailable";
+      var fallbackUrl = inputUrl;
+      try {
+        var fbCached = cached || rpt_lookupRawArticleData_(inputUrl);
+        if (fbCached && fbCached.title) fallbackTitle = fbCached.title;
+      } catch (_) { /* ignore */ }
+
+      topics.push({
+        topicNo: idx,
+        title: fallbackTitle,
+        relevance20: fallbackRelevance20_(),
+        summaryHtml: escapeHtml_("This article could not be processed during report generation. Please try regenerating the report or replacing this article."),
+        imageUrl: "",
+        pdfUrl: "",
+        articleUrl: fallbackUrl,
+        sourceName: "",
+        sectionTitle: "Other Labour Markets",
+        extractionStatus: "error",
+        extractionDetail: "Processing failed: " + (articleErr.message || String(articleErr))
+      });
+    }
   }
 
-  rpt_setProgress_("done", "Complete — " + topics.length + " topics built");
+  if (topics.length < 3) {
+    throw new Error("Only " + topics.length + " of " + total + " articles could be processed. Please try again or select different articles.");
+  }
+
+  rpt_setProgress_("done", "Complete — " + topics.length + " topics built (" + Math.round((Date.now() - pipelineT0) / 1000) + "s)");
   return topics;
 }
 
