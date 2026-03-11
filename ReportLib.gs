@@ -128,66 +128,84 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
       (cached.title && cached.theme)
     );
 
-    // ── 2. Resolve Google News wrapper → publisher URL ──
-    // With cached fallback available, use a tight 10s budget so we don't
-    // waste 70+ seconds on multi-tier resolution when the sheet already
-    // has all the data we need for a good report.
-    rpt_setProgress_("resolve", "Resolving URL " + idx + "/" + total + "…");
-    var resolveOpts = hasCachedFallback ? { timeBudgetMs: 10000 } : { timeBudgetMs: 45000 };
-    const resolved = resolveUrlIfGoogleNews_(inputUrl, resolveOpts);
-    const finalUrl = resolved || inputUrl;
+    // ── 2. Strong cached data → skip fetch entirely ──
+    // When the sheet already has a good LLM summary, there's no point
+    // spending 60s on UrlFetchApp (GAS hard timeout) for content we
+    // already have.  Build the article object directly from cached data.
+    var hasStrongCache = cached && cached.llmSummary && cached.llmSummary.length > 30;
 
-    // If we didn't find cached data with the input URL, try with the resolved URL
-    if (!hasCachedFallback && finalUrl !== inputUrl) {
-      cached = rpt_lookupRawArticleData_(finalUrl);
-      hasCachedFallback = cached && (
-        (cached.llmSummary && cached.llmSummary.length > 30) ||
-        (cached.llmReasons && cached.llmReasons.length > 30) ||
-        (cached.title && cached.theme)
-      );
-    }
+    var a, finalUrl, extractionStatus, extractionDetail;
 
-    // ── 3. Fetch article content ──
-    // Per-article budget: 20s with cached fallback, 60s without.
-    // Remaining budget = total per-article budget minus time already spent on resolution.
-    var perArticleBudgetMs = hasCachedFallback ? 20000 : 60000;
-    var elapsedMs = Date.now() - articleT0;
-    var fetchBudgetMs = Math.max(5000, perArticleBudgetMs - elapsedMs);
+    if (hasStrongCache) {
+      finalUrl = inputUrl;
+      rpt_setProgress_("fetch", "Using cached data for article " + idx + "/" + total + " (skipping fetch)…");
+      a = {
+        url:         inputUrl,
+        title:       safeTitle_(cached.title || "Untitled", inputUrl),
+        description: "",
+        ogImage:     "",
+        siteName:    cached.source || "",
+        text:        "",
+        theme:       cached.theme || "",
+        poi:         cached.poi || "",
+        keywords:    cached.keywords || "",
+        llmSummary:  cached.llmSummary || "",
+        llmReasons:  cached.llmReasons || "",
+        fetchSource: "cached"
+      };
+      extractionStatus = "cached";
+      extractionDetail = "Using cached LLM data from sheet (fetch skipped)";
+    } else {
+      // ── 2b. No strong cache → resolve Google News URL + fetch ──
+      rpt_setProgress_("resolve", "Resolving URL " + idx + "/" + total + "…");
+      var resolveOpts = hasCachedFallback ? { timeBudgetMs: 10000 } : { timeBudgetMs: 45000 };
+      const resolved = resolveUrlIfGoogleNews_(inputUrl, resolveOpts);
+      finalUrl = resolved || inputUrl;
 
-    rpt_setProgress_("fetch", "Fetching article " + idx + "/" + total + "…");
-    var fetchIdx = idx, fetchTotal = total;
-    const a = rpt_fetchArticleMetaSafe_(finalUrl, inputUrl, {
-      timeBudgetMs: fetchBudgetMs,
-      directOnly: hasCachedFallback,
-      onTier: function(tier) {
-        rpt_setProgress_("fetch", "Fetching article " + fetchIdx + "/" + fetchTotal + " — trying " + tier + "…");
+      // Try cache lookup again with the resolved URL
+      if (!hasCachedFallback && finalUrl !== inputUrl) {
+        cached = rpt_lookupRawArticleData_(finalUrl);
+        hasCachedFallback = cached && (
+          (cached.llmSummary && cached.llmSummary.length > 30) ||
+          (cached.llmReasons && cached.llmReasons.length > 30) ||
+          (cached.title && cached.theme)
+        );
       }
-    });
-    var fetchInfo = a.fetchSource ? " (via " + a.fetchSource + ")" : "";
-    rpt_setProgress_("fetch", "Fetched article " + idx + "/" + total + fetchInfo
-      + " — " + (a.text ? a.text.length + " chars" : "no text"));
 
-    // If fetch returned empty/blocked content, fall back to sheet data as last resort
-    const textUsable = a.text && a.text.length >= 80 && !isBlockedArticleText_(a.text);
-    if (!textUsable && hasCachedFallback) {
-      rpt_setProgress_("fetch", "Fetch failed — falling back to sheet data for article " + idx + "/" + total + "…");
-      a.llmSummary = cached.llmSummary || "";
-      a.llmReasons = cached.llmReasons || "";
-      a.keywords = cached.keywords || "";
-      if (!a.title || a.title === "Untitled") a.title = safeTitle_(cached.title || "Untitled", finalUrl);
-      if (!a.siteName) a.siteName = cached.source || "";
-      if (!a.theme) a.theme = cached.theme || "";
-      if (!a.poi) a.poi = cached.poi || "";
+      rpt_setProgress_("fetch", "Fetching article " + idx + "/" + total + "…");
+      var fetchIdx = idx, fetchTotal = total;
+      a = rpt_fetchArticleMetaSafe_(finalUrl, inputUrl, {
+        timeBudgetMs: hasCachedFallback ? 15000 : 90000,
+        directOnly: hasCachedFallback,
+        onTier: function(tier) {
+          rpt_setProgress_("fetch", "Fetching article " + fetchIdx + "/" + fetchTotal + " — trying " + tier + "…");
+        }
+      });
+      var fetchInfo = a.fetchSource ? " (via " + a.fetchSource + ")" : "";
+      rpt_setProgress_("fetch", "Fetched article " + idx + "/" + total + fetchInfo
+        + " — " + (a.text ? a.text.length + " chars" : "no text"));
+
+      // If fetch returned empty/blocked content, fall back to sheet data
+      var textUsable = a.text && a.text.length >= 80 && !isBlockedArticleText_(a.text);
+      if (!textUsable && hasCachedFallback) {
+        rpt_setProgress_("fetch", "Fetch failed — falling back to sheet data for article " + idx + "/" + total + "…");
+        a.llmSummary = cached.llmSummary || "";
+        a.llmReasons = cached.llmReasons || "";
+        a.keywords = cached.keywords || "";
+        if (!a.title || a.title === "Untitled") a.title = safeTitle_(cached.title || "Untitled", finalUrl);
+        if (!a.siteName) a.siteName = cached.source || "";
+        if (!a.theme) a.theme = cached.theme || "";
+        if (!a.poi) a.poi = cached.poi || "";
+      }
+
+      extractionStatus = textUsable ? "full-text"
+        : hasCachedFallback ? "cached"
+        : "fallback";
+      extractionDetail = textUsable
+        ? (a.fetchSource || "direct") + " — " + (a.text ? a.text.length : 0) + " chars"
+        : hasCachedFallback ? "Fetch failed — using cached LLM data from sheet"
+        : "No text available — generic summary";
     }
-
-    // Determine extraction status for preview badge
-    const extractionStatus = textUsable ? "full-text"
-      : hasCachedFallback ? "cached"
-      : "fallback";
-    const extractionDetail = textUsable
-      ? (a.fetchSource || "direct") + " — " + (a.text ? a.text.length : 0) + " chars"
-      : hasCachedFallback ? "Fetch failed — using cached LLM data from sheet"
-      : "No text available — generic summary";
 
     // AI
     rpt_setProgress_("ai", "AI summary " + idx + "/" + total + "…");
