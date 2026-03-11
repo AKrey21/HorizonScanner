@@ -116,26 +116,48 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
   for (let i = 0; i < links.length; i++) {
     const idx = i + 1;
     const inputUrl = links[i];
+    const articleT0 = Date.now();
 
-    rpt_setProgress_("resolve", "Resolving URL " + idx + "/" + total + "…");
-    const resolved = resolveUrlIfGoogleNews_(inputUrl);
-    const finalUrl = resolved || inputUrl;
-
-    // Check for cached LLM data in Raw Articles sheet (used as last resort if fetch fails)
-    const cached = rpt_lookupRawArticleData_(finalUrl) || (finalUrl !== inputUrl ? rpt_lookupRawArticleData_(inputUrl) : null);
-    const hasCachedFallback = cached && (
+    // ── 1. Check cached data FIRST (before resolving Google News URL) ──
+    // Try the input URL as-is — articles in the Raw sheet may already be stored
+    // with the Google News wrapper URL or the resolved publisher URL.
+    var cached = rpt_lookupRawArticleData_(inputUrl);
+    var hasCachedFallback = cached && (
       (cached.llmSummary && cached.llmSummary.length > 30) ||
       (cached.llmReasons && cached.llmReasons.length > 30) ||
       (cached.title && cached.theme)
     );
 
-    // Always attempt to fetch the article first.
-    // If we have cached fallback data, use directOnly mode (skip scraping API + wayback)
-    // to avoid wasting 120s+ on tiers that won't help for paywalled sites.
+    // ── 2. Resolve Google News wrapper → publisher URL ──
+    // With cached fallback available, use a tight 10s budget so we don't
+    // waste 70+ seconds on multi-tier resolution when the sheet already
+    // has all the data we need for a good report.
+    rpt_setProgress_("resolve", "Resolving URL " + idx + "/" + total + "…");
+    var resolveOpts = hasCachedFallback ? { timeBudgetMs: 10000 } : { timeBudgetMs: 45000 };
+    const resolved = resolveUrlIfGoogleNews_(inputUrl, resolveOpts);
+    const finalUrl = resolved || inputUrl;
+
+    // If we didn't find cached data with the input URL, try with the resolved URL
+    if (!hasCachedFallback && finalUrl !== inputUrl) {
+      cached = rpt_lookupRawArticleData_(finalUrl);
+      hasCachedFallback = cached && (
+        (cached.llmSummary && cached.llmSummary.length > 30) ||
+        (cached.llmReasons && cached.llmReasons.length > 30) ||
+        (cached.title && cached.theme)
+      );
+    }
+
+    // ── 3. Fetch article content ──
+    // Per-article budget: 20s with cached fallback, 60s without.
+    // Remaining budget = total per-article budget minus time already spent on resolution.
+    var perArticleBudgetMs = hasCachedFallback ? 20000 : 60000;
+    var elapsedMs = Date.now() - articleT0;
+    var fetchBudgetMs = Math.max(5000, perArticleBudgetMs - elapsedMs);
+
     rpt_setProgress_("fetch", "Fetching article " + idx + "/" + total + "…");
     var fetchIdx = idx, fetchTotal = total;
     const a = rpt_fetchArticleMetaSafe_(finalUrl, inputUrl, {
-      timeBudgetMs: hasCachedFallback ? 15000 : 90000,
+      timeBudgetMs: fetchBudgetMs,
       directOnly: hasCachedFallback,
       onTier: function(tier) {
         rpt_setProgress_("fetch", "Fetching article " + fetchIdx + "/" + fetchTotal + " — trying " + tier + "…");
@@ -289,30 +311,51 @@ function rpt_makeArticlePdfFromUrl_(articleUrl) {
  * 1) Google News resolver (robust)
  * ========================================================================= */
 
-function resolveUrlIfGoogleNews_(url) {
+/**
+ * Resolve Google News wrapper URL to the actual publisher URL.
+ * opts.timeBudgetMs — max wall-clock ms for the entire resolution (default: unlimited).
+ *   When a budget is set, expensive network tiers (batchexecute, redirect hops,
+ *   HTML scraping) are skipped once the budget is exhausted.  The cheap token-
+ *   decode tier always runs because it is pure parsing with no network I/O.
+ */
+function resolveUrlIfGoogleNews_(url, opts) {
   if (!url) return "";
 
   const u = String(url).trim();
   if (!isGoogleNewsWrapper_(u)) return u;
 
-  // Primary: c-wiz[data-p] + batchexecute rpcid=Fbv4je
-  const viaBatch = tryResolveGoogleNewsViaBatchexecute_(u);
-  if (isGoodResolvedPublisherUrl_(viaBatch)) return viaBatch;
+  var o = opts || {};
+  var hasBudget = typeof o.timeBudgetMs === "number" && o.timeBudgetMs > 0;
+  var t0 = hasBudget ? Date.now() : 0;
+  var budgetLeft = function () { return hasBudget ? Math.max(0, o.timeBudgetMs - (Date.now() - t0)) : Infinity; };
 
-  // Fallback A: decode token
+  // Tier 0 (cheap, no network): decode token from the URL itself
   const token = extractGoogleNewsToken_(u);
   if (token) {
     const decoded = decodeGoogleNewsTokenToUrl_(token);
     if (isGoodResolvedPublisherUrl_(decoded)) return decoded;
   }
 
-  // Fallback B: redirect hops
-  const byRedirect = resolveByRedirectHops_(u, 6);
-  if (isGoodResolvedPublisherUrl_(byRedirect)) return byRedirect;
+  // Tier 1: c-wiz[data-p] + batchexecute rpcid=Fbv4je
+  if (budgetLeft() > 5000) {
+    const viaBatch = tryResolveGoogleNewsViaBatchexecute_(u);
+    if (isGoodResolvedPublisherUrl_(viaBatch)) return viaBatch;
+  }
 
-  // Fallback C: HTML sniffing
-  const scraped = scrapePublisherFromWrapperHtml_(u);
-  if (isGoodResolvedPublisherUrl_(scraped)) return scraped;
+  // Tier 2: redirect hops (up to 6 hops × 15s each — skip if budget tight)
+  if (budgetLeft() > 5000) {
+    var maxHops = hasBudget ? Math.min(3, Math.floor(budgetLeft() / 8000)) : 6;
+    if (maxHops > 0) {
+      const byRedirect = resolveByRedirectHops_(u, maxHops);
+      if (isGoodResolvedPublisherUrl_(byRedirect)) return byRedirect;
+    }
+  }
+
+  // Tier 3: HTML sniffing (20s fetch — skip if budget tight)
+  if (budgetLeft() > 5000) {
+    const scraped = scrapePublisherFromWrapperHtml_(u);
+    if (isGoodResolvedPublisherUrl_(scraped)) return scraped;
+  }
 
   return u;
 }
