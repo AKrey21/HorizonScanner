@@ -111,16 +111,24 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
   const total = links.length;
   const topics = [];
 
+  // ── Overall time budget ──
+  // GAS hard limit is 360s (6 min). Reserve 45s buffer for template rendering,
+  // caching, and return serialisation.
+  const RPT_MAX_RUNTIME_MS = 300000; // 5 minutes
+  const pipelineT0 = Date.now();
+  var remainingMs = function() { return Math.max(0, RPT_MAX_RUNTIME_MS - (Date.now() - pipelineT0)); };
+
   rpt_setProgress_("init", "Starting report generation for " + total + " articles…");
 
-  for (let i = 0; i < links.length; i++) {
-    const idx = i + 1;
-    const inputUrl = links[i];
-    const articleT0 = Date.now();
+  // ═══════════════════════════════════════════════════════════════════════
+  // PHASE 1: Resolve URLs + cache lookup (sequential, fast — no heavy I/O)
+  // ═══════════════════════════════════════════════════════════════════════
+  var articleCtx = []; // per-article context built up through phases
 
-    // ── 1. Check cached data FIRST (before resolving Google News URL) ──
-    // Try the input URL as-is — articles in the Raw sheet may already be stored
-    // with the Google News wrapper URL or the resolved publisher URL.
+  for (var ri = 0; ri < links.length; ri++) {
+    var inputUrl = links[ri];
+    rpt_setProgress_("resolve", "Resolving URL " + (ri + 1) + "/" + total + "…");
+
     var cached = rpt_lookupRawArticleData_(inputUrl);
     var hasCachedFallback = cached && (
       (cached.llmSummary && cached.llmSummary.length > 30) ||
@@ -128,14 +136,10 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
       (cached.title && cached.theme)
     );
 
-    // ── 2. Resolve Google News wrapper → publisher URL ──
-    // With cached fallback available, use a tight 10s budget so we don't
-    // waste 70+ seconds on multi-tier resolution when the sheet already
-    // has all the data we need for a good report.
-    rpt_setProgress_("resolve", "Resolving URL " + idx + "/" + total + "…");
-    var resolveOpts = hasCachedFallback ? { timeBudgetMs: 10000 } : { timeBudgetMs: 45000 };
-    const resolved = resolveUrlIfGoogleNews_(inputUrl, resolveOpts);
-    const finalUrl = resolved || inputUrl;
+    // Resolve Google News wrapper → publisher URL
+    var resolveBudgetMs = hasCachedFallback ? 8000 : 20000;
+    var resolved = resolveUrlIfGoogleNews_(inputUrl, { timeBudgetMs: resolveBudgetMs });
+    var finalUrl = resolved || inputUrl;
 
     // If we didn't find cached data with the input URL, try with the resolved URL
     if (!hasCachedFallback && finalUrl !== inputUrl) {
@@ -147,81 +151,261 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
       );
     }
 
-    // ── 3. Fetch article content ──
-    // Per-article budget: 20s with cached fallback, 60s without.
-    // Remaining budget = total per-article budget minus time already spent on resolution.
-    var perArticleBudgetMs = hasCachedFallback ? 20000 : 60000;
-    var elapsedMs = Date.now() - articleT0;
-    var fetchBudgetMs = Math.max(5000, perArticleBudgetMs - elapsedMs);
-
-    rpt_setProgress_("fetch", "Fetching article " + idx + "/" + total + "…");
-    var fetchIdx = idx, fetchTotal = total;
-    const a = rpt_fetchArticleMetaSafe_(finalUrl, inputUrl, {
-      timeBudgetMs: fetchBudgetMs,
-      directOnly: hasCachedFallback,
-      onTier: function(tier) {
-        rpt_setProgress_("fetch", "Fetching article " + fetchIdx + "/" + fetchTotal + " — trying " + tier + "…");
-      }
-    });
-    var fetchInfo = a.fetchSource ? " (via " + a.fetchSource + ")" : "";
-    rpt_setProgress_("fetch", "Fetched article " + idx + "/" + total + fetchInfo
-      + " — " + (a.text ? a.text.length + " chars" : "no text"));
-
-    // If fetch returned empty/blocked content, fall back to sheet data as last resort
-    const textUsable = a.text && a.text.length >= 80 && !isBlockedArticleText_(a.text);
-    if (!textUsable && hasCachedFallback) {
-      rpt_setProgress_("fetch", "Fetch failed — falling back to sheet data for article " + idx + "/" + total + "…");
-      a.llmSummary = cached.llmSummary || "";
-      a.llmReasons = cached.llmReasons || "";
-      a.keywords = cached.keywords || "";
-      if (!a.title || a.title === "Untitled") a.title = safeTitle_(cached.title || "Untitled", finalUrl);
-      if (!a.siteName) a.siteName = cached.source || "";
-      if (!a.theme) a.theme = cached.theme || "";
-      if (!a.poi) a.poi = cached.poi || "";
-    }
-
-    // Determine extraction status for preview badge
-    const extractionStatus = textUsable ? "full-text"
-      : hasCachedFallback ? "cached"
-      : "fallback";
-    const extractionDetail = textUsable
-      ? (a.fetchSource || "direct") + " — " + (a.text ? a.text.length : 0) + " chars"
-      : hasCachedFallback ? "Fetch failed — using cached LLM data from sheet"
-      : "No text available — generic summary";
-
-    // AI
-    rpt_setProgress_("ai", "AI summary " + idx + "/" + total + "…");
-    const sectionTitle = generateAiTopicHeader_(a);
-    const ai = generateAiBits_(a, sectionTitle);
-
-    // optional PDF (offline article replica)
-    let pdfUrl = "";
-    if (includePdf && typeof pdf_makeArticlePdf_ === "function") {
-      rpt_setProgress_("pdf", "Generating PDF " + idx + "/" + total + "…");
-      try {
-        pdfUrl = rpt_makeArticlePdfFromUrl_(finalUrl) || "";
-      } catch (e) {
-        pdfUrl = "";
-      }
-    }
-
-    topics.push({
-      topicNo: idx,
-      title: a.title,
-      relevance20: ai.relevance20,
-      summaryHtml: ai.summaryHtml,
-      imageUrl: a.ogImage || "",
-      pdfUrl: pdfUrl,
-      articleUrl: a.url,
-      sourceName: a.siteName || "",
-      sectionTitle,
-      extractionStatus,
-      extractionDetail
+    articleCtx.push({
+      inputUrl: inputUrl,
+      finalUrl: finalUrl,
+      cached: cached,
+      hasCachedFallback: hasCachedFallback,
+      article: null,      // filled in phase 2
+      textUsable: false    // filled in phase 2
     });
   }
 
-  rpt_setProgress_("done", "Complete — " + topics.length + " topics built");
+  // ═══════════════════════════════════════════════════════════════════════
+  // PHASE 2: Parallel direct fetch via UrlFetchApp.fetchAll()
+  // ─────────────────────────────────────────────────────────────────────
+  // This is the critical fix: UrlFetchApp.fetch() has a hard ~60s timeout
+  // per request that cannot be reduced. Sequential fetching of 5 articles
+  // from blocked sites (Akamai/Cloudflare) wastes 300s+ and exceeds the
+  // GAS 6-min limit. fetchAll() runs all requests in parallel — 5 articles
+  // in ~60s instead of ~300s.
+  // ═══════════════════════════════════════════════════════════════════════
+  rpt_setProgress_("fetch", "Fetching all " + total + " articles in parallel…");
+
+  var fetchRequests = articleCtx.map(function(ctx) {
+    return {
+      url: ctx.finalUrl,
+      method: "get",
+      followRedirects: true,
+      muteHttpExceptions: true,
+      headers: {
+        "User-Agent": BROWSER_USER_AGENT,
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "en-GB,en;q=0.9",
+        "Cache-Control": "no-cache"
+      }
+    };
+  });
+
+  var fetchResponses = [];
+  try {
+    fetchResponses = UrlFetchApp.fetchAll(fetchRequests);
+  } catch (e) {
+    Logger.log("rpt_buildTopicsFromLinks_: fetchAll failed: " + (e.message || e));
+    // Fall back to empty responses — will be handled per-article below
+    for (var fi = 0; fi < total; fi++) fetchResponses.push(null);
+  }
+
+  rpt_setProgress_("fetch", "Parallel fetch complete — processing " + total + " responses…");
+
+  // Parse each response into article meta objects
+  for (var pi = 0; pi < articleCtx.length; pi++) {
+    var ctx = articleCtx[pi];
+    var resp = fetchResponses[pi];
+    var directHtml = "";
+    var directCode = 0;
+
+    try {
+      if (resp) {
+        directCode = resp.getResponseCode();
+        directHtml = resp.getContentText() || "";
+      }
+    } catch (e) {
+      Logger.log("rpt_buildTopicsFromLinks_: response parse error for " + ctx.finalUrl + ": " + (e.message || e));
+    }
+
+    var fetchGood = directCode < 400 && directHtml.length > 200 && !isBlockedArticleText_(directHtml);
+
+    if (fetchGood) {
+      // Parse article meta from fetched HTML (same logic as fetchArticleMeta_)
+      ctx.article = rpt_parseArticleFromHtml_(directHtml, ctx.finalUrl);
+      ctx.article.fetchSource = "direct";
+      ctx.textUsable = ctx.article.text && ctx.article.text.length >= 80;
+    } else {
+      // Direct fetch failed — try scraping API sequentially (only if time permits
+      // and we don't have cached data to fall back on)
+      if (!ctx.hasCachedFallback && remainingMs() > 60000) {
+        rpt_setProgress_("fetch", "Direct fetch failed for article " + (pi + 1) + "/" + total + " — trying scraping API…");
+        try {
+          var scrapingResult = fetchViaScrapingApi_(ctx.finalUrl);
+          if (scrapingResult && scrapingResult.html && scrapingResult.html.length > 200
+              && !isBlockedArticleText_(scrapingResult.html)) {
+            ctx.article = rpt_parseArticleFromHtml_(scrapingResult.html, ctx.finalUrl);
+            ctx.article.fetchSource = "scrapingapi";
+            ctx.textUsable = ctx.article.text && ctx.article.text.length >= 80;
+          }
+        } catch (e) {
+          Logger.log("rpt_buildTopicsFromLinks_: scraping fallback error: " + (e.message || e));
+        }
+      }
+
+      // If still no article, build from whatever we have
+      if (!ctx.article) {
+        if (directHtml.length > 200) {
+          // Use the blocked/partial HTML — might still have title/OG image
+          ctx.article = rpt_parseArticleFromHtml_(directHtml, ctx.finalUrl);
+          ctx.article.fetchSource = "direct-partial";
+        } else {
+          ctx.article = {
+            url: ctx.finalUrl,
+            title: "Untitled",
+            description: "",
+            ogImage: "",
+            siteName: "",
+            text: "",
+            fetchSource: "none"
+          };
+        }
+      }
+    }
+
+    // Sanitize article fields
+    ctx.article.url = (ctx.article.url || ctx.finalUrl || ctx.inputUrl || "").trim();
+    if (isBadPublisherCandidate_(ctx.article.url)) ctx.article.url = ctx.finalUrl;
+    ctx.article.title = safeTitle_(ctx.article.title, ctx.article.url);
+    ctx.article.description = safeTextSnippet_(ctx.article.description, 600);
+    ctx.article.text = safeTextSnippet_(ctx.article.text, 12000);
+    ctx.article.ogImage = (ctx.article.ogImage || "").trim();
+
+    // Fall back to cached sheet data if fetch didn't yield usable text
+    if (!ctx.textUsable && ctx.hasCachedFallback) {
+      var c = ctx.cached;
+      ctx.article.llmSummary = c.llmSummary || "";
+      ctx.article.llmReasons = c.llmReasons || "";
+      ctx.article.keywords = c.keywords || "";
+      if (!ctx.article.title || ctx.article.title === "Untitled") {
+        ctx.article.title = safeTitle_(c.title || "Untitled", ctx.finalUrl);
+      }
+      if (!ctx.article.siteName) ctx.article.siteName = c.source || "";
+      if (!ctx.article.theme) ctx.article.theme = c.theme || "";
+      if (!ctx.article.poi) ctx.article.poi = c.poi || "";
+    }
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // PHASE 3: AI summaries + topic assembly (sequential per article)
+  // ═══════════════════════════════════════════════════════════════════════
+  for (var ai_i = 0; ai_i < articleCtx.length; ai_i++) {
+    var idx = ai_i + 1;
+    var ctx2 = articleCtx[ai_i];
+
+    // Time budget guard
+    if (remainingMs() < 15000 && topics.length >= 3) {
+      rpt_setProgress_("done", "Time budget reached — returning " + topics.length + "/" + total + " topics");
+      Logger.log("rpt_buildTopicsFromLinks_: time budget reached after " + topics.length + " topics (" + Math.round((Date.now() - pipelineT0) / 1000) + "s)");
+      break;
+    }
+
+    try {
+      var a = ctx2.article;
+      var textUsable = ctx2.textUsable;
+
+      // Determine extraction status for preview badge
+      var extractionStatus = textUsable ? "full-text"
+        : ctx2.hasCachedFallback ? "cached"
+        : "fallback";
+      var extractionDetail = textUsable
+        ? (a.fetchSource || "direct") + " — " + (a.text ? a.text.length : 0) + " chars"
+        : ctx2.hasCachedFallback ? "Fetch failed — using cached LLM data from sheet"
+        : "No text available — generic summary";
+
+      // AI
+      rpt_setProgress_("ai", "AI summary " + idx + "/" + total + "…");
+      var sectionTitle = generateAiTopicHeader_(a);
+      var aiBits = generateAiBits_(a, sectionTitle);
+
+      // optional PDF (offline article replica) — skip if time is tight
+      var pdfUrl = "";
+      if (includePdf && typeof pdf_makeArticlePdf_ === "function" && remainingMs() > 30000) {
+        rpt_setProgress_("pdf", "Generating PDF " + idx + "/" + total + "…");
+        try {
+          pdfUrl = rpt_makeArticlePdfFromUrl_(ctx2.finalUrl) || "";
+        } catch (e) {
+          pdfUrl = "";
+        }
+      }
+
+      topics.push({
+        topicNo: idx,
+        title: a.title,
+        relevance20: aiBits.relevance20,
+        summaryHtml: aiBits.summaryHtml,
+        imageUrl: a.ogImage || "",
+        pdfUrl: pdfUrl,
+        articleUrl: a.url,
+        sourceName: a.siteName || "",
+        sectionTitle: sectionTitle,
+        extractionStatus: extractionStatus,
+        extractionDetail: extractionDetail
+      });
+
+    } catch (articleErr) {
+      Logger.log("rpt_buildTopicsFromLinks_: article " + idx + "/" + total + " failed: " + (articleErr.message || articleErr));
+      rpt_setProgress_("fetch", "Article " + idx + "/" + total + " failed — skipping…");
+
+      var fallbackTitle = "Article unavailable";
+      try {
+        var fbCached = ctx2.cached || rpt_lookupRawArticleData_(ctx2.inputUrl);
+        if (fbCached && fbCached.title) fallbackTitle = fbCached.title;
+      } catch (_) { /* ignore */ }
+
+      topics.push({
+        topicNo: idx,
+        title: fallbackTitle,
+        relevance20: fallbackRelevance20_(),
+        summaryHtml: escapeHtml_("This article could not be processed during report generation. Please try regenerating the report or replacing this article."),
+        imageUrl: "",
+        pdfUrl: "",
+        articleUrl: ctx2.inputUrl,
+        sourceName: "",
+        sectionTitle: "Other Labour Markets",
+        extractionStatus: "error",
+        extractionDetail: "Processing failed: " + (articleErr.message || String(articleErr))
+      });
+    }
+  }
+
+  if (topics.length < 3) {
+    throw new Error("Only " + topics.length + " of " + total + " articles could be processed. Please try again or select different articles.");
+  }
+
+  rpt_setProgress_("done", "Complete — " + topics.length + " topics built (" + Math.round((Date.now() - pipelineT0) / 1000) + "s)");
   return topics;
+}
+
+/**
+ * Parse article meta from raw HTML (same logic as fetchArticleMeta_ but
+ * without the HTTP fetch — used after fetchAll() returns responses).
+ */
+function rpt_parseArticleFromHtml_(html, baseUrl) {
+  if (!html || html.length < 200) {
+    return { url: baseUrl, title: "Untitled", description: "", ogImage: "", siteName: "", text: "" };
+  }
+
+  var ogTitle = match_(html, /<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["'][^>]*>/i);
+  var titleTag = match_(html, /<title[^>]*>([^<]+)<\/title>/i);
+  var title = cleanText_(ogTitle || titleTag || "Untitled");
+
+  var imageCandidates = extractImageCandidates_(html);
+  var ogImage = imageCandidates.length ? resolveUrl_(imageCandidates[0], baseUrl) : "";
+
+  var desc = match_(html, /<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["'][^>]*>/i)
+          || match_(html, /<meta[^>]+property=["']og:description["'][^>]+content=["']([^"']+)["'][^>]*>/i);
+
+  var siteName = cleanText_(
+    match_(html, /<meta[^>]+property=["']og:site_name["'][^>]+content=["']([^"']+)["'][^>]*>/i) || ""
+  );
+
+  var bodyText = extractReadableText_(html);
+
+  return {
+    url: baseUrl,
+    title: title,
+    description: cleanText_(desc || ""),
+    ogImage: ogImage || "",
+    siteName: siteName,
+    text: bodyText
+  };
 }
 
 function rpt_parseLinks_(linksText) {
