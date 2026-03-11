@@ -290,37 +290,36 @@ function pdf_findTag_(html, re) {
  * Returns null if the AI extraction doesn't yield enough content.
  */
 function pdf_renderAiReaderHtml_(rawHtml, baseUrl, meta, opts) {
-  // Extract readable text using existing heuristic (articlefetch.gs)
-  var rawText = "";
-  if (typeof extractReadableText_ === "function") {
-    rawText = extractReadableText_(rawHtml);
-  } else {
-    rawText = pdf_stripTags_(pdf_extractArticleHtml_(rawHtml) || pdf_extractBodyInner_(rawHtml) || "");
-    rawText = rawText.replace(/\s+/g, " ").trim();
-  }
+  // Extract readable text — use a generous limit for PDF (more than the default 12K)
+  var rawText = pdf_extractReadableTextForPdf_(rawHtml);
 
   if (!rawText || rawText.length < 200) return null;
 
-  // Cap text sent to AI (avoid token limits)
-  var textForAi = rawText.length > 10000 ? rawText.slice(0, 10000) + " ..." : rawText;
+  // Cap text sent to AI — generous limit to avoid truncating long articles
+  var maxTextForAi = 18000;
+  var textForAi = rawText.length > maxTextForAi ? rawText.slice(0, maxTextForAi) + " ..." : rawText;
 
   var prompt =
     'You are an article content extractor. Given the raw text below extracted from a news article webpage, ' +
-    'produce a clean, well-structured version of the article content.\n\n' +
+    'reproduce the COMPLETE article content faithfully as clean HTML.\n\n' +
     'Return a JSON object with these fields:\n' +
     '- "title": the article headline (string)\n' +
     '- "author": the author name if identifiable, or "" (string)\n' +
     '- "date": the publication date if identifiable, or "" (string)\n' +
-    '- "body_html": the article body as clean HTML. Use <p> for paragraphs, <h2>/<h3> for subheadings, ' +
+    '- "body_html": the FULL article body as clean HTML. Use <p> for paragraphs, <h2>/<h3> for subheadings, ' +
     '<blockquote> for quotes, <ul>/<li> for lists. Strip all navigation, ads, related articles, ' +
     'subscription prompts, cookie notices, and other non-article content. (string)\n\n' +
-    'IMPORTANT: Only return article content. Do not add commentary or analysis.\n' +
-    'If the text appears to be a paywall page, login page, or error page, set body_html to "".\n\n' +
+    'CRITICAL RULES:\n' +
+    '- Reproduce ALL article paragraphs completely — do NOT summarize, shorten, or omit any section.\n' +
+    '- Preserve the original wording. Do not paraphrase or rewrite.\n' +
+    '- Include all quotes, data points, and attributions from the original.\n' +
+    '- Only remove non-article chrome (navigation, ads, footers, related links).\n' +
+    '- If the text appears to be a paywall page, login page, or error page, set body_html to "".\n\n' +
     '--- RAW TEXT ---\n' + textForAi;
 
   var jsonText = aiGenerateJson_(prompt, {
     temperature: 0.1,
-    maxOutputTokens: 4000
+    maxOutputTokens: 8000
   });
 
   var parsed = safeParseJsonObject_(jsonText);
@@ -333,14 +332,35 @@ function pdf_renderAiReaderHtml_(rawHtml, baseUrl, meta, opts) {
 
   var content = parsed.body_html;
 
-  // Inline images if requested (from the original HTML, applied to AI output)
-  if (opts.inlineImages) content = pdf_inlineImages_(content, baseUrl, opts);
+  // Extract article images from original HTML and inject into AI content
+  var articleImages = pdf_extractArticleImages_(rawHtml, baseUrl);
 
   var bylineBits = [];
   if (meta.siteName) bylineBits.push(meta.siteName);
   if (aiAuthor) bylineBits.push(aiAuthor);
   if (aiDate) bylineBits.push(aiDate);
   var byline = bylineBits.join(" \u00B7 ");
+
+  // Inline the og:image as data URI before assembling the template
+  var heroImgHtml = "";
+  if (meta.ogImage) {
+    var heroSrc = meta.ogImage;
+    if (opts.inlineImages) {
+      var heroBlob = pdf_fetchBinary_(meta.ogImage, opts.maxImageBytes || 650000);
+      if (heroBlob && heroBlob.bytes && heroBlob.ct && heroBlob.ct.indexOf("image/") === 0) {
+        heroSrc = "data:" + heroBlob.ct + ";base64," + Utilities.base64Encode(heroBlob.bytes);
+      }
+    }
+    heroImgHtml = '    <figure><img src="' + pdf_escapeAttr_(heroSrc) + '"></figure>\n';
+  }
+
+  // Inject article body images that the AI couldn't include (it only got plain text)
+  if (articleImages.length > 0) {
+    content = pdf_injectArticleImages_(content, articleImages, baseUrl, opts);
+  }
+
+  // Inline any remaining <img> tags in the content
+  if (opts.inlineImages) content = pdf_inlineImages_(content, baseUrl, opts);
 
   return '<!doctype html>\n<html>\n<head>\n' +
     '  <meta charset="utf-8">\n' +
@@ -372,11 +392,126 @@ function pdf_renderAiReaderHtml_(rawHtml, baseUrl, meta, opts) {
     '      <a href="' + pdf_escapeAttr_(meta.canonical || baseUrl) + '">' + pdf_escapeHtml_(meta.canonical || baseUrl) + '</a>\n' +
     '    </div>\n' +
     (meta.description ? '    <p class="deck">' + pdf_escapeHtml_(meta.description) + '</p>\n' : '') +
-    (meta.ogImage ? '    <figure><img src="' + pdf_escapeAttr_(meta.ogImage) + '"></figure>\n' : '') +
+    heroImgHtml +
     '    <hr>\n' +
     '    <div class="article">' + content + '</div>\n' +
     '    <div class="source-note">Offline copy generated from ' + pdf_escapeHtml_(meta.canonical || baseUrl) + '</div>\n' +
     '  </div>\n</body>\n</html>';
+}
+
+/**
+ * Extract meaningful images from the article body in the original HTML.
+ * Returns an array of absolute image URLs (excluding icons, tracking pixels, etc).
+ */
+function pdf_extractArticleImages_(rawHtml, baseUrl) {
+  var h = String(rawHtml);
+
+  // Try to narrow to article/main content first
+  var articleHtml = "";
+  var artMatch = h.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i);
+  if (artMatch) articleHtml = artMatch[1];
+  if (!articleHtml) {
+    var mainMatch = h.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i);
+    if (mainMatch) articleHtml = mainMatch[1];
+  }
+  if (!articleHtml) articleHtml = h;
+
+  // Strip scripts/styles/nav
+  articleHtml = articleHtml.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, "");
+  articleHtml = articleHtml.replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, "");
+  articleHtml = articleHtml.replace(/<(nav|footer|aside)\b[^>]*>[\s\S]*?<\/\1>/gi, "");
+
+  var images = [];
+  var seen = {};
+  var imgRe = /<img\b[^>]*>/gi;
+  var m;
+
+  while ((m = imgRe.exec(articleHtml)) !== null) {
+    var tag = m[0];
+
+    // Skip tiny images (likely icons/tracking pixels)
+    var width = pdf_getAttr_(tag, "width");
+    var height = pdf_getAttr_(tag, "height");
+    if (width && parseInt(width, 10) < 50) continue;
+    if (height && parseInt(height, 10) < 50) continue;
+
+    // Skip images with ad/tracking class names
+    var cls = pdf_getAttr_(tag, "class").toLowerCase();
+    if (/\b(ad|ads|track|pixel|icon|logo|avatar|badge)\b/.test(cls)) continue;
+
+    // Get best src
+    var src = pdf_getAttr_(tag, "data-src") || pdf_getAttr_(tag, "data-lazy-src") || pdf_getAttr_(tag, "src");
+    if (!src || /^data:/i.test(src) || src === "#" || /^about:/i.test(src)) continue;
+
+    // Skip common tracking/placeholder patterns
+    if (/\b(1x1|pixel|spacer|blank|transparent)\b/i.test(src)) continue;
+
+    var abs;
+    try { abs = new URL(src, baseUrl).href; } catch (e) { continue; }
+
+    if (seen[abs]) continue;
+    seen[abs] = true;
+
+    var alt = pdf_getAttr_(tag, "alt") || "";
+    images.push({ src: abs, alt: alt });
+
+    if (images.length >= 6) break; // cap to avoid bloat
+  }
+
+  return images;
+}
+
+/**
+ * Inject extracted article images into AI-cleaned content.
+ * Places images after the first few paragraphs to approximate original layout.
+ */
+function pdf_injectArticleImages_(content, articleImages, baseUrl, opts) {
+  if (!articleImages || !articleImages.length) return content;
+
+  // Find paragraph boundaries in the content
+  var paragraphs = content.split(/<\/p>/i);
+  if (paragraphs.length < 2) {
+    // Not enough structure, append images at the end
+    var imgHtml = "";
+    for (var i = 0; i < articleImages.length; i++) {
+      var altAttr = articleImages[i].alt ? ' alt="' + pdf_escapeAttr_(articleImages[i].alt) + '"' : '';
+      imgHtml += '<figure><img src="' + pdf_escapeAttr_(articleImages[i].src) + '"' + altAttr + '></figure>\n';
+    }
+    return content + imgHtml;
+  }
+
+  // Distribute images evenly across paragraphs
+  var totalParagraphs = paragraphs.length;
+  var injected = 0;
+
+  for (var j = 0; j < articleImages.length; j++) {
+    // Place after roughly evenly spaced paragraphs (after 1st, middle, etc.)
+    var insertAfter = Math.min(
+      Math.floor((j + 1) * totalParagraphs / (articleImages.length + 1)),
+      totalParagraphs - 1
+    );
+
+    var altAttr2 = articleImages[j].alt ? ' alt="' + pdf_escapeAttr_(articleImages[j].alt) + '"' : '';
+    var imgTag = '</p>\n<figure><img src="' + pdf_escapeAttr_(articleImages[j].src) + '"' + altAttr2 + '></figure>';
+
+    // Replace the closing </p> at the insertion point
+    if (insertAfter < paragraphs.length) {
+      paragraphs[insertAfter] = paragraphs[insertAfter] + imgTag;
+      injected++;
+    }
+  }
+
+  // Rejoin (the split removed </p>, we added them back in the image injection)
+  var result = "";
+  for (var k = 0; k < paragraphs.length; k++) {
+    result += paragraphs[k];
+    // Only add closing </p> back for segments that don't already have image injection
+    if (k < paragraphs.length - 1 && paragraphs[k].indexOf('</p>') === -1) {
+      result += '</p>';
+    }
+  }
+
+  return result;
 }
 
 /* =========================
@@ -700,6 +835,35 @@ function pdf_renderReaderHtml_(rawHtml, baseUrl, meta, opts) {
 /* =========================
  * Extract / Sanitize helpers
  * ========================= */
+
+/**
+ * Like extractReadableText_ but with a higher character limit for PDF generation.
+ * Ensures long articles aren't truncated before the AI gets to process them.
+ */
+function pdf_extractReadableTextForPdf_(html) {
+  var t = String(html);
+
+  // strip scripts/styles/comments
+  t = t.replace(/<script[\s\S]*?<\/script>/gi, " ");
+  t = t.replace(/<style[\s\S]*?<\/style>/gi, " ");
+  t = t.replace(/<!--[\s\S]*?-->/g, " ");
+
+  // remove nav/footer/aside
+  t = t.replace(/<(nav|footer|aside)[\s\S]*?<\/\1>/gi, " ");
+
+  // convert <br> and </p> into newlines
+  t = t.replace(/<br\s*\/?>/gi, "\n").replace(/<\/p>/gi, "\n");
+
+  // remove tags
+  t = t.replace(/<[^>]+>/g, " ");
+
+  // clean whitespace
+  t = t.replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+
+  // Higher cap for PDF — allow up to 20K chars for full article fidelity
+  if (t.length > 20000) t = t.slice(0, 20000) + " ...";
+  return t;
+}
 
 function pdf_stripHeavyTags_(html) {
   let h = String(html);
