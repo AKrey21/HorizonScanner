@@ -362,18 +362,6 @@ function rpt_isFetchBlockedSource_(source) {
   return false;
 }
 
-  var bodyText = extractReadableText_(html);
-
-  return {
-    url: baseUrl,
-    title: title,
-    description: cleanText_(desc || ""),
-    ogImage: ogImage || "",
-    siteName: siteName,
-    text: bodyText
-  };
-}
-
 function rpt_parseLinks_(linksText) {
   const maxN = rpt_getMaxReportLinks_();
 
