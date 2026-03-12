@@ -994,32 +994,42 @@
       }
     }
 
-    /* ── Topic tabs ── */
+    /* ── POI topic tabs ── */
     .topic-tabs {
+      position: sticky;
+      top: 0;
+      z-index: 10;
       display: flex;
       gap: 6px;
-      padding: 8px 0;
+      padding: 10px 20px;
       overflow-x: auto;
       scrollbar-width: none;
       -ms-overflow-style: none;
+      background: var(--fs-bg, #0a1929);
       border-bottom: 1px solid rgba(229,238,251,.10);
-      margin-bottom: 4px;
+      margin: 0 -8px 6px -8px;
+      -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 20px, #000 calc(100% - 20px), transparent 100%);
+      mask-image: linear-gradient(90deg, transparent 0, #000 20px, #000 calc(100% - 20px), transparent 100%);
     }
     .topic-tabs::-webkit-scrollbar { display: none; }
+    .topic-tabs:empty { display: none; }
 
     .topic-tab {
       flex: 0 0 auto;
-      padding: 5px 14px;
+      padding: 6px 14px;
       border-radius: 20px;
-      border: 1px solid rgba(229,238,251,.22);
-      background: rgba(229,238,251,.07);
-      color: var(--fs-text, #E5EEFB);
-      font-size: 12px;
+      border: 1px solid rgba(229,238,251,.18);
+      background: rgba(229,238,251,.06);
+      color: var(--fs-muted, #a7afc0);
+      font-size: 11.5px;
       cursor: pointer;
       white-space: nowrap;
       transition: background .15s, border-color .15s, color .15s;
     }
-    .topic-tab:hover { background: rgba(229,238,251,.14); }
+    .topic-tab:hover {
+      background: rgba(229,238,251,.12);
+      color: var(--fs-text, #E5EEFB);
+    }
     .topic-tab.active {
       background: var(--fs-accent, #FF7300);
       border-color: var(--fs-accent, #FF7300);
@@ -1028,8 +1038,8 @@
     }
     .topic-tab .tab-count {
       font-size: 10px;
-      opacity: .65;
-      margin-left: 4px;
+      opacity: .55;
+      margin-left: 3px;
     }
     .topic-tab.active .tab-count { opacity: .8; }
   </style>
@@ -1107,9 +1117,6 @@
       <button class="btn mini" onclick="raw_clear()" title="Clear all filters and sort">Clear all</button>
       <span class="pill" id="raw-resultPill">—</span>
     </div>
-
-    <!-- Topic tabs -->
-    <div class="topic-tabs" id="raw-topicTabs"></div>
 
     <!-- Collapsible filter drawer -->
     <details class="filter-drawer" id="raw-filterDrawer">
@@ -1211,6 +1218,9 @@
       </div>
 
       <div class="meta" id="raw-meta"></div>
+
+      <!-- POI topic tabs -->
+      <div class="topic-tabs" id="raw-topicTabs"></div>
 
       <div class="wrap" id="raw-wrap">
         <div class="cards" id="raw-cards"></div>
@@ -2074,31 +2084,31 @@
     if (countPill) countPill.textContent = parts.length ? `${parts.length} active` : `0 active`;
   }
 
-  /* ── Topic tabs ── */
+  /* ── POI topic tabs ── */
   function raw_renderTopicTabs(){
     const container = R("raw-topicTabs");
     if (!container) return;
-    const themes = (rawState.boot?.facets?.themes || []).map(f => f.value).filter(Boolean);
-    if (!themes.length) { container.innerHTML = ""; return; }
+    const poiList = (rawState.boot?.facets?.pois || []).map(f => f.value).filter(Boolean);
+    if (!poiList.length) { container.innerHTML = ""; return; }
 
-    // Count articles per theme using all filters EXCEPT theme
+    // Count articles per POI using all filters EXCEPT POI
     const q = (R("raw-q")?.value || "").trim().toLowerCase();
     const fromMs = raw_parseDateInputMs("raw-dateFrom", false);
     const toMs   = raw_parseDateInputMs("raw-dateTo", true);
-    const pois   = rawState.selPoi;
-    const sources= rawState.selSource;
-    const kwInc  = rawState.selKwInc;
-    const kwExc  = rawState.selKwExc;
-    const kwMode = (R("raw-kwMode")?.value || "any");
+    const themes  = rawState.selTheme;
+    const sources = rawState.selSource;
+    const kwInc   = rawState.selKwInc;
+    const kwExc   = rawState.selKwExc;
+    const kwMode  = (R("raw-kwMode")?.value || "any");
     const llmRecOnly = !!R("raw-llmRecOnly")?.checked;
 
-    const counts = {};  // theme → count
+    const counts = {};  // poi → count
     let totalPass = 0;
     for (const r of rawState.allRows) {
-      // Apply all non-theme filters
-      const rowPois = Array.isArray(r.poiList) && r.poiList.length
-        ? r.poiList : (String(r.poi || "").trim() ? [String(r.poi || "").trim()] : []);
-      if (pois.size) { let m = false; pois.forEach(p => { if (rowPois.includes(p)) m = true; }); if (!m) continue; }
+      // Apply all non-POI filters
+      const rowThemes = Array.isArray(r.themeList) && r.themeList.length
+        ? r.themeList : (String(r.theme || "").trim() ? [String(r.theme || "").trim()] : []);
+      if (themes.size) { let m = false; themes.forEach(t => { if (rowThemes.includes(t)) m = true; }); if (!m) continue; }
       if (sources.size && !sources.has(r.source)) continue;
       if (fromMs && r.dateMs && r.dateMs < fromMs) continue;
       if (toMs && r.dateMs && r.dateMs > toMs) continue;
@@ -2112,33 +2122,33 @@
       if (llmRecOnly && !r.llmRecommended) continue;
 
       totalPass++;
-      const rowThemes = Array.isArray(r.themeList) && r.themeList.length
-        ? r.themeList : (String(r.theme || "").trim() ? [String(r.theme || "").trim()] : []);
-      for (const t of rowThemes) { counts[t] = (counts[t] || 0) + 1; }
+      const rowPois = Array.isArray(r.poiList) && r.poiList.length
+        ? r.poiList : (String(r.poi || "").trim() ? [String(r.poi || "").trim()] : []);
+      for (const p of rowPois) { counts[p] = (counts[p] || 0) + 1; }
     }
 
-    const activeTheme = rawState.selTheme.size === 1 ? [...rawState.selTheme][0] : null;
-    const isAll = rawState.selTheme.size === 0;
+    const activePoi = rawState.selPoi.size === 1 ? [...rawState.selPoi][0] : null;
+    const isAll = rawState.selPoi.size === 0;
 
-    let html = `<div class="topic-tab${isAll ? " active" : ""}" data-theme="">All <span class="tab-count">${totalPass}</span></div>`;
-    for (const t of themes) {
-      const c = counts[t] || 0;
-      const active = (activeTheme === t) ? " active" : "";
-      html += `<div class="topic-tab${active}" data-theme="${raw_escape(t)}">${raw_escape(t)} <span class="tab-count">${c}</span></div>`;
+    let html = `<div class="topic-tab${isAll ? " active" : ""}" data-poi="">All <span class="tab-count">${totalPass}</span></div>`;
+    for (const p of poiList) {
+      const c = counts[p] || 0;
+      const active = (activePoi === p) ? " active" : "";
+      html += `<div class="topic-tab${active}" data-poi="${raw_escape(p)}">${raw_escape(p)} <span class="tab-count">${c}</span></div>`;
     }
     container.innerHTML = html;
   }
 
-  // Topic tab click handler (event delegation)
+  // POI tab click handler (event delegation)
   (function(){
     const container = document.getElementById("raw-topicTabs");
     if (!container) return;
     container.addEventListener("click", function(e){
       const tab = e.target.closest(".topic-tab");
       if (!tab) return;
-      const theme = tab.getAttribute("data-theme");
-      rawState.selTheme.clear();
-      if (theme) rawState.selTheme.add(theme);
+      const poi = tab.getAttribute("data-poi");
+      rawState.selPoi.clear();
+      if (poi) rawState.selPoi.add(poi);
       raw_apply(true);
     });
   })();
