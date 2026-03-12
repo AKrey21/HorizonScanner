@@ -37,51 +37,109 @@
       gap:10px;
     }
 
-    .page-head{
+    /* ===== Compact top bar ===== */
+    .top-bar{
       display:flex;
       align-items:center;
-      justify-content:space-between;
-      gap:16px;
-      padding:12px 14px;
+      gap:10px;
+      padding:10px 14px;
       border-radius:16px;
       border:1px solid var(--fs-border);
       background: linear-gradient(135deg, rgba(19,46,94,.95), rgba(9,24,52,.95));
       box-shadow: var(--fs-shadow-soft);
+      flex-wrap:wrap;
     }
-    .page-title{
-      font-size:18px;
+    .top-bar-left{
+      display:flex;
+      align-items:center;
+      gap:8px;
+      flex:0 0 auto;
+    }
+    .top-bar-left .page-title{
+      font-size:16px;
       font-weight:600;
       letter-spacing:.2px;
     }
-    .page-sub{
-      font-size:12px;
-      color:var(--fs-muted);
-      margin-top:4px;
+    .top-bar-center{
+      flex:1 1 200px;
+      min-width:160px;
     }
-    .head-actions{
+    .search-compact{
       display:flex;
-      gap:8px;
       align-items:center;
-      flex-wrap:wrap;
-      color:var(--fs-muted);
-      font-size:12px;
-    }
-    .stat-pill{
-      padding:4px 10px;
+      gap:8px;
+      border:1px solid var(--fs-border-strong);
+      background: rgba(9,26,56,.85);
       border-radius:999px;
-      border:1px solid var(--fs-border);
-      background: rgba(15,33,69,.6);
-      color:var(--fs-text);
+      padding:8px 12px;
+    }
+    .search-compact input{
+      border:0; outline:0; background:transparent;
+      color:var(--fs-text); width:100%; font-size:12px;
+    }
+    .search-compact input::placeholder{ color:var(--fs-placeholder); }
+    .search-compact .search-clear{
+      cursor:pointer; opacity:.5; font-size:14px; color:var(--fs-text);
+      display:none;
+    }
+    .search-compact .search-clear:hover{ opacity:1; }
+    .search-compact .hint{ color:var(--fs-muted); font-size:11px; white-space:nowrap; }
+    .top-bar-right{
+      display:flex;
+      align-items:center;
+      gap:8px;
+      flex:0 0 auto;
     }
 
-    .controls{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
-    .controls.panel{
-      padding:12px 12px;
-      border-radius:16px;
-      border:1px solid var(--fs-border);
-      background: linear-gradient(180deg, rgba(13,34,71,.95), rgba(12,27,58,.95));
-      box-shadow: var(--fs-shadow-soft);
+    /* Actions dropdown */
+    .action-menu-wrap{
+      position:relative;
     }
+    .action-menu{
+      display:none;
+      position:absolute;
+      top:calc(100% + 4px);
+      right:0;
+      z-index:100;
+      min-width:230px;
+      background: var(--fs-surface-2);
+      border:1px solid var(--fs-border-strong);
+      border-radius:12px;
+      box-shadow: 0 12px 32px rgba(1,8,24,.5);
+      padding:6px 0;
+      flex-direction:column;
+    }
+    .action-menu.open{
+      display:flex;
+    }
+    .action-menu-item{
+      display:block;
+      width:100%;
+      text-align:left;
+      padding:10px 16px;
+      font-size:12px;
+      color:var(--fs-text);
+      background:transparent;
+      border:none;
+      cursor:pointer;
+      white-space:nowrap;
+    }
+    .action-menu-item:hover{
+      background: rgba(255,255,255,.08);
+    }
+    .action-menu-item:disabled{
+      opacity:.45;
+      cursor:not-allowed;
+    }
+    .action-menu-divider{
+      border:none;
+      border-top:1px solid var(--fs-border);
+      margin:4px 0;
+    }
+
+    /* Legacy compat — keep .controls for filter drawer internals */
+    .controls{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+
     .search{
       flex:1; min-width:240px;
       display:flex; gap:10px; align-items:center;
@@ -128,10 +186,7 @@
     .btn.mini{ padding:8px 10px; }
     .btn:disabled{ opacity:.55; cursor:not-allowed; }
 
-    .rightControls{
-      display:flex; gap:8px; align-items:center; flex-wrap:wrap;
-      margin-left:auto;
-    }
+    /* .rightControls removed — actions now in dropdown */
 
     .pill{
       padding: 2px 8px;
@@ -159,16 +214,6 @@
     .notice.busy{ border-color: #244377; background: #101f3f; }
     .notice.warn{ border-color: #b25d24; background: #2c1d12; }
 
-    .summaryBar{
-      display:flex; flex-wrap:wrap; gap:8px; align-items:center;
-      border:1px solid var(--fs-border);
-      background: rgba(13,34,71,.92);
-      border-radius:14px;
-      padding:8px 10px;
-      color:var(--fs-muted);
-      font-size:12px;
-    }
-    .summaryBar b{ color:var(--fs-text); font-weight:600; }
     .spacer{ flex:1; }
 
     /* ===== Main stack: filters on top, articles below ===== */
@@ -490,11 +535,7 @@
       display:none;
     }
 
-    .meta{
-      color:var(--fs-muted);
-      font-size:12px;
-      letter-spacing:.2px;
-    }
+    /* .meta removed — info now in top bar pills and pager */
 
     .report-flow-box{
       border:1px solid var(--fs-border);
@@ -502,9 +543,34 @@
       border-radius:14px;
       padding:10px 12px;
       box-shadow: var(--fs-shadow-soft);
+    }
+    .report-flow-summary{
+      display:flex;
+      align-items:center;
+      gap:8px;
+      cursor:pointer;
+      font-size:12px;
+      font-weight:600;
+      color:var(--fs-text);
+      list-style:none;
+      padding:2px 0;
+      user-select:none;
+    }
+    .report-flow-summary::-webkit-details-marker{ display:none; }
+    .report-flow-summary::before{
+      content:"▸";
+      font-size:11px;
+      color:var(--fs-muted);
+      transition:transform .15s ease;
+    }
+    details.report-flow-box[open] > .report-flow-summary::before{
+      transform:rotate(90deg);
+    }
+    .report-flow-body{
       display:flex;
       flex-direction:column;
       gap:8px;
+      padding-top:8px;
     }
     .report-flow-row{
       display:flex;
@@ -1000,18 +1066,13 @@
       top: 0;
       z-index: 10;
       display: flex;
+      flex-wrap: wrap;
       gap: 6px;
-      padding: 10px 20px;
-      overflow-x: auto;
-      scrollbar-width: none;
-      -ms-overflow-style: none;
+      padding: 10px 14px;
       background: var(--fs-bg, #0a1929);
       border-bottom: 1px solid rgba(229,238,251,.10);
       margin: 0 -8px 6px -8px;
-      -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 20px, #000 calc(100% - 20px), transparent 100%);
-      mask-image: linear-gradient(90deg, transparent 0, #000 20px, #000 calc(100% - 20px), transparent 100%);
     }
-    .topic-tabs::-webkit-scrollbar { display: none; }
     .topic-tabs:empty { display: none; }
 
     .topic-tab {
@@ -1045,84 +1106,61 @@
   </style>
 
   <div class="top-section">
-    <div class="page-head">
-      <div>
-        <div class="page-title">All Articles</div>
-        <div class="page-sub">Unified view for raw article ingestion, scoring, and review.</div>
+    <div class="top-bar">
+      <div class="top-bar-left">
+        <span class="page-title">All Articles</span>
+        <span class="pill" id="raw-resultPill">—</span>
+        <span class="pill" id="raw-lastRefresh" title="Last refresh">—</span>
       </div>
-      <div class="head-actions">
-        <button class="btn primary" onclick="raw_openCustomModal()" title="Add an article manually by URL">+ Custom Article</button>
-        <span class="stat-pill">Live feed</span>
-        <span class="stat-pill">Rapid filters</span>
+      <div class="top-bar-center">
+        <div class="search-compact">
+          <span style="opacity:.7;font-size:13px;">&#128270;</span>
+          <input id="raw-q" placeholder="Search articles..." onkeydown="if(event.key==='Enter'){raw_apply(true);}" />
+          <span class="search-clear" id="raw-qClear" onclick="R('raw-q').value=''; this.style.display='none'; raw_apply(true);" title="Clear search">&times;</span>
+          <span class="hint" id="raw-qHint"></span>
+        </div>
       </div>
-    </div>
-
-    <!-- Top controls -->
-    <div class="controls panel">
-    <div class="search">
-      <span style="opacity:.8;">🔎</span>
-      <input id="raw-q" placeholder="Search across title/link/source/theme/poi/keywords..." />
-      <span class="hint" id="raw-qHint"></span>
-      <span class="pill" id="raw-lastRefresh" title="Last table refresh / ingest time">—</span>
-    </div>
-
-    <select id="raw-pageSize" title="Rows per page">
-      <option value="fit" selected>Fit screen</option>
-      <option value="25">25</option>
-      <option value="50">50</option>
-      <option value="100">100</option>
-      <option value="200">200</option>
-      <option value="500">500</option>
-    </select>
-
-    <button class="btn primary" onclick="raw_apply(true)">Apply</button>
-    <button class="btn" onclick="raw_clear()">Clear</button>
-
-      <div class="rightControls">
-      <div class="label" style="margin-right:6px;">Actions:</div>
-      <div class="row tight" style="flex-wrap:wrap;">
-        <button class="btn primary" id="raw-dailySearchBtn" onclick="raw_dailySearchAndPrune()" title="Search feed updates from the past 7 days, prune anything older than 7 days, and run AI scoring for newly discovered articles.">
-          Daily Search and Prune
-        </button>
-        <button class="btn" id="raw-freshSearchBtn" onclick="raw_freshSearch()" title="Clear all raw articles, ingest the past 7 days from scratch, then run AI scoring.">
-          Fresh Search
-        </button>
-        <button class="btn" id="raw-rereadAllBtn" onclick="raw_rereadRescoreAll()" title="Clear AI rank cache and rescore all current raw articles.">
-          Re-read All Articles
-        </button>
+      <div class="top-bar-right">
+        <button class="btn primary" onclick="raw_openCustomModal()" title="Add article by URL">+ Article</button>
+        <button class="btn" onclick="var d=R('raw-filterDrawer'); d.open=!d.open;" title="Filters &amp; Sort">&#9776; <span class="pill" id="raw-filterCountPill" style="font-size:10px;">0</span></button>
+        <div class="action-menu-wrap">
+          <button class="btn" id="raw-actionsToggle" onclick="raw_toggleActionsMenu()">Actions &#9662;</button>
+          <div class="action-menu" id="raw-actionsMenu">
+            <button class="action-menu-item" id="raw-dailySearchBtn" onclick="raw_dailySearchAndPrune(); raw_closeActionsMenu();" title="Search past 7 days, prune older, run AI scoring">Daily Search &amp; Prune</button>
+            <button class="action-menu-item" id="raw-freshSearchBtn" onclick="raw_freshSearch(); raw_closeActionsMenu();" title="Clear all, ingest 7 days, run AI scoring">Fresh Search</button>
+            <button class="action-menu-item" id="raw-rereadAllBtn" onclick="raw_rereadRescoreAll(); raw_closeActionsMenu();" title="Clear AI cache and rescore all articles">Re-read All Articles</button>
+            <hr class="action-menu-divider"/>
+            <button class="action-menu-item" onclick="raw_toggleLlmPrompt()">LLM Prompt Override&hellip;</button>
+          </div>
+        </div>
       </div>
-    </div>
     </div>
   </div>
 
-  <details class="panel" id="raw-debugPromptPanel" style="margin-top:10px;">
-    <summary class="label" style="cursor:pointer;">LLM debug prompt tools</summary>
-    <div class="row" style="margin-top:8px; align-items:flex-start; gap:8px; flex-wrap:wrap;">
-      <textarea id="raw-llmPrompt" style="min-height:90px; flex:1 1 560px; background:var(--fs-card); color:var(--fs-text); border:1px solid var(--fs-border); border-radius:12px; padding:10px;" placeholder="Override prompt for AI scoring/debug runs."></textarea>
-      <div style="display:flex; flex-direction:column; gap:8px; min-width:220px;">
-        <button class="btn" onclick="raw_resetPromptDefault()">Use default prompt</button>
+  <!-- LLM prompt override modal -->
+  <div class="modal-overlay" id="raw-llmPromptOverlay">
+    <div class="modal-box">
+      <div class="modal-header">
+        <span class="modal-title">LLM Prompt Override</span>
+        <button class="dp-close" onclick="raw_closeLlmPrompt()" title="Close">&times;</button>
+      </div>
+      <textarea id="raw-llmPrompt" style="min-height:120px; width:100%; background:var(--fs-card); color:var(--fs-text); border:1px solid var(--fs-border); border-radius:10px; padding:10px; font-size:12px; resize:vertical;" placeholder="Override prompt for AI scoring runs."></textarea>
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <button class="btn" onclick="raw_resetPromptDefault()">Reset to default</button>
+        <span class="label" style="font-size:11px; color:var(--fs-muted);">Applies to Daily Search, Fresh Search, card-level Refresh/Re-read, and Re-read All actions.</span>
       </div>
     </div>
-    <div class="label" style="margin-top:6px;">Applies to Daily Search, Fresh Search, card-level Refresh/Re-read, and Re-read All actions.</div>
-  </details>
+  </div>
 
 
   <!-- Split area: detail-panel-layout wraps content + side panel -->
   <div class="detail-panel-layout" id="raw-panel-layout">
   <div class="main">
-    <!-- Filter summary (always visible) -->
-    <div class="summaryBar" id="raw-summary">
-      <span>Filters: <b>none</b></span>
-      <span class="spacer"></span>
-      <button class="btn mini" onclick="raw_clear()" title="Clear all filters and sort">Clear all</button>
-      <span class="pill" id="raw-resultPill">—</span>
-    </div>
-
     <!-- Collapsible filter drawer -->
     <details class="filter-drawer" id="raw-filterDrawer">
       <summary>
         Filters &amp; Sort
-        <span class="pill" id="raw-filterCountPill" style="font-size:10px;">0 active</span>
+        <button class="btn mini" onclick="event.preventDefault(); event.stopPropagation(); raw_clear();" title="Clear all filters" style="margin-left:auto;">Clear all</button>
       </summary>
       <div class="filter-body">
         <!-- Sort + Date + LLM recommended -->
@@ -1201,23 +1239,25 @@
 
     <!-- Table/content -->
     <div class="content">
-      <div class="report-flow-box">
-        <div class="report-flow-row">
-          <b>Report builder (inline)</b>
-          <span class="pill" id="raw-selectedPill">Selected: 0</span>
-          <span class="spacer"></span>
-          <button class="btn mini" id="raw-selectPageBtn" onclick="raw_selectCurrentPage()">Select page</button>
-          <button class="btn mini" id="raw-clearSelectedBtn" onclick="raw_clearSelectedArticles()">Clear selection</button>
-          <button class="btn mini primary" id="raw-generateSelectedBtn" onclick="raw_generateReportFromSelection()">Generate report preview</button>
-          <button class="btn mini" id="raw-downloadSelectedBtn" onclick="raw_downloadEmlFromSelection()">Download .eml</button>
+      <details class="report-flow-box" id="raw-reportFlowDetails">
+        <summary class="report-flow-summary">
+          <span>Report Builder</span>
+          <span class="pill" id="raw-selectedPill">0 selected</span>
+        </summary>
+        <div class="report-flow-body">
+          <div class="report-flow-row">
+            <span class="spacer"></span>
+            <button class="btn mini" id="raw-selectPageBtn" onclick="raw_selectCurrentPage()">Select page</button>
+            <button class="btn mini" id="raw-clearSelectedBtn" onclick="raw_clearSelectedArticles()">Clear</button>
+            <button class="btn mini primary" id="raw-generateSelectedBtn" onclick="raw_generateReportFromSelection()">Generate preview</button>
+            <button class="btn mini" id="raw-downloadSelectedBtn" onclick="raw_downloadEmlFromSelection()">Download .eml</button>
+          </div>
+          <div class="report-flow-status" id="raw-reportStatus">Pick 3–5 articles, then generate.</div>
+          <div class="report-selection-list" id="raw-selectionList">
+            <div class="report-selection-empty">No selected articles yet.</div>
+          </div>
         </div>
-        <div class="report-flow-status" id="raw-reportStatus">Pick 3–5 articles, then generate report preview right here.</div>
-        <div class="report-selection-list" id="raw-selectionList">
-          <div class="report-selection-empty">No selected articles yet.</div>
-        </div>
-      </div>
-
-      <div class="meta" id="raw-meta"></div>
+      </details>
 
       <!-- POI topic tabs -->
       <div class="topic-tabs" id="raw-topicTabs"></div>
@@ -1231,6 +1271,14 @@
         <button class="btn" id="raw-prev" onclick="raw_prev()">◀ Prev</button>
         <span id="raw-pageInfo">Page —</span>
         <button class="btn" id="raw-next" onclick="raw_next()">Next ▶</button>
+        <select id="raw-pageSize" title="Rows per page" onchange="raw_apply(true)" style="margin-left:8px;">
+          <option value="fit" selected>Fit screen</option>
+          <option value="25">25</option>
+          <option value="50">50</option>
+          <option value="100">100</option>
+          <option value="200">200</option>
+          <option value="500">500</option>
+        </select>
         <span class="pill" id="raw-showing" title="Rows shown on this page">—</span>
       </div>
 
@@ -1346,6 +1394,38 @@
     if (R("raw-llmPrompt")) R("raw-llmPrompt").value = RAW_LLM_DEFAULT_PROMPT;
     raw_notice("ok", "✅ Using default LLM prompt.");
   }
+  // ===== Actions dropdown =====
+  function raw_toggleActionsMenu(){
+    var menu = R("raw-actionsMenu");
+    if (menu) menu.classList.toggle("open");
+  }
+  function raw_closeActionsMenu(){
+    var menu = R("raw-actionsMenu");
+    if (menu) menu.classList.remove("open");
+  }
+  document.addEventListener("click", function(e){
+    var wrap = document.querySelector(".action-menu-wrap");
+    if (wrap && !wrap.contains(e.target)) raw_closeActionsMenu();
+  });
+
+  // ===== LLM prompt modal =====
+  function raw_toggleLlmPrompt(){
+    raw_closeActionsMenu();
+    R("raw-llmPromptOverlay").classList.toggle("show");
+  }
+  function raw_closeLlmPrompt(){
+    R("raw-llmPromptOverlay").classList.remove("show");
+  }
+
+  // ===== Search clear icon =====
+  (function(){
+    var q = R("raw-q");
+    if (q) q.addEventListener("input", function(){
+      var cl = R("raw-qClear");
+      if (cl) cl.style.display = this.value.trim() ? "inline" : "none";
+    });
+  })();
+
   // ===== Custom article modal =====
   function raw_openCustomModal(){
     R("raw-customUrl").value = "";
@@ -1508,6 +1588,11 @@
       rawState.selectionOrder = rawState.selectionOrder.filter(v => v !== articleId);
     }
     raw_updateSelectionSummary();
+    // Auto-open report builder on first selection
+    if (rawState.selectedIds.size > 0) {
+      var details = R("raw-reportFlowDetails");
+      if (details && !details.open) details.open = true;
+    }
   }
 
   function raw_getSelectedRowsOrdered(){
@@ -1570,7 +1655,7 @@
     const rows = selectedRows.filter(r => String(r.link || "").trim());
     const count = rows.length;
     raw_renderSelectionList(selectedRows);
-    if (R("raw-selectedPill")) R("raw-selectedPill").textContent = `Selected: ${count}`;
+    if (R("raw-selectedPill")) R("raw-selectedPill").textContent = `${count} selected`;
     const status = R("raw-reportStatus");
     if (status) {
       status.textContent = msg || (count < 3
@@ -2075,13 +2160,11 @@
     if (R("raw-llmRecOnly").checked) parts.push("LLM recommended");
     if ((R("raw-dateFrom").value||"") || (R("raw-dateTo").value||"")) parts.push("Date range");
     if ((R("raw-q").value||"").trim()) parts.push("Search");
-    R("raw-summary").querySelector("span").innerHTML =
-      parts.length ? `Filters: <b>${raw_escape(parts.join(" \u2022 "))}</b>` : `Filters: <b>none</b>`;
 
     R("raw-resultPill").textContent = `Results: ${rawState.filtered.length}`;
 
     const countPill = R("raw-filterCountPill");
-    if (countPill) countPill.textContent = parts.length ? `${parts.length} active` : `0 active`;
+    if (countPill) countPill.textContent = parts.length ? `${parts.length} active` : `0`;
   }
 
   /* ── POI topic tabs ── */
@@ -2166,10 +2249,6 @@
     R("raw-prev").disabled = (rawState.page <= 1);
     R("raw-next").disabled = (rawState.page >= maxPage);
 
-    const sheet = rawState.boot?.sheet || "Raw Articles";
-    const grandTotal = rawState.boot?.meta?.total || rawState.allRows.length;
-
-    R("raw-meta").textContent = `Sheet: ${sheet} • Total: ${grandTotal} • Filtered: ${total} • Rows/page: ${pageSize}`;
     R("raw-showing").textContent = `Showing: ${slice.length}`;
     R("raw-lastRefresh").textContent = "Updated @ " + new Date().toLocaleTimeString();
 
