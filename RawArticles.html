@@ -1115,7 +1115,7 @@
       <div class="top-bar-center">
         <div class="search-compact">
           <span style="opacity:.7;font-size:13px;">&#128270;</span>
-          <input id="raw-q" placeholder="Search articles..." onkeydown="if(event.key==='Enter'){raw_apply(true);}" />
+          <input id="raw-q" placeholder="Smart search articles..." onkeydown="if(event.key==='Enter'){raw_apply(true);}" />
           <span class="search-clear" id="raw-qClear" onclick="R('raw-q').value=''; this.style.display='none'; raw_apply(true);" title="Clear search">&times;</span>
           <span class="hint" id="raw-qHint"></span>
         </div>
@@ -1369,6 +1369,26 @@
 
     rowH: 56 // used for Fit screen estimate; refined after render
   };
+
+  var fuseRaw = null;
+  var fuseRawOptions = {
+    keys: [
+      { name: 'title', weight: 10 },
+      { name: 'llmSummary', weight: 7 },
+      { name: 'theme', weight: 5 },
+      { name: 'poi', weight: 5 },
+      { name: 'keywords', weight: 5 },
+      { name: 'source', weight: 3 }
+    ],
+    threshold: 0.3,
+    ignoreLocation: true
+  };
+
+  function raw_rebuildFuseIndex() {
+    if (typeof Fuse !== 'undefined' && rawState.allRows.length) {
+      fuseRaw = new Fuse(rawState.allRows, fuseRawOptions);
+    }
+  }
 
   const RAW_LLM_DEFAULT_PROMPT = "Score each article for executive horizon-scanning relevance and set publish_recommendation to publish, maybe, or skip.";
 
@@ -2036,6 +2056,7 @@
         rawState.activePanelId = null;
         R("raw-panel-layout").classList.remove("panel-open");
         rawState.page = 1;
+        raw_rebuildFuseIndex();
 
         raw_fillDatalist("raw-themeList",  res.facets?.themes || []);
         raw_fillDatalist("raw-poiList",    res.facets?.pois || []);
@@ -2075,6 +2096,11 @@
     const kwExc  = rawState.selKwExc;
     const kwMode = (R("raw-kwMode").value || "any");
     const llmRecOnly = !!R("raw-llmRecOnly").checked;
+
+    var fuseMatchIds = null;
+    if (q && fuseRaw) {
+      fuseMatchIds = new Set(fuseRaw.search(q).map(function(r){ return r.item.id; }));
+    }
 
     let filtered = [];
     try {
@@ -2122,7 +2148,11 @@
         }
 
         if (q) {
-          if (!r.searchText || !r.searchText.includes(q)) return false;
+          if (fuseMatchIds) {
+            if (!fuseMatchIds.has(r.id)) return false;
+          } else if (!r.searchText || !r.searchText.includes(q)) {
+            return false;
+          }
         }
         if (llmRecOnly && !r.llmRecommended) return false;
         return true;
@@ -2201,7 +2231,7 @@
         else { let ok = false; kwInc.forEach(k => { if (klist.includes(k)) ok = true; }); if (!ok) continue; }
       }
       if (kwExc.size) { let bad = false; kwExc.forEach(k => { if (klist.includes(k)) bad = true; }); if (bad) continue; }
-      if (q && (!r.searchText || !r.searchText.includes(q))) continue;
+      if (q) { if (fuseMatchIds) { if (!fuseMatchIds.has(r.id)) continue; } else if (!r.searchText || !r.searchText.includes(q)) continue; }
       if (llmRecOnly && !r.llmRecommended) continue;
 
       totalPass++;
