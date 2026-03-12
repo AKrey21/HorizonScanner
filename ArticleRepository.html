@@ -226,7 +226,7 @@
   <div class="repo-controls">
     <div class="repo-search">
       <span style="color:var(--fs-muted);">&#128269;</span>
-      <input id="repo-q" type="text" placeholder="Search title, source, theme, summary..." oninput="repo_apply(true)"/>
+      <input id="repo-q" type="text" placeholder="Smart search title, source, theme, summary..." oninput="repo_apply(true)"/>
     </div>
     <select id="repo-filterTheme" onchange="repo_apply(true)"><option value="">All Themes</option></select>
     <select id="repo-filterSource" onchange="repo_apply(true)"><option value="">All Sources</option></select>
@@ -295,6 +295,26 @@
     busy: false
   };
 
+  var fuseRepo = null;
+  var fuseRepoOptions = {
+    keys: [
+      { name: 'title', weight: 10 },
+      { name: 'summary', weight: 7 },
+      { name: 'section', weight: 5 },
+      { name: 'theme', weight: 4 },
+      { name: 'source', weight: 3 },
+      { name: 'tags', weight: 3 }
+    ],
+    threshold: 0.3,
+    ignoreLocation: true
+  };
+
+  function repo_rebuildFuseIndex() {
+    if (typeof Fuse !== 'undefined' && repoState.allRows.length) {
+      fuseRepo = new Fuse(repoState.allRows, fuseRepoOptions);
+    }
+  }
+
   var R = function(id){ return document.getElementById(id); };
   var esc = function(s){ var d = document.createElement("div"); d.textContent = s; return d.innerHTML; };
 
@@ -318,6 +338,7 @@
           return r;
         });
 
+        repo_rebuildFuseIndex();
         repo_populateFilters(res.facets || {});
         R("repo-totalPill").textContent = "Total: " + (res.meta?.total || 0);
         repo_apply(true);
@@ -351,12 +372,20 @@
     var section = R("repo-filterSection").value;
     var week = R("repo-filterWeek").value;
 
+    var fuseMatchIds = null;
+    if (q && fuseRepo) {
+      fuseMatchIds = new Set(fuseRepo.search(q).map(function(r){ return r.item.rowNo; }));
+    }
+
     var filtered = repoState.allRows.filter(function(r){
       if (theme && r.theme !== theme) return false;
       if (source && r.source !== source) return false;
       if (section && r.section !== section) return false;
       if (week && r.reportWeek !== week) return false;
-      if (q && r.searchText.indexOf(q) < 0) return false;
+      if (q) {
+        if (fuseMatchIds) { if (!fuseMatchIds.has(r.rowNo)) return false; }
+        else if (r.searchText.indexOf(q) < 0) return false;
+      }
       return true;
     });
 
