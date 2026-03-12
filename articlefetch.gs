@@ -48,9 +48,9 @@ function fetchArticleMeta_(url, opts) {
 
 /**
  * Fetch HTML with fallback chain:
- *   direct → scraping API (for blocked sites) → Wayback Machine.
+ *   direct → scraping API → Jina Reader → Wayback Machine.
  * Returns {html, source, httpCode}.
- * source is "direct", "scrapingapi", "wayback", or "none".
+ * source is "direct", "scrapingapi", "jina", "wayback", or "none".
  *
  * NOTE: UrlFetchApp.fetch() does NOT support a configurable timeout —
  * GAS enforces a hard ~60s per-request limit. We use timeBudgetMs to
@@ -112,7 +112,18 @@ function fetchHtmlWithFallbacks_(url, opts) {
 
   // Google Cache removed — service shut down Dec 2024
 
-  // 3. Try Wayback Machine
+  // 3. Jina Reader — JS-rendered content extraction via r.jina.ai (free tier, rate-limited)
+  if (Date.now() - t0 > timeBudget) {
+    Logger.log("fetchHtmlWithFallbacks_: time budget exhausted after scrapingapi for " + url);
+    return { html: directHtml || "", source: "none", httpCode: directCode };
+  }
+  onTier("jina");
+  var jinaResult = fetchViaJinaReader_(url);
+  if (jinaResult) {
+    return jinaResult;
+  }
+
+  // 4. Try Wayback Machine
   if (Date.now() - t0 > timeBudget) {
     Logger.log("fetchHtmlWithFallbacks_: time budget exhausted after scrapingapi for " + url);
     return { html: directHtml || "", source: "none", httpCode: directCode };
@@ -144,7 +155,7 @@ function fetchHtmlWithFallbacks_(url, opts) {
     Logger.log("fetchHtmlWithFallbacks_: Wayback error: " + (e.message || e));
   }
 
-  // 4. Nothing worked — return whatever we got from direct fetch
+  // 5. Nothing worked — return whatever we got from direct fetch
   return { html: directHtml || "", source: "none", httpCode: directCode };
 }
 
@@ -220,6 +231,69 @@ function fetchViaScrapingApi_(url) {
       + " (" + html.length + " chars) for " + url);
   } catch (e) {
     Logger.log("fetchViaScrapingApi_: error for " + url + ": " + (e.message || e));
+  }
+
+  return null;
+}
+
+/**
+ * Fetch article content via Jina Reader API (r.jina.ai).
+ * Handles JS-rendered and bot-protected sites by using Jina's
+ * headless browser infrastructure. Free tier with API key.
+ *
+ * Requires Jina_Key script property to be set.
+ * Returns {html, source, httpCode} or null if unavailable/failed.
+ */
+function fetchViaJinaReader_(url) {
+  var apiKey = "";
+  try {
+    apiKey = String(PropertiesService.getScriptProperties().getProperty(JINA_KEY_PROP) || "").trim();
+  } catch (e) { /* properties unavailable */ }
+
+  if (!apiKey) return null;
+
+  try {
+    var apiUrl = JINA_READER_BASE_URL + url;
+    var resp = UrlFetchApp.fetch(apiUrl, {
+      muteHttpExceptions: true,
+      followRedirects: true,
+      headers: {
+        "Authorization": "Bearer " + apiKey,
+        "Accept": "application/json",
+        "X-Return-Format": "text"
+      }
+    });
+
+    var code = resp.getResponseCode();
+    if (code < 200 || code >= 300) {
+      Logger.log("fetchViaJinaReader_: HTTP " + code + " for " + url);
+      return null;
+    }
+
+    var body = resp.getContentText();
+    var content = "";
+
+    // Try to parse JSON response (Accept: application/json)
+    try {
+      var json = JSON.parse(body);
+      if (json && json.data && json.data.content) {
+        content = json.data.content;
+      } else if (json && json.content) {
+        content = json.content;
+      }
+    } catch (e) {
+      // Fallback: treat the entire response as text content
+      content = body;
+    }
+
+    if (content.length > 200 && !isBlockedArticleText_(content)) {
+      Logger.log("fetchViaJinaReader_: success for " + url + " (" + content.length + " chars)");
+      return { html: content, source: "jina", httpCode: code };
+    }
+
+    Logger.log("fetchViaJinaReader_: insufficient content (" + content.length + " chars) for " + url);
+  } catch (e) {
+    Logger.log("fetchViaJinaReader_: error for " + url + ": " + (e.message || e));
   }
 
   return null;

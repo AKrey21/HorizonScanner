@@ -188,6 +188,28 @@
       background: rgba(255,170,80,.06);border:1px solid rgba(255,170,80,.15);
       line-height:1.45;
     }
+    /* AI suggestion chips */
+    .chip.ai-suggest{
+      border-color: rgba(122,162,255,.35);background: rgba(122,162,255,.10);
+      color:#7aa2ff;cursor:pointer;transition:background .15s;
+    }
+    .chip.ai-suggest:hover{background: rgba(122,162,255,.22);}
+    .chip.ai-dead{border-color: rgba(255,100,100,.35);background: rgba(255,100,100,.08);color:#ffa0a0;}
+    .chip.ai-broad{border-color: rgba(255,170,80,.35);background: rgba(255,170,80,.08);color:#ffaa50;}
+    .chip.ai-overlap{border-color: rgba(192,132,252,.35);background: rgba(192,132,252,.08);color:#c084fc;}
+    .chip.ai-good{border-color: rgba(52,211,153,.35);background: rgba(52,211,153,.08);color:#34d399;}
+    /* Keyword health cards */
+    .kw-health-card{
+      padding:10px 14px;border-radius:10px;
+      border:1px solid rgba(255,255,255,.06);background: rgba(255,255,255,.02);
+      margin-bottom:8px;
+    }
+    .kw-health-card .kw-health-title{font-weight:600;font-size:12px;color:#e8eaf0;margin-bottom:6px;}
+    .kw-health-card .kw-health-bar{
+      height:6px;border-radius:3px;background: rgba(255,255,255,.08);overflow:hidden;margin:4px 0 8px;
+    }
+    .kw-health-card .kw-health-barInner{height:100%;border-radius:3px;background:#34d399;transition:width .3s;}
+    .kw-health-section{margin-top:6px;}
   </style>
 
   <!-- dropdown suggestion lists (still typeable) -->
@@ -202,6 +224,7 @@
     <div style="display:flex;gap:8px;flex-wrap:wrap;">
       <button class="btn" onclick="rules_reload()">Reload</button>
       <button class="btn" onclick="rules_add()">Add row</button>
+      <button class="btn" id="kw-health-btn" onclick="rules_kwHealth()">Keyword Health</button>
       <button class="btn primary" id="rules-saveBtn" onclick="rules_save()" disabled>Save changes</button>
     </div>
   </div>
@@ -213,6 +236,15 @@
       <button class="dist-toggle" id="dist-toggle" onclick="rules_toggleDist()">Hide</button>
     </div>
     <div id="dist-body"></div>
+  </div>
+
+  <!-- Keyword Health Panel -->
+  <div class="dist-panel" id="kw-health-panel" style="display:none;">
+    <div class="dist-header">
+      <h3>Keyword Health</h3>
+      <button class="dist-toggle" onclick="E('kw-health-panel').style.display='none'">Hide</button>
+    </div>
+    <div id="kw-health-body" style="font-size:12px;"></div>
   </div>
 
   <!-- Search + filters -->
@@ -276,8 +308,28 @@
             <button class="btn tiny" onclick="rules_kwSort('include')">Sort A-Z</button>
             <button class="btn tiny" onclick="rules_kwClean('include')">Trim blanks</button>
             <button class="btn tiny" onclick="rules_kwNewlinesToCommas('include')">Newlines to commas</button>
+            <span style="border-left:1px solid rgba(255,255,255,.12);height:16px;margin:0 4px;"></span>
+            <button class="btn tiny primary" id="kw-ai-suggest-btn" onclick="rules_kwAiSuggest()">AI Suggest</button>
+            <button class="btn tiny" id="kw-ai-review-btn" onclick="rules_kwAiReview()">AI Review</button>
           </div>
           <textarea id="kw-text" class="mono" placeholder="e.g. wage floor, minimum wage, low-wage workers"></textarea>
+          <!-- AI Suggestion chips -->
+          <div id="kw-ai-suggest-area" style="display:none;">
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+              <span class="hint" style="font-weight:600;">AI Suggestions</span>
+              <button class="btn tiny primary" onclick="rules_kwAcceptAllSuggestions()">Accept All</button>
+              <button class="btn tiny" onclick="E('kw-ai-suggest-area').style.display='none'">Dismiss</button>
+            </div>
+            <div id="kw-ai-suggest-chips" class="kwChips" style="gap:6px;"></div>
+          </div>
+          <!-- AI Review results -->
+          <div id="kw-ai-review-area" style="display:none;">
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+              <span class="hint" style="font-weight:600;">AI Review</span>
+              <button class="btn tiny" onclick="E('kw-ai-review-area').style.display='none'">Dismiss</button>
+            </div>
+            <div id="kw-ai-review-body" style="font-size:11px;line-height:1.5;"></div>
+          </div>
         </div>
         <!-- Exclude tab -->
         <div class="modalTabContent" id="kw-tabcontent-exclude">
@@ -916,6 +968,240 @@
     const el = getKwTextarea(tab);
     el.value = String(el.value || "").replace(/\n+/g, ", ");
     rules_kwUpdateCount(tab);
+  }
+
+  // ========== AI Keyword Suggest ==========
+  let KW_AI_SUGGESTIONS = [];
+
+  function rules_kwAiSuggest(){
+    if (KW_RI == null) return;
+    const r = RULES_MAP.get(KW_RI);
+    if (!r) return;
+
+    const btn = E("kw-ai-suggest-btn");
+    btn.disabled = true;
+    btn.textContent = "Thinking...";
+
+    const existing = keywordList(E("kw-text").value || "");
+    google.script.run
+      .withSuccessHandler(res => {
+        btn.disabled = false;
+        btn.textContent = "AI Suggest";
+        if (!res || !res.ok) {
+          setStatus("AI Suggest failed: " + (res?.message || "Unknown error"));
+          return;
+        }
+        KW_AI_SUGGESTIONS = (res.keywords || []).filter(k => {
+          const kl = k.toLowerCase();
+          return !existing.some(e => e.toLowerCase() === kl);
+        });
+        renderAiSuggestionChips();
+      })
+      .withFailureHandler(err => {
+        btn.disabled = false;
+        btn.textContent = "AI Suggest";
+        setStatus("AI Suggest error: " + (err?.message || String(err)));
+      })
+      .ui_suggestKeywords_v1({
+        theme: r.theme || "",
+        poi: r.poi || "",
+        existingKeywords: existing
+      });
+  }
+
+  function renderAiSuggestionChips(){
+    const area = E("kw-ai-suggest-area");
+    const chips = E("kw-ai-suggest-chips");
+    if (!KW_AI_SUGGESTIONS.length) {
+      area.style.display = "none";
+      return;
+    }
+    area.style.display = "block";
+    chips.innerHTML = KW_AI_SUGGESTIONS.map((k, i) =>
+      `<span class="chip ai-suggest" onclick="rules_kwAcceptSuggestion(${i})" title="Click to add">${esc(k)}</span>`
+    ).join("");
+  }
+
+  function rules_kwAcceptSuggestion(idx){
+    const kw = KW_AI_SUGGESTIONS[idx];
+    if (!kw) return;
+    const el = E("kw-text");
+    const current = el.value.trim();
+    el.value = current ? current + ", " + kw : kw;
+    KW_AI_SUGGESTIONS.splice(idx, 1);
+    renderAiSuggestionChips();
+    rules_kwUpdateCount("include");
+  }
+
+  function rules_kwAcceptAllSuggestions(){
+    if (!KW_AI_SUGGESTIONS.length) return;
+    const el = E("kw-text");
+    const current = el.value.trim();
+    const add = KW_AI_SUGGESTIONS.join(", ");
+    el.value = current ? current + ", " + add : add;
+    KW_AI_SUGGESTIONS = [];
+    renderAiSuggestionChips();
+    rules_kwUpdateCount("include");
+  }
+
+  // ========== AI Keyword Review ==========
+  function rules_kwAiReview(){
+    if (KW_RI == null) return;
+    const r = RULES_MAP.get(KW_RI);
+    if (!r) return;
+
+    const btn = E("kw-ai-review-btn");
+    btn.disabled = true;
+    btn.textContent = "Reviewing...";
+
+    const keywords = keywordList(E("kw-text").value || "");
+    google.script.run
+      .withSuccessHandler(res => {
+        btn.disabled = false;
+        btn.textContent = "AI Review";
+        if (!res || !res.ok) {
+          setStatus("AI Review failed: " + (res?.message || "Unknown error"));
+          return;
+        }
+        renderAiReviewResults(res);
+      })
+      .withFailureHandler(err => {
+        btn.disabled = false;
+        btn.textContent = "AI Review";
+        setStatus("AI Review error: " + (err?.message || String(err)));
+      })
+      .ui_reviewKeywords_v1({
+        theme: r.theme || "",
+        poi: r.poi || "",
+        keywords: keywords
+      });
+  }
+
+  function renderAiReviewResults(res){
+    const area = E("kw-ai-review-area");
+    const body = E("kw-ai-review-body");
+    const dead = res.dead || [];
+    const broad = res.broad || [];
+    const overlapping = res.overlapping || [];
+    const suggestions = res.suggestions || [];
+
+    if (!dead.length && !broad.length && !overlapping.length && !suggestions.length) {
+      body.innerHTML = '<span style="color:#34d399;">All keywords look good!</span>';
+      area.style.display = "block";
+      return;
+    }
+
+    let html = "";
+    if (dead.length) {
+      html += '<div style="margin-bottom:8px;"><strong style="color:#ffa0a0;">Unlikely to match:</strong> ';
+      html += dead.map(k => `<span class="chip ai-dead">${esc(k)} <span onclick="rules_kwRemoveKeyword('${esc(k)}')" style="cursor:pointer;margin-left:4px;">x</span></span>`).join(" ");
+      html += '</div>';
+    }
+    if (broad.length) {
+      html += '<div style="margin-bottom:8px;"><strong style="color:#ffaa50;">Too broad:</strong> ';
+      html += broad.map(k => `<span class="chip ai-broad">${esc(k)} <span onclick="rules_kwRemoveKeyword('${esc(k)}')" style="cursor:pointer;margin-left:4px;">x</span></span>`).join(" ");
+      html += '</div>';
+    }
+    if (overlapping.length) {
+      html += '<div style="margin-bottom:8px;"><strong style="color:#c084fc;">Overlaps with other rules:</strong> ';
+      html += overlapping.map(o => `<span class="chip ai-overlap">${esc(o.keyword || o)} &rarr; ${esc(o.otherTheme || "")}</span>`).join(" ");
+      html += '</div>';
+    }
+    if (suggestions.length) {
+      html += '<div><strong style="color:#34d399;">Suggested replacements:</strong> ';
+      html += suggestions.map(k => `<span class="chip ai-good ai-suggest" onclick="rules_kwAcceptReviewSuggestion('${esc(k)}')" title="Click to add">${esc(k)}</span>`).join(" ");
+      html += '</div>';
+    }
+
+    body.innerHTML = html;
+    area.style.display = "block";
+  }
+
+  function rules_kwRemoveKeyword(kw){
+    const el = E("kw-text");
+    const list = keywordList(el.value).filter(k => k.toLowerCase() !== kw.toLowerCase());
+    el.value = list.join(", ");
+    rules_kwUpdateCount("include");
+  }
+
+  function rules_kwAcceptReviewSuggestion(kw){
+    const el = E("kw-text");
+    const current = el.value.trim();
+    el.value = current ? current + ", " + kw : kw;
+    rules_kwUpdateCount("include");
+  }
+
+  // ========== Keyword Health ==========
+  function rules_kwHealth(){
+    const btn = E("kw-health-btn");
+    btn.disabled = true;
+    btn.textContent = "Analyzing...";
+
+    google.script.run
+      .withSuccessHandler(res => {
+        btn.disabled = false;
+        btn.textContent = "Keyword Health";
+        if (!res || !res.ok) {
+          setStatus("Keyword Health failed: " + (res?.message || "Unknown error"));
+          return;
+        }
+        renderKwHealth(res.rules || []);
+      })
+      .withFailureHandler(err => {
+        btn.disabled = false;
+        btn.textContent = "Keyword Health";
+        setStatus("Keyword Health error: " + (err?.message || String(err)));
+      })
+      .ui_getKeywordHealth_v1();
+  }
+
+  function renderKwHealth(rules){
+    const panel = E("kw-health-panel");
+    const body = E("kw-health-body");
+
+    if (!rules.length) {
+      body.innerHTML = '<span class="hint">No active rules found.</span>';
+      panel.style.display = "block";
+      return;
+    }
+
+    let html = "";
+    rules.forEach(r => {
+      const pct = r.total ? Math.round((r.activeCount / r.total) * 100) : 0;
+      const barColor = pct > 60 ? "#34d399" : pct > 30 ? "#fbbf24" : "#f87171";
+
+      html += '<div class="kw-health-card">';
+      html += `<div class="kw-health-title">${esc(r.theme)} &rarr; ${esc(r.poi)}</div>`;
+      html += `<div style="color:#a7afc0;">${r.activeCount}/${r.total} keywords active (${pct}%)</div>`;
+      html += '<div class="kw-health-bar"><div class="kw-health-barInner" style="width:' + pct + '%;background:' + barColor + ';"></div></div>';
+
+      if (r.top5 && r.top5.length) {
+        html += '<div class="kw-health-section"><strong style="color:#34d399;">Top performers:</strong> ';
+        html += r.top5.map(t => `<span class="chip ai-good">${esc(t.keyword)} (${t.count})</span>`).join(" ");
+        html += '</div>';
+      }
+
+      if (r.dead && r.dead.length) {
+        const showDead = r.dead.slice(0, 10);
+        const moreDead = r.dead.length - showDead.length;
+        html += '<div class="kw-health-section"><strong style="color:#ffa0a0;">No matches:</strong> ';
+        html += showDead.map(k => `<span class="chip ai-dead">${esc(k)}</span>`).join(" ");
+        if (moreDead > 0) html += ` <span class="hint">+${moreDead} more</span>`;
+        html += '</div>';
+      }
+
+      if (r.overlaps && r.overlaps.length) {
+        const showOverlap = r.overlaps.slice(0, 5);
+        html += '<div class="kw-health-section"><strong style="color:#c084fc;">Overlaps:</strong> ';
+        html += showOverlap.map(o => `<span class="chip ai-overlap">${esc(o.keyword)} &rarr; ${esc(o.otherRules.join(", "))}</span>`).join(" ");
+        html += '</div>';
+      }
+
+      html += '</div>';
+    });
+
+    body.innerHTML = html;
+    panel.style.display = "block";
   }
 
   // ========== Escaping ==========

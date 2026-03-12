@@ -16,6 +16,10 @@ const INGEST_PRUNE_DAYS = 14;       // daily raw prune retention window
 // Shared browser User-Agent for fetching web pages (used by articlefetch, ingest enrichment, pdf)
 const BROWSER_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36";
 
+// Jina Reader API — free tier with API key for JS-rendered article extraction
+const JINA_READER_BASE_URL = "https://r.jina.ai/";
+const JINA_KEY_PROP = "Jina_Key";
+
 /* ========= Shared URL normalizer =========
  * Single canonical normalizer used across the codebase.
  * Protocol -> https, trailing slashes stripped, hash removed.

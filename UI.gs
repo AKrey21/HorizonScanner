@@ -262,6 +262,165 @@ function ui_getThemeDistribution() {
   }
 }
 
+/** ====== LLM-Assisted Keyword Management ====== */
+
+/**
+ * UI endpoint: suggest new keywords for a theme rule using AI.
+ * payload: {theme, poi, existingKeywords[], ruleRow}
+ */
+function ui_suggestKeywords_v1(payload) {
+  try {
+    var theme = String(payload.theme || "").trim();
+    var poi = String(payload.poi || "").trim();
+    var existing = payload.existingKeywords || [];
+
+    if (!theme && !poi) return { ok: false, message: "Theme or POI is required" };
+
+    // Build context of all other active rules for overlap avoidance
+    var allRules = [];
+    try {
+      var rules = repo_getActiveThemeRules_();
+      allRules = rules
+        .filter(function (r) { return r.theme !== theme || r.poi !== poi; })
+        .map(function (r) { return { theme: r.theme, poi: r.poi, keywords: r.keywords }; });
+    } catch (e) {}
+
+    var keywords = ai_suggestThemeKeywords_({
+      theme: theme,
+      poi: poi,
+      existingKeywords: existing,
+      allRulesContext: allRules
+    });
+
+    return { ok: true, keywords: keywords };
+  } catch (err) {
+    return { ok: false, message: err.message || String(err) };
+  }
+}
+
+/**
+ * UI endpoint: review existing keywords for quality issues using AI.
+ * payload: {theme, poi, keywords[]}
+ */
+function ui_reviewKeywords_v1(payload) {
+  try {
+    var theme = String(payload.theme || "").trim();
+    var poi = String(payload.poi || "").trim();
+    var keywords = payload.keywords || [];
+
+    if (!keywords.length) return { ok: false, message: "No keywords to review" };
+
+    // Build context of all other active rules
+    var allRules = [];
+    try {
+      var rules = repo_getActiveThemeRules_();
+      allRules = rules
+        .filter(function (r) { return r.theme !== theme || r.poi !== poi; })
+        .map(function (r) { return { theme: r.theme, poi: r.poi, keywords: r.keywords }; });
+    } catch (e) {}
+
+    var review = ai_reviewKeywords_({
+      theme: theme,
+      poi: poi,
+      keywords: keywords,
+      allRules: allRules
+    });
+
+    return { ok: true, dead: review.dead, broad: review.broad, overlapping: review.overlapping, suggestions: review.suggestions };
+  } catch (err) {
+    return { ok: false, message: err.message || String(err) };
+  }
+}
+
+/**
+ * UI endpoint: keyword effectiveness analytics.
+ * Scans Raw Articles "Matching Keywords" column and cross-references with active theme rules.
+ */
+function ui_getKeywordHealth_v1() {
+  try {
+    var ss = getSpreadsheet_();
+    var rawSh = ss.getSheetByName(RAW_SHEET);
+    if (!rawSh) return { ok: true, rules: [] };
+
+    var lastRow = rawSh.getLastRow();
+    if (lastRow < 2) return { ok: true, rules: [], note: "No articles" };
+
+    var headerRow = rawSh.getRange(1, 1, 1, rawSh.getLastColumn()).getValues()[0];
+    var map = headerMap_(headerRow);
+    var kwCol = map["matching keywords"] || map["keywords"] || 0;
+    if (!kwCol) return { ok: true, rules: [], note: "No 'Matching Keywords' column found" };
+
+    // Build frequency map from all article rows
+    var kwValues = rawSh.getRange(2, kwCol, lastRow - 1, 1).getValues();
+    var freqMap = {};
+    kwValues.forEach(function (row) {
+      var cell = String(row[0] || "").trim();
+      if (!cell) return;
+      cell.split(",").forEach(function (kw) {
+        var k = kw.trim().toLowerCase();
+        if (k) freqMap[k] = (freqMap[k] || 0) + 1;
+      });
+    });
+
+    // Cross-reference with active theme rules
+    var themeRules = repo_getActiveThemeRules_();
+
+    // Build keyword→rules map for overlap detection
+    var kwToRules = {};
+    themeRules.forEach(function (r) {
+      (r.keywords || []).forEach(function (kw) {
+        var k = kw.toLowerCase();
+        if (!kwToRules[k]) kwToRules[k] = [];
+        kwToRules[k].push(r.theme + " / " + r.poi);
+      });
+    });
+
+    var rulesHealth = themeRules.map(function (rule) {
+      var ruleKeywords = rule.keywords || [];
+      var active = [];
+      var dead = [];
+      var top5 = [];
+      var overlaps = [];
+
+      ruleKeywords.forEach(function (kw) {
+        var k = kw.toLowerCase();
+        var count = freqMap[k] || 0;
+        if (count > 0) {
+          active.push({ keyword: kw, count: count });
+        } else {
+          dead.push(kw);
+        }
+
+        // Check overlaps with other rules
+        var ruleLabel = rule.theme + " / " + rule.poi;
+        var otherRules = (kwToRules[k] || []).filter(function (r) { return r !== ruleLabel; });
+        if (otherRules.length > 0) {
+          overlaps.push({ keyword: kw, otherRules: otherRules });
+        }
+      });
+
+      // Top 5 by match count
+      active.sort(function (a, b) { return b.count - a.count; });
+      top5 = active.slice(0, 5);
+
+      return {
+        theme: rule.theme,
+        poi: rule.poi,
+        total: ruleKeywords.length,
+        activeCount: active.length,
+        deadCount: dead.length,
+        dead: dead,
+        top5: top5,
+        overlaps: overlaps
+      };
+    });
+
+    return { ok: true, rules: rulesHealth };
+  } catch (err) {
+    return { ok: false, message: err.message || String(err) };
+  }
+}
+
 /** ====== RSS Feeds (simple UI, previously UI_Feeds.gs) ====== */
 
 // Model used for AI suggestions is controlled via Script Properties (AI_PROVIDER / AI_MODEL)

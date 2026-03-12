@@ -711,3 +711,141 @@ function getTaxonomyFromThemeRules_() {
     pois: Array.from(pois).sort((a,b) => String(a).localeCompare(String(b)))
   };
 }
+
+/* ========= LLM-Assisted Keyword Management ========= */
+
+/**
+ * Uses AI to suggest new keywords for a theme rule.
+ * @param {object} payload - {theme, poi, existingKeywords[], allRulesContext[]}
+ *   allRulesContext: [{theme, poi, keywords[]}] for all other active rules (to avoid overlap)
+ * @returns {string[]} suggested keywords
+ */
+function ai_suggestThemeKeywords_(payload) {
+  var theme = payload.theme || "";
+  var poi = payload.poi || "";
+  var existing = payload.existingKeywords || [];
+  var allRules = payload.allRulesContext || [];
+
+  var otherRulesText = "";
+  if (allRules.length > 0) {
+    otherRulesText = "\n\nOther active rules in the system (avoid duplicating their keywords):\n";
+    allRules.forEach(function (r) {
+      otherRulesText += "- " + r.theme + " / " + r.poi + ": " + (r.keywords || []).slice(0, 15).join(", ") + "\n";
+    });
+  }
+
+  var prompt = [
+    "You are a keyword researcher for a workforce/workplace horizon-scanning system",
+    "used by Singapore's Ministry of Manpower (MOM).",
+    "",
+    "Theme: " + theme,
+    "Point of Interest: " + poi,
+    "Existing keywords (DO NOT repeat these): " + existing.join(", "),
+    otherRulesText,
+    "",
+    "Suggest 15-20 additional search keywords or short phrases that would help",
+    "find relevant news articles for this theme and point of interest.",
+    "",
+    "Guidelines:",
+    "- Include synonyms, related policy terms, acronyms, and common collocations",
+    "- Include regional spelling variants (UK/US/AU) where relevant",
+    "- Focus on terms that would appear in international news/policy articles",
+    "- Avoid overly generic terms that would match too many irrelevant articles",
+    "- Each keyword should be 1-4 words",
+    "- Do NOT include any keyword already in the existing list",
+    "- Do NOT include keywords that belong to other rules listed above",
+    "",
+    "Return as a JSON array of strings. Example: [\"workforce planning\", \"talent pipeline\", \"skills gap\"]"
+  ].join("\n");
+
+  var jsonText = aiGenerateJson_(prompt, { maxOutputTokens: 500, temperature: 0.7 });
+  if (!jsonText) return [];
+
+  try {
+    var parsed = JSON.parse(jsonText);
+    if (Array.isArray(parsed)) {
+      return parsed
+        .map(function (k) { return String(k || "").trim().toLowerCase(); })
+        .filter(function (k) { return k.length > 0 && k.length <= 60; });
+    }
+  } catch (e) {
+    // Try extracting array from markdown-fenced response
+    var m = String(jsonText).match(/\[[\s\S]*?\]/);
+    if (m) {
+      try {
+        var arr = JSON.parse(m[0]);
+        if (Array.isArray(arr)) {
+          return arr
+            .map(function (k) { return String(k || "").trim().toLowerCase(); })
+            .filter(function (k) { return k.length > 0 && k.length <= 60; });
+        }
+      } catch (e2) {}
+    }
+  }
+
+  return [];
+}
+
+/**
+ * Uses AI to review existing keywords for quality issues.
+ * @param {object} payload - {theme, poi, keywords[], allRules[]}
+ * @returns {object} {dead[], broad[], overlapping: [{keyword, otherTheme}], suggestions[]}
+ */
+function ai_reviewKeywords_(payload) {
+  var theme = payload.theme || "";
+  var poi = payload.poi || "";
+  var keywords = payload.keywords || [];
+  var allRules = payload.allRules || [];
+
+  var otherRulesText = "";
+  if (allRules.length > 0) {
+    otherRulesText = "\n\nOther active rules:\n";
+    allRules.forEach(function (r) {
+      otherRulesText += "- " + r.theme + " / " + r.poi + ": " + (r.keywords || []).slice(0, 20).join(", ") + "\n";
+    });
+  }
+
+  var prompt = [
+    "You are a keyword quality auditor for a workforce/workplace horizon-scanning system",
+    "used by Singapore's Ministry of Manpower (MOM).",
+    "",
+    "Theme: " + theme,
+    "Point of Interest: " + poi,
+    "Current keywords: " + keywords.join(", "),
+    otherRulesText,
+    "",
+    "Review the keywords and identify issues. Return a JSON object with these fields:",
+    "",
+    "- \"dead\": keywords unlikely to ever appear in real news articles about this topic",
+    "  (too obscure, misspelled, or irrelevant to the theme)",
+    "- \"broad\": keywords that are too generic and would match many irrelevant articles",
+    "  (e.g., \"work\", \"people\", \"report\", \"new\", \"plan\")",
+    "- \"overlapping\": keywords that duplicate or heavily overlap with OTHER rules.",
+    "  Format: [{\"keyword\": \"...\", \"otherTheme\": \"...\"}]",
+    "- \"suggestions\": 3-5 replacement keywords for any removed ones",
+    "",
+    "Only flag genuine issues. If keywords look fine, return empty arrays.",
+    "",
+    "Example response:",
+    "{",
+    "  \"dead\": [\"obsolete_term\"],",
+    "  \"broad\": [\"work\", \"new\"],",
+    "  \"overlapping\": [{\"keyword\": \"AI skills\", \"otherTheme\": \"Skills Development\"}],",
+    "  \"suggestions\": [\"workforce automation\", \"talent analytics\"]",
+    "}"
+  ].join("\n");
+
+  var jsonText = aiGenerateJson_(prompt, { maxOutputTokens: 600, temperature: 0.3 });
+  var fallback = { dead: [], broad: [], overlapping: [], suggestions: [] };
+  if (!jsonText) return fallback;
+
+  var parsed = safeParseJsonObject_(jsonText);
+  if (!parsed) return fallback;
+
+  return {
+    dead: Array.isArray(parsed.dead) ? parsed.dead.map(String) : [],
+    broad: Array.isArray(parsed.broad) ? parsed.broad.map(String) : [],
+    overlapping: Array.isArray(parsed.overlapping) ? parsed.overlapping : [],
+    suggestions: Array.isArray(parsed.suggestions) ? parsed.suggestions.map(String) : []
+  };
+}

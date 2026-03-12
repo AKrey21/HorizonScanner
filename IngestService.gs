@@ -1161,66 +1161,112 @@ function ingest_enrichBorderlineArticles_(candidates, themeRules, seenTitleKeys,
       continue;
     }
 
+    // Track articles that failed direct fetch for fallback attempts
+    var failedCandidates = [];
+
     responses.forEach(function (resp, idx) {
       var c = batch[idx];
       result.attempted++;
 
       try {
         var code = resp.getResponseCode();
-        if (code < 200 || code >= 300) return;
-
         var html = String(resp.getContentText() || "");
-        if (!html || html.length < 200) return;
 
-        // Extract readable body text (reuse helper from articlefetch.gs)
-        var bodyText = "";
-        if (typeof extractReadableText_ === "function") {
-          bodyText = extractReadableText_(html);
-        } else {
-          // Minimal fallback: strip tags
-          bodyText = html.replace(/<script[\s\S]*?<\/script>/gi, " ")
-            .replace(/<style[\s\S]*?<\/style>/gi, " ")
-            .replace(/<[^>]+>/g, " ")
-            .replace(/\s+/g, " ").trim();
-          if (bodyText.length > 8000) bodyText = bodyText.slice(0, 8000);
+        // If direct fetch failed or returned blocked content, queue for fallback
+        if (code < 200 || code >= 300 || html.length < 200 || (typeof isBlockedArticleText_ === "function" && isBlockedArticleText_(html))) {
+          failedCandidates.push(c);
+          return;
         }
 
+        var bodyText = ingest_extractBodyText_(html);
         if (!bodyText || bodyText.length < 50) return;
 
-        // Re-run keyword matching with enriched text (clean desc, bodyText is already clean)
-        var cleanEnrichDesc = ingest_stripHtmlForMatching_(c.desc || "");
-        if (cleanEnrichDesc.length > 600) cleanEnrichDesc = cleanEnrichDesc.slice(0, 600);
-        var enrichedBlob = (c.title + " " + cleanEnrichDesc + " " + bodyText).toLowerCase();
-        var detected = ingest_detectFromRules_(enrichedBlob, themeRules);
-        var theme = detected[0];
-        var poi = detected[1];
-        var matchedKeywords = detected[2];
-
-        if (!theme) return;
-
-        // Title dedup check
-        try {
-          var titleKey = ingest_buildTitleDedupKey_(c.title);
-          if (titleKey && seenTitleKeys.has(titleKey)) return;
-          if (titleKey) seenTitleKeys.add(titleKey);
-        } catch (e) {}
-
-        result.rows.push([
-          c.title,
-          c.rawLink,
-          c.pubDateText,
-          c.source,
-          theme,
-          poi,
-          matchedKeywords.join(", ")
-        ]);
+        var row = ingest_tryMatchEnriched_(c, bodyText, themeRules, seenTitleKeys);
+        if (row) result.rows.push(row);
       } catch (e) {
         // Non-fatal: skip this article
       }
     });
+
+    // Fallback: use fetchHtmlWithFallbacks_ for articles where direct fetch failed
+    // (tries ScraperAPI → Jina Reader → Wayback). Cap at 5 per batch to preserve time budget.
+    var maxFallbacks = 5;
+    for (var fi = 0; fi < Math.min(failedCandidates.length, maxFallbacks); fi++) {
+      if (maxRuntimeMs && (Date.now() - t0) > (maxRuntimeMs - Number(ING_CFG.INGEST_ENRICH_MIN_BUDGET_MS || 15000))) {
+        break;
+      }
+      var fc = failedCandidates[fi];
+      try {
+        if (typeof fetchHtmlWithFallbacks_ !== "function") break;
+        var fbResult = fetchHtmlWithFallbacks_(fc.rawLink, { timeBudgetMs: 15000, directOnly: false });
+        if (!fbResult || fbResult.source === "none") continue;
+
+        var fbHtml = fbResult.html || "";
+        var fbBody = ingest_extractBodyText_(fbHtml);
+        if (!fbBody || fbBody.length < 50) continue;
+
+        var fbRow = ingest_tryMatchEnriched_(fc, fbBody, themeRules, seenTitleKeys);
+        if (fbRow) {
+          result.rows.push(fbRow);
+          Logger.log("ingest_enrichBorderlineArticles_: fallback (" + fbResult.source + ") recovered " + fc.rawLink);
+        }
+      } catch (e) {
+        // Non-fatal
+      }
+    }
   }
 
   return result;
+}
+
+/**
+ * Extract readable body text from HTML for enrichment matching.
+ * @private
+ */
+function ingest_extractBodyText_(html) {
+  if (typeof extractReadableText_ === "function") {
+    return extractReadableText_(html);
+  }
+  // Minimal fallback: strip tags
+  var text = html.replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ").trim();
+  if (text.length > 8000) text = text.slice(0, 8000);
+  return text;
+}
+
+/**
+ * Try to match enriched article text against theme rules and return a row if matched.
+ * @private
+ */
+function ingest_tryMatchEnriched_(c, bodyText, themeRules, seenTitleKeys) {
+  var cleanEnrichDesc = ingest_stripHtmlForMatching_(c.desc || "");
+  if (cleanEnrichDesc.length > 600) cleanEnrichDesc = cleanEnrichDesc.slice(0, 600);
+  var enrichedBlob = (c.title + " " + cleanEnrichDesc + " " + bodyText).toLowerCase();
+  var detected = ingest_detectFromRules_(enrichedBlob, themeRules);
+  var theme = detected[0];
+  var poi = detected[1];
+  var matchedKeywords = detected[2];
+
+  if (!theme) return null;
+
+  // Title dedup check
+  try {
+    var titleKey = ingest_buildTitleDedupKey_(c.title);
+    if (titleKey && seenTitleKeys.has(titleKey)) return null;
+    if (titleKey) seenTitleKeys.add(titleKey);
+  } catch (e) {}
+
+  return [
+    c.title,
+    c.rawLink,
+    c.pubDateText,
+    c.source,
+    theme,
+    poi,
+    matchedKeywords.join(", ")
+  ];
 }
 
 /* ========= LLM RELEVANCE PRE-FILTER =========
