@@ -197,14 +197,14 @@ function pdf_normalizeUrl_(url) {
 }
 
 function pdf_fetchHtml_(url) {
-  // Use the shared fallback chain: direct → Google Cache → Wayback Machine
+  // Use the shared fallback chain: direct → Jina Reader → ScraperAPI → Wayback Machine
   // (defined in articlefetch.gs). Falls back to direct-only if unavailable.
   if (typeof fetchHtmlWithFallbacks_ === "function") {
     var result = fetchHtmlWithFallbacks_(url);
     if (result.source === "none" && (!result.html || result.html.length < 200)) {
       throw new Error("Failed to fetch article (all sources exhausted). URL: " + url);
     }
-    return { html: result.html || "", code: result.httpCode || 200, finalUrl: url };
+    return { html: result.html || "", code: result.httpCode || 200, finalUrl: url, source: result.source || "direct" };
   }
 
   // Fallback: direct fetch only (if articlefetch.gs is not loaded)
