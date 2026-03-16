@@ -46,8 +46,6 @@ HorizonScanner/
 ├── docs/                             # Documentation & assets
 │   ├── FutureScans_Intelligence_Demo_Slides.pptx
 │   └── create_demo_slides.py
-├── archive/                          # Legacy/archived code (not loaded by GAS)
-│   └── Picks_UI_and_Scoring
 ├── CLAUDE.md
 └── README.md
 ```
@@ -141,8 +139,6 @@ Config.gs ─── shared constants, helpers (normalizeLink_, headerMap_, isLlm
 | Sheet | Purpose |
 |-------|---------|
 | `Weekly Picks` | Curated articles for weekly report (same cols as Raw Articles + Score) |
-| `ScoringConfig` | JSON scoring weights/rules |
-| `PromptConfig` | A2=persona, B2=weekly_instructions |
 | `Raw LLM Rank Cache` | Cached LLM scoring results |
 | `Raw LLM Rank Progress` | Batch scoring progress state |
 | `Raw LLM Rank Meta` | Metadata for LLM rank cache |
@@ -172,14 +168,12 @@ buildImageProxyUrl_(url) → string              // weserv.nl image proxy URL
 safeFilename_(name, fallback?) → string        // sanitize filename (default fallback "file")
 ```
 
-### src/services/AIService.gs (702 lines) — Provider-agnostic AI caller
+### src/services/AIService.gs — Provider-agnostic AI caller
 ```
 const AI_PROVIDER_DEFAULT = "gemini"
 const AI_DEFAULT_MAX_OUTPUT_TOKENS = 600
 const GEMINI_DEFAULT_MODEL = "gemini-2.0-flash"
 const OPENAI_DEFAULT_MODEL = "gpt-4o-mini"
-const SCORING_GROUP_KEYS = ["policy","programme","leadership","labourMarket","skills",
-  "industrialRelations","evidence","institutions","emergingTrends","foresight","aiContext","keywordDensity"]
 
 // Provider config
 getAiProvider_() → "gemini"|"openai"            // reads AI_PROVIDER script property
@@ -202,21 +196,8 @@ aiGenerateJsonBatch_(prompts, opts) → [{ok, text, error}]              // para
 aiGenerateJsonBatchGemini_(prompts, opts, temp, tokens) → [{ok, text, error}]  // Gemini batch via UrlFetchApp.fetchAll()
 aiGenerateJsonBatchOpenAI_(prompts, opts, temp, tokens) → [{ok, text, error}]  // OpenAI batch via UrlFetchApp.fetchAll()
 
-// Scoring config
-ai_generateScoringConfig_(userPrompt, existingCfg, taxonomy) → object  // AI-generated scoring config
-sanitizeScoringConfigFull_(cfg, fallback) → object  // strict sanitizer for scoring config
-normalizeWeights_(w, fallbackWeights, groupKeys) → object   // normalize weight values
-normalizeKeywordGroups_(g, fallbackGroups, groupKeys) → object  // normalize keyword groups
-getTaxonomyFromThemeRules_() → {themes[], pois[]}   // reads active themes/POIs
-
-// UI endpoints
-ui_generateScoringConfigFromAI_v1(userPrompt, baselineJsonText) → {ok, jsonText}
-
 // Utilities
-clampInt_(n, lo, hi), clampNum_(n, lo, hi)
-deepMerge_(base, patch) → object
-extractFirstJsonObject_(text) → object|null
-isValidRegex_(pattern) → bool
+clampInt_(n, lo, hi)
 ```
 
 ### src/core/StorageRepo_Sheets.gs (505 lines) — Sheet I/O abstraction
@@ -779,6 +760,5 @@ the canonical functions directly from Config.gs / StorageRepo_Sheets.gs / AIServ
 
 ## Legacy / Archive
 
-- `archive/Picks_UI_and_Scoring` (no .gs extension) — archived scoring module, not loaded by GAS
-  - Only `sc_getConfigSafe_()` is referenced from AIService.gs as fallback
 - `ExecutiveSummary.gs` — removed from codebase (previously generated executive summaries from Weekly Picks via Gemini)
+- `archive/Picks_UI_and_Scoring` — removed; was an archived keyword-based scoring module with 12 dimensions, replaced by LLM scoring in RawLlmSearch.gs
