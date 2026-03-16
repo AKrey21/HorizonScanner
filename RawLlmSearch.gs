@@ -110,11 +110,6 @@ const RAW_LLM_CARD_RESPONSE_SCHEMA = {
   required: ["final_score", "article_type", "summary", "score_reasons"]
 };
 
-function raw_isLlmRecommended_(llm) {
-  return isLlmRecommended_(llm);
-}
-
-
 function raw_normalizePublishRecommendation_(value) {
   const rec = String(value || "").trim().toLowerCase();
   if (!rec) return "";
@@ -177,7 +172,7 @@ function ui_runRawArticlesLlmRank_v2(payload) {
     const existingResults = Array.isArray(existingCachePayload?.results) ? existingCachePayload.results : [];
     const scoredByLink = new Map();
     existingResults.forEach((item) => {
-      const linkNorm = feeds_normalizeLink_(item?.url || item?.link);
+      const linkNorm = normalizeLink_(item?.url || item?.link);
       if (linkNorm) scoredByLink.set(linkNorm, item);
     });
 
@@ -232,7 +227,7 @@ function ui_runRawArticlesLlmRank_v2(payload) {
         return;
       }
 
-      const linkNorm = feeds_normalizeLink_(row?.link || row?.url);
+      const linkNorm = normalizeLink_(row?.link || row?.url);
       const cached = (linkNorm && scoredByLink.get(linkNorm)) || null;
       const cachedLlm = cached?.llm || {};
       const cachedHasScore = Number.isFinite(Number(cachedLlm?.final_score));
@@ -347,7 +342,7 @@ function ui_runRawArticlesLlmRank_v2(payload) {
           const res = batchResults[r] || {};
           let parsed = null;
           if (res.ok && res.text) {
-            parsed = feeds_safeParseJsonObject_(res.text);
+            parsed = safeParseJsonObject_(res.text);
           }
           if (!parsed && res.error) {
             errors.push(`[${currentSector}] First-pass scoring failed: ${res.error}`);
@@ -383,7 +378,7 @@ function ui_runRawArticlesLlmRank_v2(payload) {
             const res = retryResults[ri] || {};
             let parsed = null;
             if (res.ok && res.text) {
-              parsed = feeds_safeParseJsonObject_(res.text);
+              parsed = safeParseJsonObject_(res.text);
             }
             if (!parsed && res.error) {
               errors.push(`[${currentSector}] Retry scoring failed: ${res.error}`);
@@ -473,7 +468,7 @@ function ui_runRawArticlesLlmRank_v2(payload) {
           sector_cursor: sectorCursor,
           sector_total: sectorOrder.length,
           sector_pending_rows: (sectors.get(currentSector) || []).length,
-          recommended_total: scored.filter((item) => raw_isLlmRecommended_(item?.llm || {})).length,
+          recommended_total: scored.filter((item) => isLlmRecommended_(item?.llm || {})).length,
           scored_total: scored.length,
           total_rows: rows.length,
           pending_rows: pendingRows.length,
@@ -489,7 +484,7 @@ function ui_runRawArticlesLlmRank_v2(payload) {
     }
 
     const recommendedCandidates = scored
-      .filter((item) => raw_isLlmRecommended_(item?.llm || {}))
+      .filter((item) => isLlmRecommended_(item?.llm || {}))
       .sort((a, b) => (Number(b?.llm?.final_score || 0) - Number(a?.llm?.final_score || 0)));
 
     const results = recommendedCandidates.map((item) => ({
@@ -564,7 +559,7 @@ function ui_runRawArticleLlmThoughts_v1(payload) {
       maxOutputTokens: 1200,
       responseSchema: RAW_LLM_CARD_RESPONSE_SCHEMA
     });
-    let parsed = feeds_safeParseJsonObject_(responseText);
+    let parsed = safeParseJsonObject_(responseText);
     if (!parsed) return { ok: false, message: "No JSON parsed from LLM response." };
 
     const parsedSummary = String(parsed.summary || "").trim();
@@ -581,7 +576,7 @@ function ui_runRawArticleLlmThoughts_v1(payload) {
         maxOutputTokens: 1200,
         responseSchema: RAW_LLM_CARD_RESPONSE_SCHEMA
       });
-      const parsedRetry = feeds_safeParseJsonObject_(responseText);
+      const parsedRetry = safeParseJsonObject_(responseText);
       if (parsedRetry) parsed = parsedRetry;
     }
 
@@ -617,7 +612,7 @@ function ui_runRawArticleLlmThoughts_v1(payload) {
         id,
         llmScore: Number(llm.final_score || 0),
         llmRecommendation,
-        llmRecommended: raw_isLlmRecommended_(llm),
+        llmRecommended: isLlmRecommended_(llm),
         llmSummary,
         llmReasons: llmReasonsSafe
       },
@@ -674,14 +669,14 @@ function raw_writeScoredLlmToRawSheet_(scoredItems) {
   body.forEach((row, idx) => {
     const rowNo = idx + 2;
     const link = String((row[linkColIdx] || "")).trim();
-    const linkNorm = feeds_normalizeLink_(link);
+    const linkNorm = normalizeLink_(link);
     if (linkNorm && !rowByLink.has(linkNorm)) rowByLink.set(linkNorm, { rowNo, row });
   });
 
   const updates = [];
   items.forEach((item) => {
     const llm = item?.llm || {};
-    const linkNorm = feeds_normalizeLink_(item?.url || item?.link);
+    const linkNorm = normalizeLink_(item?.url || item?.link);
     let rowMeta = linkNorm ? rowByLink.get(linkNorm) : null;
 
     if (!rowMeta) {

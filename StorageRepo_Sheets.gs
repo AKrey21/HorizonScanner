@@ -357,7 +357,7 @@ function repo_savePdfToArchive_(pdfBlob, title, theme, publishedDate) {
       datePrefix = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd") + "_";
     }
 
-    var safeName = pdf_safeFilename_(title);
+    var safeName = safeFilename_(title, "Article");
     var pdfName = datePrefix + safeName + ".pdf";
 
     var file = themeFolder.createFile(pdfBlob.setName(pdfName));

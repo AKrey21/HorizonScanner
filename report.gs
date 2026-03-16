@@ -143,7 +143,7 @@ function rpt_getApprovedPicksFromLlm_() {
   if (!results.length) return [];
 
   const items = results
-    .filter(item => rpt_isLlmRecommended_(item?.llm || {}))
+    .filter(item => isLlmRecommended_(item?.llm || {}))
     .map(item => ({
       title: String(item?.title || item?.llm?.title || "").trim(),
       url: String(item?.url || item?.llm?.url || "").trim()
@@ -166,7 +166,7 @@ function rpt_getWeeklyPicks_() {
   const headers = sh.getRange(1, 1, 1, lastCol).getValues()[0];
   const hmap = (typeof headerMap_ === "function")
     ? headerMap_(headers)
-    : rpt_headerMap_(headers);
+    : headerMap_(headers);
 
   const colTitle = hmap["title"] || 1;
   const colLink = hmap["link"] || hmap["url"] || 2;
@@ -186,16 +186,11 @@ function rpt_getWeeklyPicks_() {
   const hasScore = colScore > 0;
   rows.sort((a, b) => {
     if (hasScore && b.score !== a.score) return b.score - a.score;
-    return rpt_safeDateMs_(b.date) - rpt_safeDateMs_(a.date);
+    return safeDateMs_(b.date) - safeDateMs_(a.date);
   });
 
   return rows.slice(0, 12).map(item => ({ title: item.title, url: item.url }));
 }
-
-// Delegate to shared helpers in Config.gs
-function rpt_headerMap_(headerRow) { return headerMap_(headerRow); }
-function rpt_safeDateMs_(value) { return safeDateMs_(value); }
-function rpt_isLlmRecommended_(llm) { return isLlmRecommended_(llm); }
 
 /* =========================================================================
  * UI: Generate Outlook draft (.eml) v1 — simple HTML (external images)

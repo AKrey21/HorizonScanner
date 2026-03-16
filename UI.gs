@@ -114,8 +114,7 @@ function getSpreadsheet_() {
 }
 
 // Approved picks: ui_getApprovedPicks, rpt_getApprovedPicks_, rpt_getApprovedPicksFromLlm_,
-// rpt_getWeeklyPicks_, rpt_headerMap_, rpt_safeDateMs_, rpt_isLlmRecommended_
-// → all defined in report.gs (canonical) and Config.gs (shared helpers)
+// rpt_getWeeklyPicks_ → defined in report.gs; shared helpers in Config.gs
 
 /** Sheet name getters (constants in Config.gs) */
 function getControlSheetName_()      { return CONTROL_SHEET; }
@@ -301,7 +300,7 @@ function ui_addFeed_v1(feedUrl, sourceName, active, notes) {
   const url = String(feedUrl || "").trim();
   if (!url) throw new Error("Feed URL is required.");
 
-  const normalized = feeds_normalizeLink_(url);
+  const normalized = normalizeLink_(url);
   if (!normalized) throw new Error("Invalid feed URL.");
 
   const existing = feeds_getExistingUrlSet_(sh);
@@ -428,7 +427,7 @@ Rules:
     responseMimeType: "application/json"
   });
 
-  const parsed = feeds_safeParseJsonObject_(text);
+  const parsed = safeParseJsonObject_(text);
   const feeds = (parsed && Array.isArray(parsed.feeds)) ? parsed.feeds : [];
 
   // Clean + normalize + unique
@@ -436,7 +435,7 @@ Rules:
   const seen = new Set();
   feeds.forEach(u => {
     const raw = String(u || "").trim();
-    const n = feeds_normalizeLink_(raw);
+    const n = normalizeLink_(raw);
     if (!n) return;
     if (seen.has(n)) return;
     seen.add(n);
@@ -480,20 +479,10 @@ function feeds_getExistingUrlSet_(sh) {
   vals.forEach(r => {
     const u = String(r[0] || "").trim();
     if (!u) return;
-    const n = feeds_normalizeLink_(u);
+    const n = normalizeLink_(u);
     if (n) set.add(n);
   });
   return set;
-}
-
-/** Delegates to shared normalizeLink_ in Config.gs. Returns null for empty. */
-function feeds_normalizeLink_(url) {
-  return normalizeLink_(url) || null;
-}
-
-/** Delegates to shared safeParseJsonObject_ in Config.gs. */
-function feeds_safeParseJsonObject_(text) {
-  return safeParseJsonObject_(text);
 }
 
 /** ====== Raw Articles (previously UI_RawArticles) ====== */
@@ -752,7 +741,7 @@ function ui_getRawArticles_bootstrap_v1() {
     const llmByLink = new Map();
 
     llmEntries.forEach((item) => {
-      const linkNorm = feeds_normalizeLink_(item?.url || item?.link);
+      const linkNorm = normalizeLink_(item?.url || item?.link);
       if (linkNorm) llmByLink.set(linkNorm, item?.llm || {});
     });
 
@@ -803,7 +792,7 @@ function ui_getRawArticles_bootstrap_v1() {
         .map((x) => String(x || "").trim())
         .filter(Boolean);
 
-      const linkNorm = feeds_normalizeLink_(link);
+      const linkNorm = normalizeLink_(link);
       let llm = linkNorm ? llmByLink.get(linkNorm) : null;
       llm = llm || {};
       const llmScoreRaw = Number(llm.final_score);
@@ -818,9 +807,7 @@ function ui_getRawArticles_bootstrap_v1() {
       const llmRecommendation = llmRecommendationSheet || llmRecommendationCache;
       const llmSummary = llmSummarySheet || llmSummaryCache;
       const llmReasons = llmReasonsSheet.length ? llmReasonsSheet : llmReasonsCache;
-      const llmRecommended = (typeof raw_isLlmRecommended_ === "function")
-        ? raw_isLlmRecommended_({ publish_recommendation: llmRecommendation, recommendation: llmRecommendation })
-        : false;
+      const llmRecommended = isLlmRecommended_({ publish_recommendation: llmRecommendation, recommendation: llmRecommendation });
 
       const kwList = splitKeywords(kwS);
       const themeList = splitMulti(theme);
@@ -901,8 +888,6 @@ function rss_getRssFeedsSheetName_() { return FEEDS_SHEET; }
 function rss_getRssFeedsStartRow_()  { return 2; }
 function rss_getRssFeedsCols_()      { return 5; }
 function rss_getFeedsHeaderRow_(startRow) { return (Number(startRow || 1) > 1) ? Number(startRow) - 1 : 1; }
-function rss_normalizeHeader_(value) { return repo_normalizeFeedHeader_(value); }
-
 function rss_buildFeedColumnMap_(header) {
   const map = {};
   const labels = {
@@ -914,7 +899,7 @@ function rss_buildFeedColumnMap_(header) {
   };
 
   header.forEach((cell, idx) => {
-    const key = rss_normalizeHeader_(cell);
+    const key = repo_normalizeFeedHeader_(cell);
     if (!key) return;
     Object.keys(labels).forEach(field => {
       if (map[field]) return;
@@ -996,14 +981,10 @@ function rss_getFeedMaxCol_(map) {
   return cols.length ? Math.max(...cols) : 5;
 }
 
-function rss_clampInt_(n, min, max) { return clampInt_(n, min, max); }
-
 function rss_rowMatchesQuery_(vals, qLower) {
   if (!qLower) return true;
   return vals.some(v => String(v ?? "").toLowerCase().includes(qLower));
 }
-
-function rss_getSpreadsheetSafe_() { return getSpreadsheet_(); }
 
 /**
  * GET RSS Feeds (paged + search)
@@ -1015,10 +996,10 @@ function ui_getRssFeeds(params) {
     const q = String(params.q || "").trim();
     const qLower = q.toLowerCase();
 
-    const pageSize = rss_clampInt_(params.pageSize || 50, 1, 500);
-    const page = rss_clampInt_(params.page || 1, 1, 999999);
+    const pageSize = clampInt_(params.pageSize || 50, 1, 500);
+    const page = clampInt_(params.page || 1, 1, 999999);
 
-    const ss = rss_getSpreadsheetSafe_();
+    const ss = getSpreadsheet_();
     const sheetName = rss_getRssFeedsSheetName_();
     const sh = ss.getSheetByName(sheetName);
     if (!sh) return { ok: false, message: `Sheet not found: "${sheetName}"` };
@@ -1097,7 +1078,7 @@ function ui_saveRssFeeds(payload) {
     const edits = Array.isArray(payload.edits) ? payload.edits : [];
     if (!edits.length) return { ok: true, saved: 0 };
 
-    const ss = rss_getSpreadsheetSafe_();
+    const ss = getSpreadsheet_();
     const sheetName = rss_getRssFeedsSheetName_();
     const sh = ss.getSheetByName(sheetName);
     if (!sh) return { ok: false, message: `Sheet not found: "${sheetName}"` };
@@ -1131,7 +1112,7 @@ function ui_saveRssFeeds(payload) {
  */
 function ui_addRssFeed() {
   try {
-    const ss = rss_getSpreadsheetSafe_();
+    const ss = getSpreadsheet_();
     const sheetName = rss_getRssFeedsSheetName_();
     const sh = ss.getSheetByName(sheetName);
     if (!sh) return { ok: false, message: `Sheet not found: "${sheetName}"` };
@@ -1178,7 +1159,7 @@ function ui_createRssFeedFromUrl(payload) {
 
     const providedSource = String(payload.sourceName || "").trim();
 
-    const ss = rss_getSpreadsheetSafe_();
+    const ss = getSpreadsheet_();
     const sheetName = rss_getRssFeedsSheetName_();
     const feedsSh = ss.getSheetByName(sheetName);
     if (!feedsSh) return { ok: false, message: `Sheet not found: "${sheetName}"` };
@@ -1383,7 +1364,7 @@ function ui_deleteRssFeed(payload) {
     const startRow = rss_getRssFeedsStartRow_();
     if (!rowIndex || rowIndex < startRow) return { ok: false, message: "Invalid rowIndex." };
 
-    const ss = rss_getSpreadsheetSafe_();
+    const ss = getSpreadsheet_();
     const sh = ss.getSheetByName(rss_getRssFeedsSheetName_());
     if (!sh) return { ok: false, message: `Sheet not found: "${rss_getRssFeedsSheetName_()}"` };
 
@@ -1410,7 +1391,7 @@ function ui_deleteRssFeeds(payload) {
 
     if (!rowIndices.length) return { ok: true, deleted: 0 };
 
-    const ss = rss_getSpreadsheetSafe_();
+    const ss = getSpreadsheet_();
     const sh = ss.getSheetByName(rss_getRssFeedsSheetName_());
     if (!sh) return { ok: false, message: `Sheet not found: "${rss_getRssFeedsSheetName_()}"` };
 
@@ -1543,7 +1524,7 @@ function ui_addBulkFeeds(payload) {
     const feeds = Array.isArray(payload.feeds) ? payload.feeds : [];
     if (!feeds.length) return { ok: true, added: 0, skipped: 0 };
 
-    const ss = rss_getSpreadsheetSafe_();
+    const ss = getSpreadsheet_();
     const sheetName = rss_getRssFeedsSheetName_();
     const sh = ss.getSheetByName(sheetName);
     if (!sh) return { ok: false, message: `Sheet not found: "${sheetName}"` };
@@ -1555,7 +1536,7 @@ function ui_addBulkFeeds(payload) {
 
     const toAdd = feeds.filter(f => {
       const url = String(f.url || "").trim();
-      return url && !existing.has(normalizeUrlKey_(url));
+      return url && !existing.has(normalizeLink_(url));
     });
 
     if (!toAdd.length) return { ok: true, added: 0, skipped: feeds.length };

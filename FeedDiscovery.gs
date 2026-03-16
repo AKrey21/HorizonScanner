@@ -214,7 +214,7 @@ function discoverRssFeedsFromHomepages() {
       sh.getRange(rowNum, 5).setValue(finalFeeds.join("\n"));
 
       // Update in-memory existing set
-      added.forEach(u => existing.add(normalizeUrlKey_(u)));
+      added.forEach(u => existing.add(normalizeLink_(u)));
     }
 
     SpreadsheetApp.getUi().alert("Feed discovery complete. Check 'Feed Discovery' and 'RSS Feeds'.");
@@ -327,7 +327,7 @@ function appendFeeds_(feedsSh, feedUrls, existingSet, sourceName, notes) {
   const rows = [];
 
   feedUrls.forEach(u => {
-    const key = normalizeUrlKey_(u);
+    const key = normalizeLink_(u);
     if (existingSet.has(key)) return;
 
     rows.push([
@@ -354,20 +354,16 @@ function loadExistingFeedUrls_(feedsSh) {
   const set = new Set();
   vals.forEach(r => {
     const u = (r[0] || "").toString().trim();
-    if (u) set.add(normalizeUrlKey_(u));
+    if (u) set.add(normalizeLink_(u));
   });
   return set;
-}
-
-function normalizeUrlKey_(url) {
-  return normalizeLink_(url);
 }
 
 function dedupeList_(arr) {
   const seen = new Set();
   const out = [];
   (arr || []).forEach(x => {
-    const k = normalizeUrlKey_(x);
+    const k = normalizeLink_(x);
     if (!k || seen.has(k)) return;
     seen.add(k);
     out.push(x);
