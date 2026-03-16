@@ -248,8 +248,12 @@ function ui_getThemeDistribution() {
     values.forEach(row => {
       const t = String(row[0] || "").trim();
       if (!t) return;
-      counts[t] = (counts[t] || 0) + 1;
       total++;
+      var parts = t.split(/\s*\|\s*/);
+      for (var i = 0; i < parts.length; i++) {
+        var p = parts[i].trim();
+        if (p) counts[p] = (counts[p] || 0) + 1;
+      }
     });
 
     const distribution = Object.keys(counts)
