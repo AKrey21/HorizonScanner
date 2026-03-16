@@ -7,15 +7,15 @@ from pptx.dml.color import RGBColor
 from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
 from pptx.enum.shapes import MSO_SHAPE
 
-# ── Colour palette ──────────────────────────────────────────────────
-NAVY      = RGBColor(0x0B, 0x1D, 0x3A)
-TEAL      = RGBColor(0x00, 0x96, 0x88)
+# ── Colour palette (MOM brand) ──────────────────────────────────────
+NAVY      = RGBColor(0x16, 0x3B, 0x7A)   # MOM dark navy
+TEAL      = RGBColor(0x1E, 0x6F, 0xD9)   # MOM blue (primary accent)
 LIGHT_BG  = RGBColor(0xF5, 0xF7, 0xFA)
 WHITE     = RGBColor(0xFF, 0xFF, 0xFF)
 DARK_TEXT  = RGBColor(0x1A, 0x1A, 0x2E)
 MID_GREY  = RGBColor(0x66, 0x66, 0x66)
-ACCENT_ORANGE = RGBColor(0xFF, 0x8F, 0x00)
-ACCENT_BLUE   = RGBColor(0x1E, 0x88, 0xE5)
+ACCENT_ORANGE = RGBColor(0xF0, 0x8C, 0x00)  # MOM orange
+ACCENT_BLUE   = RGBColor(0x2B, 0x7D, 0xE9)  # MOM blue (lighter variant)
 ACCENT_GREEN  = RGBColor(0x43, 0xA0, 0x47)
 ACCENT_RED    = RGBColor(0xE5, 0x3E, 0x3E)
 
@@ -129,7 +129,7 @@ def section_header(slide, number, title, subtitle=""):
     # Subtitle
     if subtitle:
         tb2 = add_textbox(slide, Inches(2), Inches(4.9), Inches(9), Inches(0.8))
-        set_text(tb2.text_frame, subtitle, size=20, color=RGBColor(0xAA, 0xCC, 0xDD), alignment=PP_ALIGN.CENTER)
+        set_text(tb2.text_frame, subtitle, size=20, color=RGBColor(0x80, 0xAA, 0xDD), alignment=PP_ALIGN.CENTER)
 
 
 def arrow_right(slide, left, top, size=Inches(0.4)):
@@ -152,7 +152,7 @@ line.fill.solid(); line.fill.fore_color.rgb = TEAL; line.line.fill.background()
 
 tb = add_textbox(slide, Inches(1), Inches(2.6), Inches(11), Inches(1.5))
 set_text(tb.text_frame, "HorizonScanner  /  FutureScan", size=44, color=WHITE, bold=True)
-add_para(tb.text_frame, "AI-Powered Horizon Scanning for Workforce & Workplace Policy", size=22, color=RGBColor(0x80, 0xCB, 0xC4))
+add_para(tb.text_frame, "AI-Powered Horizon Scanning for Workforce & Workplace Policy", size=22, color=RGBColor(0x80, 0xAA, 0xDD))
 
 tb2 = add_textbox(slide, Inches(1), Inches(4.8), Inches(6), Inches(1.2))
 set_text(tb2.text_frame, "Sharing Session", size=20, color=RGBColor(0x99, 0xAA, 0xBB))
@@ -174,7 +174,6 @@ agenda_items = [
     ("4", "AI Under the Hood", "LLM scoring, filtering & summarisation"),
     ("5", "Live Demo", "Walkthrough of the web app"),
     ("6", "Results & Impact", "What we've achieved so far"),
-    ("7", "What's Next", "Roadmap & discussion"),
 ]
 
 for i, (num, title, desc) in enumerate(agenda_items):
@@ -700,51 +699,7 @@ for item in [
 
 
 # ══════════════════════════════════════════════════════════════════════
-# SLIDE 20 — SECTION: WHAT'S NEXT
-# ══════════════════════════════════════════════════════════════════════
-slide = prs.slides.add_slide(prs.slide_layouts[6])
-section_header(slide, 7, "What's Next", "Roadmap & future directions")
-
-# ══════════════════════════════════════════════════════════════════════
-# SLIDE 21 — ROADMAP
-# ══════════════════════════════════════════════════════════════════════
-slide = prs.slides.add_slide(prs.slide_layouts[6])
-add_bg(slide, LIGHT_BG)
-
-tb = add_textbox(slide, Inches(0.8), Inches(0.5), Inches(11), Inches(0.8))
-set_text(tb.text_frame, "Roadmap & Future Directions", size=32, color=NAVY, bold=True)
-
-tb2 = add_textbox(slide, Inches(0.8), Inches(1.2), Inches(11), Inches(0.5))
-set_text(tb2.text_frame, "[Customise these items to reflect your actual priorities]", size=16, color=ACCENT_RED, bold=True)
-
-roadmap = [
-    ("Near Term", [
-        "Fine-tune scoring weights based on analyst feedback",
-        "Expand RSS feed coverage to new regions/topics",
-        "Add carry-over tracking for multi-week stories",
-    ], TEAL),
-    ("Medium Term", [
-        "Trend detection across weeks (emerging vs fading topics)",
-        "Executive summary generation for leadership briefings",
-        "Integration with internal knowledge management systems",
-    ], ACCENT_BLUE),
-    ("Long Term", [
-        "Multi-language support for non-English sources",
-        "Predictive horizon scanning using historical patterns",
-        "Cross-ministry sharing and collaboration features",
-    ], ACCENT_ORANGE),
-]
-
-for i, (phase, items, color) in enumerate(roadmap):
-    x = Inches(0.6) + Inches(4.1) * i
-    c = card(slide, x, Inches(2.0), Inches(3.9), Inches(4.5), phase, [], accent_color=color)
-    tf = c.text_frame
-    for item in items:
-        add_para(tf, item, size=14, color=MID_GREY, bullet=True, space_before=Pt(8))
-
-
-# ══════════════════════════════════════════════════════════════════════
-# SLIDE 22 — Q&A / THANK YOU
+# SLIDE 20 — Q&A / THANK YOU
 # ══════════════════════════════════════════════════════════════════════
 slide = prs.slides.add_slide(prs.slide_layouts[6])
 add_bg(slide, NAVY)
@@ -756,7 +711,7 @@ tb = add_textbox(slide, Inches(1), Inches(3.0), Inches(11), Inches(1.2))
 set_text(tb.text_frame, "Thank You", size=48, color=WHITE, bold=True, alignment=PP_ALIGN.CENTER)
 
 tb2 = add_textbox(slide, Inches(2), Inches(4.2), Inches(9), Inches(0.8))
-set_text(tb2.text_frame, "Questions & Discussion", size=24, color=RGBColor(0x80, 0xCB, 0xC4), alignment=PP_ALIGN.CENTER)
+set_text(tb2.text_frame, "Questions & Discussion", size=24, color=RGBColor(0x80, 0xAA, 0xDD), alignment=PP_ALIGN.CENTER)
 
 tb3 = add_textbox(slide, Inches(3), Inches(5.5), Inches(7), Inches(0.5))
 set_text(tb3.text_frame, "HorizonScanner  |  Ministry of Manpower, Singapore", size=16, color=RGBColor(0x77, 0x88, 0x99), alignment=PP_ALIGN.CENTER)
