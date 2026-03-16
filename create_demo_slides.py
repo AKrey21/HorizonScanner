@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate HorizonScanner / FutureScan demo presentation as PowerPoint."""
+"""Generate FutureScans Intelligence demo presentation as PowerPoint."""
 
 from pptx import Presentation
 from pptx.util import Inches, Pt, Emu
@@ -151,7 +151,7 @@ line = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(1), Inches(2.4), Inche
 line.fill.solid(); line.fill.fore_color.rgb = TEAL; line.line.fill.background()
 
 tb = add_textbox(slide, Inches(1), Inches(2.6), Inches(11), Inches(1.5))
-set_text(tb.text_frame, "HorizonScanner  /  FutureScan", size=44, color=WHITE, bold=True)
+set_text(tb.text_frame, "FutureScans Intelligence", size=44, color=WHITE, bold=True)
 add_para(tb.text_frame, "AI-Powered Horizon Scanning for Workforce & Workplace Policy", size=22, color=RGBColor(0x80, 0xAA, 0xDD))
 
 tb2 = add_textbox(slide, Inches(1), Inches(4.8), Inches(6), Inches(1.2))
@@ -169,7 +169,7 @@ set_text(tb.text_frame, "Agenda", size=36, color=NAVY, bold=True)
 
 agenda_items = [
     ("1", "The Problem", "Why horizon scanning is hard"),
-    ("2", "Our Solution", "What HorizonScanner does"),
+    ("2", "Our Solution", "What FutureScans Intelligence does"),
     ("3", "How It Works", "Architecture & end-to-end workflow"),
     ("4", "AI Under the Hood", "LLM scoring, filtering & summarisation"),
     ("5", "Live Demo", "Walkthrough of the web app"),
@@ -228,7 +228,7 @@ set_text(tf, "Manual process:  ~4-6 hours/week  |  Coverage gaps  |  Inconsisten
 # SLIDE 5 — SECTION: OUR SOLUTION
 # ══════════════════════════════════════════════════════════════════════
 slide = prs.slides.add_slide(prs.slide_layouts[6])
-section_header(slide, 2, "Our Solution", "HorizonScanner — automated, AI-augmented horizon scanning")
+section_header(slide, 2, "Our Solution", "FutureScans Intelligence — automated, AI-augmented horizon scanning")
 
 # ══════════════════════════════════════════════════════════════════════
 # SLIDE 6 — SOLUTION OVERVIEW
@@ -237,7 +237,7 @@ slide = prs.slides.add_slide(prs.slide_layouts[6])
 add_bg(slide, LIGHT_BG)
 
 tb = add_textbox(slide, Inches(0.8), Inches(0.5), Inches(11), Inches(0.8))
-set_text(tb.text_frame, "What Is HorizonScanner?", size=32, color=NAVY, bold=True)
+set_text(tb.text_frame, "What Is FutureScans Intelligence?", size=32, color=NAVY, bold=True)
 
 tb2 = add_textbox(slide, Inches(0.8), Inches(1.3), Inches(11), Inches(0.8))
 set_text(tb2.text_frame,
@@ -518,7 +518,7 @@ for item in ["Alternative provider (gpt-4o-mini)",
 # SLIDE 14 — SECTION: LIVE DEMO
 # ══════════════════════════════════════════════════════════════════════
 slide = prs.slides.add_slide(prs.slide_layouts[6])
-section_header(slide, 5, "Live Demo", "Walkthrough of the HorizonScanner web app")
+section_header(slide, 5, "Live Demo", "Walkthrough of the FutureScans Intelligence web app")
 
 # ══════════════════════════════════════════════════════════════════════
 # SLIDE 15 — WEB APP TABS
@@ -580,7 +580,7 @@ demo_steps = [
     ("Filter & Search", "Use facets (theme,\nsource, score) to\nnarrow results", TEAL),
     ("LLM Score", "Run batch AI scoring\nto rank articles by\npolicy relevance", ACCENT_ORANGE),
     ("Review", "Read AI summaries\nand recommendations\nfor each article", ACCENT_GREEN),
-    ("Report", "Select top articles\nand generate weekly\nFutureScan report", NAVY),
+    ("Report", "Select top articles\nand generate weekly\nFutureScans report", NAVY),
 ]
 
 for i, (title, desc, color) in enumerate(demo_steps):
@@ -714,13 +714,13 @@ tb2 = add_textbox(slide, Inches(2), Inches(4.2), Inches(9), Inches(0.8))
 set_text(tb2.text_frame, "Questions & Discussion", size=24, color=RGBColor(0x80, 0xAA, 0xDD), alignment=PP_ALIGN.CENTER)
 
 tb3 = add_textbox(slide, Inches(3), Inches(5.5), Inches(7), Inches(0.5))
-set_text(tb3.text_frame, "HorizonScanner  |  Ministry of Manpower, Singapore", size=16, color=RGBColor(0x77, 0x88, 0x99), alignment=PP_ALIGN.CENTER)
+set_text(tb3.text_frame, "FutureScans Intelligence  |  Ministry of Manpower, Singapore", size=16, color=RGBColor(0x77, 0x88, 0x99), alignment=PP_ALIGN.CENTER)
 
 
 # ══════════════════════════════════════════════════════════════════════
 # SAVE
 # ══════════════════════════════════════════════════════════════════════
-output_path = "/home/user/HorizonScanner/HorizonScanner_Demo_Slides.pptx"
+output_path = "/home/user/HorizonScanner/FutureScans_Intelligence_Demo_Slides.pptx"
 prs.save(output_path)
 print(f"Saved: {output_path}")
 print(f"Total slides: {len(prs.slides)}")
