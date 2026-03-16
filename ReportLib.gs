@@ -237,8 +237,11 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
         a.llmSummary = cached.llmSummary || "";
         a.llmReasons = cached.llmReasons || "";
         a.keywords = cached.keywords || "";
-        if (!a.title || a.title === "Untitled" || a.title.indexOf("Untitled (") === 0)
-          a.title = safeTitle_(cached.title || a.title || "Untitled", finalUrl);
+        // When fetch failed, the fetched title is unreliable (e.g. "Google News",
+        // "Untitled (domain)"). Prefer the cached title from the sheet if available.
+        if (cached.title) a.title = safeTitle_(cached.title, finalUrl);
+        else if (!a.title || a.title === "Untitled" || a.title.indexOf("Untitled (") === 0)
+          a.title = safeTitle_("Untitled", finalUrl);
         if (!a.siteName) a.siteName = cached.source || "";
         if (!a.theme) a.theme = cached.theme || "";
         if (!a.poi) a.poi = cached.poi || "";
