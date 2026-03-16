@@ -708,17 +708,6 @@ function absolutizeUrl_(base, maybeRelative) {
   return origin + "/" + maybeRelative;
 }
 
-function decodeHtmlEntities_(s) {
-  return String(s || "")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&#x27;/gi, "'")
-    .replace(/&#x2F;/gi, "/");
-}
-
 /* ----------------------------
  * Candidate filtering
  * ---------------------------- */
@@ -1238,13 +1227,6 @@ function tryFetchImageBlob_(imgUrl) {
   }
 }
 
-function buildImageProxyUrl_(url) {
-  const clean = String(url || "").trim();
-  if (!clean) return "";
-  const encoded = encodeURIComponent(clean);
-  return `https://images.weserv.nl/?url=${encoded}&output=jpg`;
-}
-
 /* =========================================================================
  * 4) Rendering (UI preview blocks)
  * ========================================================================= */
@@ -1327,11 +1309,4 @@ function cleanForModel_(s) {
   return t;
 }
 
-function escapeHtml_(s) {
-  return (s || "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
+

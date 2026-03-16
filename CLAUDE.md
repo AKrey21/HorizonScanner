@@ -113,7 +113,7 @@ Config.gs ─── shared constants, helpers (normalizeLink_, headerMap_, isLlm
 
 ## Function Index by File
 
-### Config.gs (85 lines) — Shared constants & helpers
+### Config.gs — Shared constants & helpers
 ```
 const CONTROL_SHEET = "ThemeRules"
 const FEEDS_SHEET   = "RSS Feeds"
@@ -128,6 +128,10 @@ headerMap_(headerRow) → {key: 1-based-col}     // lowercase header → column 
 isLlmRecommended_(llm) → bool                  // checks publish_recommendation/recommendation for publish/maybe/yes
 safeDateMs_(v) → number                        // safe Date→ms parser (0 if invalid)
 safeParseJsonObject_(text) → object|null        // lenient JSON parse, handles markdown fences
+escapeHtml_(s) → string                        // HTML-escape &, <, >, ", '
+decodeHtmlEntities_(s) → string                // decode &amp; &lt; &gt; &quot; &#39; &#x27; &#x2F;
+buildImageProxyUrl_(url) → string              // weserv.nl image proxy URL
+safeFilename_(name, fallback?) → string        // sanitize filename (default fallback "file")
 ```
 
 ### AIService.gs (702 lines) — Provider-agnostic AI caller
@@ -254,7 +258,6 @@ ingest_detectSourceFromEntry_(entry) → string
 ingest_getLocalName_(el) → string
 
 // Deduplication & URL helpers
-ingest_normalizeLink_(link) → normalizeLink_    // alias
 ingest_buildExistingLinkSet_() → Set            // all existing links for dedup
 ingest_buildExistingDedupSets_() → {links: Set, titles: Set}  // separate title + link dedup sets
 ingest_buildTitleDedupKey_(title) → string      // lowercase dedup key
@@ -314,8 +317,6 @@ const RAW_LLM_CARD_RESPONSE_SCHEMA = { type: "object", properties: { final_score
 // Scoring logic
 raw_normalizePublishRecommendation_(value) → "publish"|"maybe"|"skip"|""
 raw_normalizeScoredLlmPayload_(parsed, fallback) → normalized object
-raw_isLlmRecommended_(llm) → isLlmRecommended_  // alias
-
 // Sectoring (grouping results by theme/poi/source)
 raw_normalizeSectorBy_(value) → "theme"|"poi"|"source"
 raw_getRowSectorKey_(row, sectorBy) → string
@@ -365,7 +366,6 @@ extractImageCandidates_(html) → string[]        // og:image, twitter:image, et
 extractReadableText_(html) → string             // strips scripts/styles/nav, max 12000 chars
 resolveUrl_(value, baseUrl) → string
 match_(s, re) → string                          // first capture group
-var matchMeta_ = match_                         // alias
 cleanText_(s) → string                          // collapse whitespace
 ```
 
@@ -383,7 +383,6 @@ verifyFeedUrl_(url) → bool                      // fetches URL, checks if vali
 geminiSuggestFeeds_(homepage, html, extractedCandidates) → string[]  // AI suggests feed URLs
 looksLikeFeedUrl_(url) → bool                   // heuristic check
 buildGoogleNewsSiteRss_(homepage) → string      // builds Google News RSS URL for a domain
-normalizeUrlKey_(url) → normalizeLink_          // alias
 detectHeaderRow_(sh) → number                   // find header row in Feed Discovery sheet
 fetchHtml_(url) → string                        // fetch HTML from URL
 appendFeeds_(feedsSh, feedUrls, existingSet, sourceName, notes)
@@ -418,7 +417,6 @@ isGoodResolvedPublisherUrl_(u) → bool           // stricter validation for res
 isNamespaceOrSpecUrl_(u) → bool                 // detect W3C/schema.org namespace URLs
 isBadPublisherCandidate_(u) → bool             // detect Google infra/tracking/ad URLs to exclude
 absolutizeUrl_(base, maybeRelative) → string
-decodeHtmlEntities_(s) → string
 
 // AI
 generateAiBits_(article, themeLabel) → {relevance20, summaryHtml}
@@ -433,14 +431,12 @@ fallbackRelevance20_() → string
 // Rendering
 renderTopicBlock_(topicNo, title, relevance20, summaryHtml, imgUrl, pdfUrl, articleUrl) → HTML string
 tryFetchImageBlob_(imgUrl) → Blob|null          // fetch image with proxy fallback
-buildImageProxyUrl_(url) → string               // weserv.nl image proxy URL
 
 // Text utilities
 safeTitle_(title, url) → string
 safeTextSnippet_(s, maxLen) → string
 cleanForModel_(s) → string                     // clean text for AI input
 safeJsonParse_(raw) → object|null              // lenient JSON parser
-escapeHtml_(s) → string
 ```
 
 ### Email.gs (1194 lines) — Email builder (3 versions)
@@ -480,14 +476,13 @@ var KNOWN_PUBLICATION_NAMES_ = { ... }          // domain → publication name m
 
 // Image helpers
 email_getImageFallbackUrl_(url) → string        // fallback image URL (proxy or empty)
-buildImageProxyUrl_(url) → string               // weserv.nl image proxy URL
 tryFetchImageBlobSafe_(url) → Blob|null         // fetch image with error handling
 tryFetchProxyImageBlob_(url) → Blob|null        // fetch via proxy with error handling
 
 // Typography & sanitization
 enforceFsTypography_(html) → HTML               // Aptos font, smart formatting
 cleanWordHtmlCruft_(html) → HTML                // strip Word XML artifacts
-escapeHtml_(s), sanitizeHtmlBasic_(html), safeFilename_(name)
+sanitizeHtmlBasic_(html)
 
 // MIME & encoding
 toBase64Utf8_(str), toQuotedPrintable_(str), wrapBase64_(b64)
@@ -547,8 +542,7 @@ pdf_getAttr_(tag, attr) → string
 pdf_setAttr_(tag, attr, value) → string
 pdf_wordCount_(html) → number
 pdf_stripTags_(s) → string
-pdf_decodeHtmlEntities_(s) → string
-pdf_escapeHtml_(s), pdf_escapeAttr_(s), pdf_safeFilename_(name)
+pdf_escapeAttr_(s) → string                     // escapeHtml_ + backtick encoding
 pdf_defaultEmailOpts_() → object
 pdf_maybeSave_(pdfBlob, pdfName, title, siteName)
 
@@ -574,11 +568,6 @@ ui_getApprovedPicks() → {ok, links[]}
 rpt_getApprovedPicks_() → string[]              // reads from Weekly Picks sheet
 rpt_getApprovedPicksFromLlm_() → string[]       // reads LLM-recommended articles from Raw Articles
 rpt_getWeeklyPicks_() → string[]                // reads from Weekly Picks sheet
-
-// Aliases
-rpt_headerMap_(h) → headerMap_(h)
-rpt_safeDateMs_(v) → safeDateMs_(v)
-rpt_isLlmRecommended_(l) → isLlmRecommended_(l)
 
 ui_debugBanner_v2() → {ok, ...}                 // debug banner image
 rpt_getWeekOfMondayLabel_(dateValue) → string   // "Week of Mon DD, YYYY"
@@ -739,18 +728,16 @@ Server-side template. Variables: `bannerSrc`, `weekOf`, `topics[]` (each: `secti
 ## File-Specific Aliases (backward compatibility)
 
 ```
-ingest_normalizeLink_ → normalizeLink_     (Config.gs)
-feeds_normalizeLink_  → normalizeLink_     (Config.gs)
-normalizeUrlKey_      → normalizeLink_     (Config.gs)
-rpt_headerMap_        → headerMap_         (Config.gs)
-rpt_safeDateMs_       → safeDateMs_        (Config.gs)
-rpt_isLlmRecommended_ → isLlmRecommended_ (Config.gs)
-raw_isLlmRecommended_ → isLlmRecommended_ (Config.gs)
-matchMeta_            → match_             (articlefetch.gs)
 raw_buildLlmArticle_  → buildLlmArticle_  (RawLlmSearch.gs)
 raw_buildLlmPrompt_   → buildLlmPrompt_   (RawLlmSearch.gs)
 raw_buildLlmScorePrompt_ → buildLlmPrompt_ (RawLlmSearch.gs)
 ```
+
+Note: Previously many alias wrappers existed (ingest_normalizeLink_, feeds_normalizeLink_,
+normalizeUrlKey_, rpt_headerMap_, rpt_safeDateMs_, rpt_isLlmRecommended_,
+raw_isLlmRecommended_, matchMeta_, feeds_safeParseJsonObject_, rss_normalizeHeader_,
+rss_clampInt_, rss_getSpreadsheetSafe_). These were removed and call sites updated to use
+the canonical functions directly from Config.gs / StorageRepo_Sheets.gs / AIService.gs.
 
 ## Legacy / Archive
 

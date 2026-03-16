@@ -71,6 +71,46 @@ function safeDateMs_(v) {
   return isNaN(t) ? 0 : t;
 }
 
+/* ========= Shared HTML escaping ========= */
+function escapeHtml_(s) {
+  return String(s == null ? "" : s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/* ========= Shared HTML entity decoder ========= */
+function decodeHtmlEntities_(s) {
+  return String(s || "")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&#x27;/gi, "'")
+    .replace(/&#x2F;/gi, "/");
+}
+
+/* ========= Shared image proxy URL builder ========= */
+function buildImageProxyUrl_(url) {
+  const clean = String(url || "").trim();
+  if (!clean) return "";
+  const encoded = encodeURIComponent(clean);
+  return "https://images.weserv.nl/?url=" + encoded + "&output=jpg";
+}
+
+/* ========= Shared safe filename sanitizer ========= */
+function safeFilename_(name, fallback) {
+  var fb = fallback || "file";
+  const cleaned = String(name || fb)
+    .replace(/[\\\/:*?"<>|]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return cleaned.slice(0, 140) || fb;
+}
+
 /* ========= Shared safe JSON parser ========= */
 function safeParseJsonObject_(text) {
   if (!text) return null;

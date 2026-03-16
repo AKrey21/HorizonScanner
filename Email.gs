@@ -582,13 +582,6 @@ function email_getImageFallbackUrl_(url) {
   return buildImageProxyUrl_(raw);
 }
 
-function buildImageProxyUrl_(url) {
-  const clean = String(url || "").trim();
-  if (!clean) return "";
-  const encoded = encodeURIComponent(clean);
-  return `https://images.weserv.nl/?url=${encoded}&output=jpg`;
-}
-
 /**
  * Unified “package” builder for Outlook draft
  * Returns everything you need to generate an EML with inline images + PDFs.
@@ -753,30 +746,6 @@ function saveOutlookDraftEml_v3_(subject, topics, weekLabel, options) {
   }
 
   return { fileId: file.getId(), fileUrl: file.getUrl(), name };
-}
-
-/**
- * Quick sanity test: run once from Apps Script editor.
- * Confirms PDFs attach (if pdf.gs is present).
- */
-function test_saveOutlookDraftEml_v3_() {
-  const topics = [{
-    topicNo: 1,
-    title: "Test Article",
-    relevance20: "Relevance line here",
-    summaryHtml: "<p>Hello from FutureScans.</p>",
-    articleUrl: "https://example.com",
-    imageUrl: ""
-  }];
-
-  const res = saveOutlookDraftEml_v3_(
-    "FutureScans Test Draft",
-    topics,
-    "14 Jan 2026",
-    { makePdf: true, pdfMode: "reader" }
-  );
-
-  Logger.log(res);
 }
 
 /* =========================================================================
@@ -1039,29 +1008,12 @@ function toQuotedPrintable_(str) {
   return out;
 }
 
-function escapeHtml_(s) {
-  return String(s == null ? "" : s)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
 function sanitizeHtmlBasic_(html) {
   let h = String(html || "");
   h = h.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, "");
   h = h.replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe>/gi, "");
   h = h.replace(/\son\w+=["'][^"']*["']/gi, "");
   return h;
-}
-
-function safeFilename_(name) {
-  const cleaned = String(name || "file")
-    .replace(/[\\\/:*?"<>|]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  return (cleaned.slice(0, 140) || "file");
 }
 
 function normalizeDriveFileId_(value) {

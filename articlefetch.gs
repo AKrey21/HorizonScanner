@@ -14,7 +14,7 @@ function fetchArticleMeta_(url, opts) {
   }
 
   // Title: prefer og:title, then <title>
-  const ogTitle = matchMeta_(html, /<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["'][^>]*>/i);
+  const ogTitle = match_(html, /<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["'][^>]*>/i);
   const titleTag = match_(html, /<title[^>]*>([^<]+)<\/title>/i);
   const title = cleanText_(ogTitle || titleTag || "Untitled");
 
@@ -23,12 +23,12 @@ function fetchArticleMeta_(url, opts) {
   const ogImage = imageCandidates.length ? resolveUrl_(imageCandidates[0], url) : "";
 
   // Description (optional)
-  const desc = matchMeta_(html, /<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["'][^>]*>/i)
-            || matchMeta_(html, /<meta[^>]+property=["']og:description["'][^>]+content=["']([^"']+)["'][^>]*>/i);
+  const desc = match_(html, /<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["'][^>]*>/i)
+            || match_(html, /<meta[^>]+property=["']og:description["'][^>]+content=["']([^"']+)["'][^>]*>/i);
 
   // Site name from og:site_name (e.g. "Fast Company", "BBC News")
   const siteName = cleanText_(
-    matchMeta_(html, /<meta[^>]+property=["']og:site_name["'][^>]+content=["']([^"']+)["'][^>]*>/i) || ""
+    match_(html, /<meta[^>]+property=["']og:site_name["'][^>]+content=["']([^"']+)["'][^>]*>/i) || ""
   );
 
   // Main text extraction: lightweight heuristic
@@ -234,11 +234,11 @@ function extractImageCandidates_(html) {
     candidates.push(clean);
   };
 
-  add(matchMeta_(html, /<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["'][^>]*>/i));
-  add(matchMeta_(html, /<meta[^>]+property=["']og:image:secure_url["'][^>]+content=["']([^"']+)["'][^>]*>/i));
-  add(matchMeta_(html, /<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)["'][^>]*>/i));
-  add(matchMeta_(html, /<meta[^>]+name=["']twitter:image:src["'][^>]+content=["']([^"']+)["'][^>]*>/i));
-  add(matchMeta_(html, /<meta[^>]+itemprop=["']image["'][^>]+content=["']([^"']+)["'][^>]*>/i));
+  add(match_(html, /<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["'][^>]*>/i));
+  add(match_(html, /<meta[^>]+property=["']og:image:secure_url["'][^>]+content=["']([^"']+)["'][^>]*>/i));
+  add(match_(html, /<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)["'][^>]*>/i));
+  add(match_(html, /<meta[^>]+name=["']twitter:image:src["'][^>]+content=["']([^"']+)["'][^>]*>/i));
+  add(match_(html, /<meta[^>]+itemprop=["']image["'][^>]+content=["']([^"']+)["'][^>]*>/i));
   add(match_(html, /<link[^>]+rel=["']image_src["'][^>]+href=["']([^"']+)["'][^>]*>/i));
 
   return candidates;
@@ -283,9 +283,6 @@ function match_(s, re) {
   const m = s.match(re);
   return m ? m[1] : "";
 }
-
-// matchMeta_ was identical to match_; kept as alias for backward compat
-var matchMeta_ = match_;
 
 function cleanText_(s) {
   return (s || "").replace(/\s+/g, " ").trim();

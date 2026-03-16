@@ -36,11 +36,6 @@ var ING_CFG = {
 
 /* ========= UI ENDPOINTS ========= */
 
-// Always return OBJECTS from UI endpoints
-function ui_importRSS_7days()  { return ui_importRSS_7days_v2(); }
-function ui_importRSS_30days() { return ui_importRSS_30days_v2(); }
-function ui_importRSS_all()    { return ui_importRSS_all_v2(); }
-
 // Object endpoints (what your UI expects)
 function ui_importRSS_7days_v2()  {
   var res = ingest_importRSS_(7, { maxRuntimeMs: ING_CFG.INGEST_MAX_RUNTIME_MS });
@@ -664,7 +659,7 @@ function ingest_importRSS_(daysBack, opts) {
 
             // Resolve Google News wrapper URLs to actual publisher URLs for dedup
             var resolvedLink = ingest_resolveGoogleNewsLink_(rawLink);
-            var linkKey = ingest_normalizeLink_(resolvedLink);
+            var linkKey = normalizeLink_(resolvedLink);
 
             var pubDateText = ingest_getChildTextAny_(entry, [
               "pubDate",
@@ -868,7 +863,7 @@ function ingest_buildExistingLinkSet_() {
   var links = repo_getRawArticleLinks_();
   var set = new Set();
   links.forEach(function (rawLink) {
-    var linkKey = ingest_normalizeLink_(rawLink);
+    var linkKey = normalizeLink_(rawLink);
     if (linkKey) set.add(linkKey);
   });
   return set;
@@ -892,7 +887,7 @@ function ingest_buildExistingDedupSets_() {
   values.forEach(function (row) {
     var link = row[1];
     if (link) {
-      var linkKey = ingest_normalizeLink_(String(link));
+      var linkKey = normalizeLink_(String(link));
       if (linkKey) links.add(linkKey);
     }
     var title = row[0];
@@ -1116,10 +1111,6 @@ function ingest_buildKeywordRegex_(kw) {
   var right = endsWithWord ? "\\b" : "";
 
   return new RegExp(left + phrase + right, "i");
-}
-
-function ingest_normalizeLink_(link) {
-  return normalizeLink_(link);
 }
 
 /* ========= ARTICLE BODY ENRICHMENT =========

@@ -116,7 +116,7 @@ function pdf_makeArticlePdf_(url, opts) {
   const baseUrl = fetched.finalUrl || normalizedUrl;
   var meta = pdf_extractMeta_(fetched.html, baseUrl);
   const title = meta.title || "Article";
-  const pdfName = pdf_safeFilename_(title) + ".pdf";
+  const pdfName = safeFilename_(title, "Article") + ".pdf";
 
   // Fallback ladder: AI reader → plain reader → replica(article) → replica(full-lite)
 
@@ -249,7 +249,7 @@ function pdf_extractMeta_(html, baseUrl) {
   };
 
   Object.keys(meta).forEach(k => {
-    if (typeof meta[k] === "string") meta[k] = pdf_decodeHtmlEntities_(meta[k]).trim();
+    if (typeof meta[k] === "string") meta[k] = decodeHtmlEntities_(meta[k]).trim();
   });
 
   if (meta.ogImage) {
@@ -366,16 +366,16 @@ function pdf_renderAiReaderHtml_(rawHtml, baseUrl, meta, opts) {
     '    .source-note { font-family: Arial, Helvetica, sans-serif; font-size: 10px; color: #999; margin-top: 24px; padding-top: 8px; border-top: 1px solid #eee; }\n' +
     '  </style>\n' +
     '</head>\n<body>\n  <div class="wrap">\n' +
-    '    <h1>' + pdf_escapeHtml_(aiTitle) + '</h1>\n' +
+    '    <h1>' + escapeHtml_(aiTitle) + '</h1>\n' +
     '    <div class="meta">\n' +
-    (byline ? '      ' + pdf_escapeHtml_(byline) + '<br>\n' : '') +
-    '      <a href="' + pdf_escapeAttr_(meta.canonical || baseUrl) + '">' + pdf_escapeHtml_(meta.canonical || baseUrl) + '</a>\n' +
+    (byline ? '      ' + escapeHtml_(byline) + '<br>\n' : '') +
+    '      <a href="' + pdf_escapeAttr_(meta.canonical || baseUrl) + '">' + escapeHtml_(meta.canonical || baseUrl) + '</a>\n' +
     '    </div>\n' +
-    (meta.description ? '    <p class="deck">' + pdf_escapeHtml_(meta.description) + '</p>\n' : '') +
+    (meta.description ? '    <p class="deck">' + escapeHtml_(meta.description) + '</p>\n' : '') +
     (meta.ogImage ? '    <figure><img src="' + pdf_escapeAttr_(meta.ogImage) + '"></figure>\n' : '') +
     '    <hr>\n' +
     '    <div class="article">' + content + '</div>\n' +
-    '    <div class="source-note">Offline copy generated from ' + pdf_escapeHtml_(meta.canonical || baseUrl) + '</div>\n' +
+    '    <div class="source-note">Offline copy generated from ' + escapeHtml_(meta.canonical || baseUrl) + '</div>\n' +
     '  </div>\n</body>\n</html>';
 }
 
@@ -634,10 +634,10 @@ function pdf_replicaHeaderBanner_(meta, baseUrl) {
 
   return `
 <div style="font-family:Arial,sans-serif;margin:0 0 12px 0;padding:10px 12px;border-bottom:1px solid #ddd;">
-  <div style="font-size:18px;font-weight:700;margin-bottom:4px;">${pdf_escapeHtml_(title)}</div>
+  <div style="font-size:18px;font-weight:700;margin-bottom:4px;">${escapeHtml_(title)}</div>
   <div style="font-size:12px;color:#666;">
-    ${site ? pdf_escapeHtml_(site) + " · " : ""}
-    <a href="${pdf_escapeAttr_(href)}">${pdf_escapeHtml_(href)}</a>
+    ${site ? escapeHtml_(site) + " · " : ""}
+    <a href="${pdf_escapeAttr_(href)}">${escapeHtml_(href)}</a>
   </div>
 </div>
 `.trim();
@@ -682,12 +682,12 @@ function pdf_renderReaderHtml_(rawHtml, baseUrl, meta, opts) {
 </head>
 <body>
   <div class="wrap">
-    <h1>${pdf_escapeHtml_(title)}</h1>
+    <h1>${escapeHtml_(title)}</h1>
     <div class="meta">
-      ${byline ? pdf_escapeHtml_(byline) + "<br>" : ""}
-      <a href="${pdf_escapeAttr_(meta.canonical || baseUrl)}">${pdf_escapeHtml_(meta.canonical || baseUrl)}</a>
+      ${byline ? escapeHtml_(byline) + "<br>" : ""}
+      <a href="${pdf_escapeAttr_(meta.canonical || baseUrl)}">${escapeHtml_(meta.canonical || baseUrl)}</a>
     </div>
-    ${meta.description ? `<p class="deck">${pdf_escapeHtml_(meta.description)}</p>` : ""}
+    ${meta.description ? `<p class="deck">${escapeHtml_(meta.description)}</p>` : ""}
     ${meta.ogImage ? `<figure><img src="${pdf_escapeAttr_(meta.ogImage)}"></figure>` : ""}
     <hr>
     <div class="article">${content}</div>
@@ -1150,32 +1150,6 @@ function pdf_stripTags_(s) {
   return String(s).replace(/<[^>]+>/g, " ");
 }
 
-function pdf_decodeHtmlEntities_(s) {
-  return String(s)
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'");
-}
-
-function pdf_escapeHtml_(s) {
-  return String(s)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
 function pdf_escapeAttr_(s) {
-  return pdf_escapeHtml_(s).replace(/`/g, "&#96;");
-}
-
-function pdf_safeFilename_(name) {
-  const cleaned = String(name || "Article")
-    .replace(/[\\\/:*?"<>|]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  return cleaned.slice(0, 140) || "Article";
+  return escapeHtml_(s).replace(/`/g, "&#96;");
 }
