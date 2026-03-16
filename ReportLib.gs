@@ -237,7 +237,8 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
         a.llmSummary = cached.llmSummary || "";
         a.llmReasons = cached.llmReasons || "";
         a.keywords = cached.keywords || "";
-        if (!a.title || a.title === "Untitled") a.title = safeTitle_(cached.title || "Untitled", finalUrl);
+        if (!a.title || a.title === "Untitled" || a.title.indexOf("Untitled (") === 0)
+          a.title = safeTitle_(cached.title || a.title || "Untitled", finalUrl);
         if (!a.siteName) a.siteName = cached.source || "";
         if (!a.theme) a.theme = cached.theme || "";
         if (!a.poi) a.poi = cached.poi || "";
