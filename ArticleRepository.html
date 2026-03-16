@@ -156,6 +156,20 @@
     }
     .repo-pdf-link:hover{ text-decoration:underline; }
 
+    .repo-pdf-badge{
+      display:inline-flex; align-items:center; gap:3px;
+      padding:3px 8px; border-radius:999px;
+      font-size:10px; font-weight:500;
+    }
+    .repo-pdf-badge.has-pdf{
+      background:rgba(39,174,96,.15); color:#58d68d; border:1px solid rgba(39,174,96,.3);
+      text-decoration:none;
+    }
+    .repo-pdf-badge.has-pdf:hover{ text-decoration:underline; }
+    .repo-pdf-badge.no-pdf{
+      background:rgba(192,57,43,.1); color:#e74c3c; border:1px solid rgba(192,57,43,.2);
+    }
+
     .repo-editable{
       border:1px solid transparent; border-radius:6px;
       padding:2px 6px; font-size:11px; color:var(--fs-muted);
@@ -253,6 +267,8 @@
     <div style="display:flex;gap:8px;align-items:center;">
       <span id="repo-totalPill" class="repo-stat">Total: 0</span>
       <button class="repo-btn accent" onclick="repo_showAddModal()">+ Add Article</button>
+      <button class="repo-btn" onclick="repo_exportCsv()" title="Export filtered articles as CSV">&#128229; Export CSV</button>
+      <button class="repo-btn" id="repo-bulkPdfBtn" onclick="repo_bulkGeneratePdfs()" disabled title="Generate PDFs for selected articles">&#128196; Bulk PDFs</button>
       <button class="repo-btn danger" id="repo-deleteBtn" onclick="repo_deleteSelected()" disabled>Delete Selected</button>
     </div>
   </div>
@@ -270,6 +286,11 @@
     <select id="repo-filterSource" onchange="repo_apply(true)"><option value="">All Sources</option></select>
     <select id="repo-filterSection" onchange="repo_apply(true)"><option value="">All Sections</option></select>
     <select id="repo-filterWeek" onchange="repo_apply(true)"><option value="">All Weeks</option></select>
+    <select id="repo-filterPdf" onchange="repo_apply(true)">
+      <option value="">All PDF Status</option>
+      <option value="has">Has PDF</option>
+      <option value="none">No PDF</option>
+    </select>
     <select id="repo-sort" onchange="repo_apply(false)">
       <option value="sentDesc">Date Sent (newest)</option>
       <option value="sentAsc">Date Sent (oldest)</option>
@@ -409,6 +430,7 @@
     var source = R("repo-filterSource").value;
     var section = R("repo-filterSection").value;
     var week = R("repo-filterWeek").value;
+    var pdfFilter = R("repo-filterPdf").value;
 
     var fuseMatchIds = null;
     if (q && fuseRepo) {
@@ -420,6 +442,8 @@
       if (source && r.source !== source) return false;
       if (section && r.section !== section) return false;
       if (week && r.reportWeek !== week) return false;
+      if (pdfFilter === "has" && !r.pdfFileId) return false;
+      if (pdfFilter === "none" && r.pdfFileId) return false;
       if (q) {
         if (fuseMatchIds) { if (!fuseMatchIds.has(r.rowNo)) return false; }
         else if (r.searchText.indexOf(q) < 0) return false;
@@ -472,8 +496,8 @@
       var scoreHtml = score ? '<span class="repo-score">Score: ' + score + '</span>' : '';
 
       var pdfHtml = r.pdfUrl
-        ? '<a class="repo-pdf-link" href="' + esc(r.pdfUrl) + '" target="_blank" rel="noopener">&#128196; PDF</a>'
-        : '';
+        ? '<a class="repo-pdf-badge has-pdf" href="' + esc(r.pdfUrl) + '" target="_blank" rel="noopener">&#128196; PDF</a>'
+        : '<span class="repo-pdf-badge no-pdf">No PDF</span>';
 
       var metaParts = [];
       if (r.source) metaParts.push(esc(r.source));
@@ -530,8 +554,10 @@
 
     R("repo-cards").innerHTML = html;
 
-    // Update delete button
-    R("repo-deleteBtn").disabled = repoState.selectedIds.size === 0;
+    // Update selection-dependent buttons
+    var noSel = repoState.selectedIds.size === 0;
+    R("repo-deleteBtn").disabled = noSel;
+    R("repo-bulkPdfBtn").disabled = noSel;
   }
 
   window.repo_setFilter = function(selId, value){
@@ -542,7 +568,9 @@
   window.repo_toggleSelect = function(rowNo, checked){
     if (checked) repoState.selectedIds.add(rowNo);
     else repoState.selectedIds.delete(rowNo);
-    R("repo-deleteBtn").disabled = repoState.selectedIds.size === 0;
+    var noSel = repoState.selectedIds.size === 0;
+    R("repo-deleteBtn").disabled = noSel;
+    R("repo-bulkPdfBtn").disabled = noSel;
   };
 
   window.repo_prevPage = function(){ repoState.page = Math.max(1, repoState.page - 1); repo_renderPage(); };
@@ -728,6 +756,104 @@
         tags: (R("repo-addTags").value || "").trim(),
         notes: (R("repo-addNotes").value || "").trim()
       });
+  };
+
+  // ─── CSV Export ───
+  window.repo_exportCsv = function(){
+    var rows = repoState.filtered;
+    if (!rows.length) {
+      repo_notice("err", "No articles to export (current filter shows 0 results).");
+      return;
+    }
+
+    var csvEsc = function(val){
+      var s = String(val == null ? "" : val);
+      if (/[",\n\r]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+      return s;
+    };
+
+    var headers = ["Title","Link","Published Date","Source","Theme","Point of Interest",
+      "Section Title","LLM Summary","Relevance","LLM Score","Report Week","Date Sent",
+      "Tags","Notes","PDF URL"];
+    var keys = ["title","link","pubDate","source","theme","poi",
+      "section","summary","relevance","llmScore","reportWeek","dateSent",
+      "tags","notes","pdfUrl"];
+
+    var lines = [headers.map(csvEsc).join(",")];
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      var vals = keys.map(function(k){ return csvEsc(r[k]); });
+      lines.push(vals.join(","));
+    }
+
+    var csvString = "\uFEFF" + lines.join("\r\n");
+    var blob = new Blob([csvString], { type: "text/csv;charset=utf-8" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = "ArticleRepository_" + new Date().toISOString().slice(0, 10) + ".csv";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    repo_notice("ok", "Exported " + rows.length + " article(s) to CSV.");
+  };
+
+  // ─── Bulk PDF Generation ───
+  window.repo_bulkGeneratePdfs = function(){
+    var indices = Array.from(repoState.selectedIds);
+    if (!indices.length) return;
+
+    // Find rows for selected indices
+    var selected = repoState.allRows.filter(function(r){ return repoState.selectedIds.has(r.rowNo); });
+    var needPdf = selected.filter(function(r){ return !r.pdfFileId; });
+
+    var targets = needPdf;
+    if (!needPdf.length) {
+      if (!confirm("All " + selected.length + " selected article(s) already have PDFs. Regenerate them?")) return;
+      targets = selected;
+    } else {
+      if (!confirm("Generate PDFs for " + needPdf.length + " of " + selected.length + " selected article(s)? (Skipping " + (selected.length - needPdf.length) + " that already have PDFs.)")) return;
+    }
+
+    var total = targets.length;
+    var done = 0;
+    var errors = 0;
+
+    function processNext(){
+      if (done + errors >= total) {
+        var msg = "Bulk PDF complete: " + done + "/" + total + " succeeded";
+        if (errors) msg += ", " + errors + " failed";
+        repo_notice(errors ? "err" : "ok", msg + ".");
+        repoState.busy = false;
+        repo_renderPage();
+        return;
+      }
+
+      var row = targets[done + errors];
+      repo_notice("busy", "Generating PDFs... " + (done + errors + 1) + "/" + total + " — " + (row.title || "").substring(0, 40));
+
+      google.script.run
+        .withSuccessHandler(function(res){
+          if (res && res.ok) {
+            row.pdfFileId = res.pdfFileId;
+            row.pdfUrl = res.pdfUrl;
+            done++;
+          } else {
+            errors++;
+          }
+          processNext();
+        })
+        .withFailureHandler(function(){
+          errors++;
+          processNext();
+        })
+        .ui_regenRepoPdf_v1({ rowIndex: row.rowNo });
+    }
+
+    repoState.busy = true;
+    processNext();
   };
 
   // Notices
