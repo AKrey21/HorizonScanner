@@ -14,37 +14,75 @@ Built for Ministry of Manpower (MOM) Singapore. Runs as a GAS web app + spreadsh
 - **Timezone**: Asia/Singapore (configured in appscript.json)
 - **OAuth scopes**: `script.external_request`, `drive.readonly`, `spreadsheets`
 
-## Architecture
+## Directory Structure
+
+```
+HorizonScanner/
+├── src/                              # All GAS source (clasp rootDir)
+│   ├── core/                         # Shared constants, config, storage
+│   │   ├── Config.gs                 # Constants, helpers (normalizeLink_, headerMap_, safeDateMs_)
+│   │   └── StorageRepo_Sheets.gs     # Sheet I/O abstraction (Raw Articles, RSS Feeds, ThemeRules, Article Repository)
+│   ├── services/                     # Data ingestion & AI processing
+│   │   ├── AIService.gs              # Provider-agnostic AI caller (Gemini/OpenAI) + scoring config
+│   │   ├── IngestService.gs          # RSS feed ingestion pipeline (fetch→parse→filter→dedup→enrich→write)
+│   │   ├── FeedDiscovery.gs          # Auto-discover RSS feeds from homepage URLs (HTML parsing + AI)
+│   │   ├── RawLlmSearch.gs           # LLM-based article scoring & ranking (prompts, batch, progress)
+│   │   └── articlefetch.gs           # Lightweight article meta extractor (OG tags, text, images)
+│   ├── report/                       # Report generation & delivery
+│   │   ├── ReportLib.gs              # Report helpers (topic blocks, Google News resolver, AI summaries)
+│   │   ├── Email.gs                  # Email HTML builder (v1: simple, v2: template+CID, v3: +PDF)
+│   │   ├── pdf.gs                    # PDF generation (replica/reader modes, image inlining)
+│   │   └── report.gs                 # UI entry points for report generation + picks resolution
+│   ├── ui/                           # Web app backend
+│   │   └── UI.gs                     # doGet, RSS/ThemeRules/RawArticles/ArticleRepo/AI-settings APIs
+│   ├── html/                         # HTML templates (frontend)
+│   │   ├── index.html                # Main app shell (includes other templates via <?!= include() ?>)
+│   │   ├── RawArticles.html          # Raw Articles tab UI
+│   │   ├── RSSFeeds.html             # RSS Feeds tab UI
+│   │   ├── ThemeRules.html           # Theme Rules tab UI
+│   │   ├── ArticleRepository.html    # Article Repository tab UI
+│   │   └── EmailTemplateBody.html    # Server-side email template
+│   └── appscript.json                # GAS manifest (scopes, timezone, runtime)
+├── docs/                             # Documentation & assets
+│   ├── FutureScans_Intelligence_Demo_Slides.pptx
+│   └── create_demo_slides.py
+├── archive/                          # Legacy/archived code (not loaded by GAS)
+│   └── Picks_UI_and_Scoring
+├── CLAUDE.md
+└── README.md
+```
+
+## Architecture (dependency graph)
 
 ```
 Config.gs ─── shared constants, helpers (normalizeLink_, headerMap_, isLlmRecommended_, safeDateMs_)
      │
-     ├── IngestService.gs ─── RSS feed ingestion pipeline (fetch→parse XML→filter by theme rules→dedup→enrich→LLM filter→write)
-     │     └── depends on: StorageRepo_Sheets.gs, AIService.gs, articlefetch.gs, ReportLib.gs (Google News decode)
+     ├── IngestService.gs ─── RSS feed ingestion pipeline
+     │     └── depends on: StorageRepo_Sheets.gs, AIService.gs, articlefetch.gs, ReportLib.gs
      │
-     ├── FeedDiscovery.gs ─── Auto-discover RSS feeds from homepage URLs (HTML parsing + AI suggestion)
+     ├── FeedDiscovery.gs ─── Auto-discover RSS feeds
      │     └── depends on: AIService.gs
      │
-     ├── StorageRepo_Sheets.gs ─── Sheet I/O abstraction (read/write Raw Articles, RSS Feeds, ThemeRules, Article Repository)
+     ├── StorageRepo_Sheets.gs ─── Sheet I/O abstraction
      │
-     ├── AIService.gs ─── Provider-agnostic AI caller (Gemini/OpenAI) + scoring config generator
+     ├── AIService.gs ─── Provider-agnostic AI caller (Gemini/OpenAI)
      │
-     ├── RawLlmSearch.gs ─── LLM-based article scoring & ranking (prompts, batch scoring, progress tracking)
+     ├── RawLlmSearch.gs ─── LLM-based article scoring & ranking
      │     └── depends on: AIService.gs, articlefetch.gs
      │
-     ├── articlefetch.gs ─── Lightweight article meta extractor (OG tags, text, images from HTML)
+     ├── articlefetch.gs ─── Lightweight article meta extractor
      │
-     ├── ReportLib.gs ─── Report generation helpers (topic blocks, Google News URL resolver, AI summaries)
+     ├── ReportLib.gs ─── Report generation helpers
      │
-     ├── Email.gs ─── Email HTML builder (v1: simple, v2: template+CID, v3: +PDF attachments)
+     ├── Email.gs ─── Email HTML builder (v1/v2/v3)
      │     └── depends on: EmailTemplateBody.html
      │
-     ├── pdf.gs ─── Offline PDF generation (replica/reader modes, image inlining, paywall detection)
+     ├── pdf.gs ─── PDF generation
      │
-     ├── report.gs ─── UI entry points for report generation + approved picks resolution + topic caching
+     ├── report.gs ─── Report UI entry points
      │     └── depends on: ReportLib.gs, Email.gs, pdf.gs
      │
-     └── UI.gs ─── Web app backend (doGet, RSS/ThemeRules/RawArticles/ArticleRepo/AI-settings APIs)
+     └── UI.gs ─── Web app backend
            └── HTML templates: index.html, RawArticles.html, RSSFeeds.html, ThemeRules.html, ArticleRepository.html
 ```
 
@@ -113,7 +151,7 @@ Config.gs ─── shared constants, helpers (normalizeLink_, headerMap_, isLlm
 
 ## Function Index by File
 
-### Config.gs — Shared constants & helpers
+### src/core/Config.gs — Shared constants & helpers
 ```
 const CONTROL_SHEET = "ThemeRules"
 const FEEDS_SHEET   = "RSS Feeds"
@@ -134,7 +172,7 @@ buildImageProxyUrl_(url) → string              // weserv.nl image proxy URL
 safeFilename_(name, fallback?) → string        // sanitize filename (default fallback "file")
 ```
 
-### AIService.gs (702 lines) — Provider-agnostic AI caller
+### src/services/AIService.gs (702 lines) — Provider-agnostic AI caller
 ```
 const AI_PROVIDER_DEFAULT = "gemini"
 const AI_DEFAULT_MAX_OUTPUT_TOKENS = 600
@@ -181,7 +219,7 @@ extractFirstJsonObject_(text) → object|null
 isValidRegex_(pattern) → bool
 ```
 
-### StorageRepo_Sheets.gs (505 lines) — Sheet I/O abstraction
+### src/core/StorageRepo_Sheets.gs (505 lines) — Sheet I/O abstraction
 ```
 repo_getSheetOrThrow_(name) → Sheet            // throws if sheet missing
 repo_getOrCreateSheet_(name) → Sheet           // creates sheet if missing
@@ -219,7 +257,7 @@ repo_archiveTopicsToRepo_(topics, weekLabel, attachments) → {archived}  // mai
 repo_getActiveThemeRules_() → [{theme, poi, keywords[], keywordRegexes[], excludeKeywords[], excludeRegexes[]}]
 ```
 
-### IngestService.gs (1529 lines) — RSS ingest pipeline
+### src/services/IngestService.gs (1529 lines) — RSS ingest pipeline
 ```
 var ING_CFG = { ... }    // ingest config object with getters delegating to Config.gs constants
   // Key tuning params: INGEST_FETCH_TIMEOUT_MS=15000, INGEST_MAX_RUNTIME_MS=210000,
@@ -290,7 +328,7 @@ ui_rereadRescoreAllRawArticles_v1(payload)
 ui_pruneRawArticlesNow_v1(payload)
 ```
 
-### RawLlmSearch.gs (1221 lines) — LLM scoring & ranking
+### src/services/RawLlmSearch.gs (1221 lines) — LLM scoring & ranking
 ```
 // Prompt constants
 const LLM_GUIDE_CORE = "..."                    // core scoring prompt (editorial criteria, gates, scoring dimensions)
@@ -359,7 +397,7 @@ ui_getRawArticlesLlmRankCache_v1()
 ui_clearRawArticlesLlmRankCache_v1()
 ```
 
-### articlefetch.gs (107 lines) — Article meta extractor
+### src/services/articlefetch.gs (107 lines) — Article meta extractor
 ```
 fetchArticleMeta_(url) → {url, title, description, ogImage, text}
 extractImageCandidates_(html) → string[]        // og:image, twitter:image, etc.
@@ -369,7 +407,7 @@ match_(s, re) → string                          // first capture group
 cleanText_(s) → string                          // collapse whitespace
 ```
 
-### FeedDiscovery.gs (456 lines) — AI-assisted feed discovery
+### src/services/FeedDiscovery.gs (456 lines) — AI-assisted feed discovery
 ```
 const FEED_DISCOVERY_SHEET = "Feed Discovery"
 const MAX_HTML_CHARS_SENT_TO_AI = 12000
@@ -393,7 +431,7 @@ getAttr_(tag, attrName) → string
 deriveSourceName_(homepage) → string
 ```
 
-### ReportLib.gs (888 lines) — Report generation helpers
+### src/report/ReportLib.gs (888 lines) — Report generation helpers
 ```
 rpt_buildTopicsFromLinks_(linksText, opts) → [{topicNo, title, relevance20, summaryHtml, imageUrl, pdfUrl, articleUrl, sectionTitle}]
 rpt_parseLinks_(linksText) → string[]           // parses newline/comma-separated URLs
@@ -439,7 +477,7 @@ cleanForModel_(s) → string                     // clean text for AI input
 safeJsonParse_(raw) → object|null              // lenient JSON parser
 ```
 
-### Email.gs (1194 lines) — Email builder (3 versions)
+### src/report/Email.gs (1194 lines) — Email builder (3 versions)
 ```
 // v1: simple HTML email
 buildFuturescansEmailHtml_v1_(topics, weekLabel) → HTML string
@@ -495,7 +533,7 @@ normalizeInlineFilename_(filename, mime) → string
 formatErr_(e) → string                          // format error for logging
 ```
 
-### pdf.gs (852 lines) — PDF generation
+### src/report/pdf.gs (852 lines) — PDF generation
 ```
 pdf_makeArticlePdf_(url, opts) → {pdfBlob, pdfName, meta, mode}
   // opts: mode("replica"|"reader"), inlineImages(bool), fetchCss(bool), maxImageBytes, maxCssChars
@@ -550,7 +588,7 @@ pdf_maybeSave_(pdfBlob, pdfName, title, siteName)
 ui_makeArticlePdfFromUrl_v2(url) → {ok, fileId, pdfName, downloadUrl}
 ```
 
-### report.gs (333 lines) — Report UI entry points
+### src/report/report.gs (333 lines) — Report UI entry points
 ```
 const MAX_REPORT_LINKS = 5                      // max articles in report
 const RPT_TOPICS_CACHE_KEY_ = "RPT_TOPICS_CACHE_V1"
@@ -579,7 +617,7 @@ rpt_cacheTopics_(linksText, topics)             // store topics in CacheService
 rpt_getCachedTopics_(linksText) → topics|null   // retrieve cached topics if fingerprint matches
 ```
 
-### UI.gs (1828 lines) — Web app backend
+### src/ui/UI.gs (1828 lines) — Web app backend
 ```
 const SPREADSHEET_ID = "1TZ6QknTE3LLQtn34UrzOYRHOakZG_QlhyGtruooNGW4"
 const THEME_RULES_START_ROW = 5
@@ -650,23 +688,23 @@ ui_maybePruneRawArticlesByRetention_()
 
 ## HTML Frontend → Backend API Map
 
-### RawArticles.html (2991 lines)
+### src/html/RawArticles.html (2991 lines)
 Calls: `ui_getRawArticles_bootstrap_v1`, `ui_addCustomArticle_v1`, `ui_setArticleCarryOver_v1`, `ui_importRSS_daily_v1`, `ui_importRSS_7days_v2`, `ui_importRSS_14days_v1`, `ui_importRSS_30days_v2`, `ui_importRSS_all_v2`, `ui_getIngestProgress_v1`, `ui_resetRawArticlesForFreshSearch_v1`, `ui_pruneRawArticlesNow_v1`, `ui_runRawArticlesLlmRank_v2`, `ui_runRawArticleLlmThoughts_v1`, `ui_runDailyLlmScoringForNewArticles_v1`, `ui_rereadRescoreAllRawArticles_v1`, `ui_generateFuturescanReportFromLinks`, `ui_buildOutlookEmlFromLinks_v2`
 
-### ArticleRepository.html (562 lines)
+### src/html/ArticleRepository.html (562 lines)
 Calls: `ui_getRepoArticles_v1`, `ui_updateRepoArticle_v1`, `ui_deleteRepoArticles_v1`, `ui_manualArchiveArticle_v1`
 
-### RSSFeeds.html (688 lines)
+### src/html/RSSFeeds.html (688 lines)
 Calls: `ui_getRssFeeds`, `ui_createRssFeedFromUrl`, `ui_addRssFeed`, `ui_testRssFeed`, `ui_saveRssFeeds`, `ui_deleteRssFeed`, `ui_deleteRssFeeds`, `ui_buildMomKeywordFeeds`, `ui_addBulkFeeds`
 
-### ThemeRules.html (930 lines)
+### src/html/ThemeRules.html (930 lines)
 Calls: `ui_getThemeRules`, `ui_getThemeRuleDropdowns`, `ui_getThemeDistribution`, `ui_saveThemeRules`, `ui_addThemeRule`
 
-### index.html (462 lines)
+### src/html/index.html (462 lines)
 Calls: `ui_getAiSettings_v1`, `ui_setAiSettings_v1`, `ui_getPromptDebug_v1`
 Includes RawArticles.html, ThemeRules.html, RSSFeeds.html, ArticleRepository.html via `<?!= include() ?>`
 
-### EmailTemplateBody.html (130 lines)
+### src/html/EmailTemplateBody.html (130 lines)
 Server-side template. Variables: `bannerSrc`, `weekOf`, `topics[]` (each: `sectionTitle`, `barColor`, `title`, `relevance20`, `summaryHtml`, `articleUrl`, `imgSrc`, `attachmentLabel`)
 
 ## Coding Conventions
@@ -741,6 +779,6 @@ the canonical functions directly from Config.gs / StorageRepo_Sheets.gs / AIServ
 
 ## Legacy / Archive
 
-- `Picks_UI_and_Scoring` (no .gs extension) — archived scoring module, not loaded by GAS
+- `archive/Picks_UI_and_Scoring` (no .gs extension) — archived scoring module, not loaded by GAS
   - Only `sc_getConfigSafe_()` is referenced from AIService.gs as fallback
 - `ExecutiveSummary.gs` — removed from codebase (previously generated executive summaries from Weekly Picks via Gemini)
