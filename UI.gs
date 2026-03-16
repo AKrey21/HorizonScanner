@@ -1706,7 +1706,23 @@ function ui_getRepoArticles_v1() {
 }
 
 /**
- * Update Tags and/or Notes for a repository article.
+ * Editable field whitelist: payload key → lowercase header name.
+ */
+var REPO_EDITABLE_FIELDS_ = {
+  title: "title",
+  source: "source",
+  theme: "theme",
+  poi: "point of interest",
+  section: "section title",
+  summary: "llm summary",
+  tags: "tags",
+  notes: "notes"
+};
+
+/**
+ * Update editable fields for a repository article.
+ * payload: { rowIndex: number, title?: string, source?: string, theme?: string,
+ *            poi?: string, section?: string, summary?: string, tags?: string, notes?: string }
  */
 function ui_updateRepoArticle_v1(payload) {
   try {
@@ -1721,17 +1737,17 @@ function ui_updateRepoArticle_v1(payload) {
     const headers = sh.getRange(1, 1, 1, lastCol).getValues()[0];
     const hmap = headerMap_(headers);
 
-    const colTags = hmap["tags"] || 13;
-    const colNotes = hmap["notes"] || 14;
-
-    if (payload.tags !== undefined) {
-      sh.getRange(rowIndex, colTags).setValue(String(payload.tags || ""));
+    var updated = 0;
+    for (var key in REPO_EDITABLE_FIELDS_) {
+      if (payload[key] === undefined) continue;
+      var col = hmap[REPO_EDITABLE_FIELDS_[key]];
+      if (!col) continue;
+      sh.getRange(rowIndex, col).setValue(String(payload[key] || ""));
+      updated++;
     }
-    if (payload.notes !== undefined) {
-      sh.getRange(rowIndex, colNotes).setValue(String(payload.notes || ""));
-    }
 
-    return { ok: true };
+    if (!updated) return { ok: false, message: "No valid fields to update" };
+    return { ok: true, updated: updated };
   } catch (err) {
     return { ok: false, message: err?.message || String(err) };
   }
@@ -1826,6 +1842,111 @@ function ui_manualArchiveArticle_v1(payload) {
 
     repo_appendRepoArticles_([row]);
     return { ok: true };
+  } catch (err) {
+    return { ok: false, message: err?.message || String(err) };
+  }
+}
+
+/**
+ * Regenerate PDF for a repository article.
+ * payload: { rowIndex: number }
+ */
+function ui_regenRepoPdf_v1(payload) {
+  try {
+    var rowIndex = Number(payload?.rowIndex);
+    if (!rowIndex || rowIndex < 2) return { ok: false, message: "Invalid row index" };
+
+    var ss = getSpreadsheet_();
+    var sh = ss.getSheetByName(repo_getRepoSheetName_());
+    if (!sh) return { ok: false, message: "Repository sheet not found" };
+
+    var lastCol = sh.getLastColumn();
+    var headers = sh.getRange(1, 1, 1, lastCol).getValues()[0];
+    var hmap = headerMap_(headers);
+    var rowData = sh.getRange(rowIndex, 1, 1, lastCol).getValues()[0];
+
+    var link = String(rowData[(hmap["link"] || 2) - 1] || "").trim();
+    if (!link) return { ok: false, message: "No article link found" };
+
+    var title = String(rowData[(hmap["title"] || 1) - 1] || "Article").trim();
+    var theme = String(rowData[(hmap["theme"] || 5) - 1] || "").trim();
+    var pubDate = rowData[(hmap["published date"] || 3) - 1] || "";
+
+    // Resolve Google News wrappers
+    var resolvedUrl = (typeof resolveUrlIfGoogleNews_ === "function")
+      ? (resolveUrlIfGoogleNews_(link) || link)
+      : link;
+
+    // Generate PDF
+    var pdfRes = pdf_makeArticlePdf_(resolvedUrl, pdf_defaultEmailOpts_());
+    if (!pdfRes || !pdfRes.pdfBlob) {
+      return { ok: false, message: "PDF generation failed — no blob returned" };
+    }
+
+    // Save to Drive archive
+    var saved = repo_savePdfToArchive_(pdfRes.pdfBlob, title, theme, pubDate);
+    var pdfFileId = saved.fileId || "";
+    if (!pdfFileId) return { ok: false, message: "PDF save failed — no file ID returned" };
+
+    // Write PDF File ID back to sheet
+    var colPdf = hmap["pdf file id"] || 15;
+    sh.getRange(rowIndex, colPdf).setValue(pdfFileId);
+
+    return {
+      ok: true,
+      pdfFileId: pdfFileId,
+      pdfUrl: "https://drive.google.com/file/d/" + pdfFileId + "/view"
+    };
+  } catch (err) {
+    return { ok: false, message: err?.message || String(err) };
+  }
+}
+
+/**
+ * Refresh article metadata from the source URL.
+ * Returns fresh data for the frontend to preview before saving.
+ * payload: { rowIndex: number }
+ */
+function ui_refreshRepoArticleMeta_v1(payload) {
+  try {
+    var rowIndex = Number(payload?.rowIndex);
+    if (!rowIndex || rowIndex < 2) return { ok: false, message: "Invalid row index" };
+
+    var ss = getSpreadsheet_();
+    var sh = ss.getSheetByName(repo_getRepoSheetName_());
+    if (!sh) return { ok: false, message: "Repository sheet not found" };
+
+    var lastCol = sh.getLastColumn();
+    var headers = sh.getRange(1, 1, 1, lastCol).getValues()[0];
+    var hmap = headerMap_(headers);
+    var rowData = sh.getRange(rowIndex, 1, 1, lastCol).getValues()[0];
+
+    var link = String(rowData[(hmap["link"] || 2) - 1] || "").trim();
+    if (!link) return { ok: false, message: "No article link found" };
+
+    // Resolve Google News wrappers
+    var resolvedUrl = (typeof resolveUrlIfGoogleNews_ === "function")
+      ? (resolveUrlIfGoogleNews_(link) || link)
+      : link;
+
+    // Fetch fresh metadata
+    var meta = (typeof fetchArticleMeta_ === "function")
+      ? fetchArticleMeta_(resolvedUrl)
+      : {};
+
+    // Enrich from Raw Articles sheet
+    var extra = repo_enrichTopicFromRawSheet_(resolvedUrl);
+
+    return {
+      ok: true,
+      meta: {
+        title: String(meta.title || "").trim(),
+        source: String(meta.siteName || meta.source || "").trim(),
+        theme: extra.theme || "",
+        poi: extra.poi || "",
+        llmScore: extra.llmScore || 0
+      }
+    };
   } catch (err) {
     return { ok: false, message: err?.message || String(err) };
   }
