@@ -435,25 +435,31 @@ set_text(tb.text_frame, "AI-Powered Article Scoring", size=32, color=NAVY, bold=
 
 # Left side — scoring dimensions
 left_card = card(slide, Inches(0.6), Inches(1.5), Inches(5.8), Inches(5.2),
-                 "12 Scoring Dimensions", [], accent_color=TEAL)
+                 "6 Scoring Dimensions (0\u2013100)", [], accent_color=TEAL)
 tf = left_card.text_frame
 
 dimensions = [
-    "Policy relevance — direct policy implications",
-    "Programme impact — workforce programme connections",
-    "Leadership signals — ministerial/C-suite actions",
-    "Labour market — employment & wage trends",
-    "Skills & training — workforce development",
-    "Industrial relations — unions, disputes, dialogue",
-    "Evidence quality — data-backed, research-based",
-    "Institutional actions — regulatory/org changes",
-    "Emerging trends — novel patterns & disruptions",
-    "Foresight value — long-term strategic signals",
-    "AI context — AI/automation workforce impact",
-    "Keyword density — theme keyword coverage",
+    "International Learning (0\u201320) \u2014 transferable policies from other economies",
+    "Novelty & Trends (0\u201325) \u2014 genuinely new trends or emerging issues",
+    "Thought Leadership (0\u201315) \u2014 innovative original analysis",
+    "Research & Evidence (0\u201320) \u2014 substantial credible research findings",
+    "Comparative Insights (0\u201310) \u2014 cross-country/sector comparison",
+    "Source Credibility (0\u201310) \u2014 reliability and authority of source",
 ]
 for d in dimensions:
     add_para(tf, d, size=12, color=MID_GREY, bullet=True, space_before=Pt(3))
+
+add_para(tf, "", size=6, color=MID_GREY, space_before=Pt(2))
+add_para(tf, "5 Gate Checks (must all pass):", size=13, color=NAVY, bold=True, space_before=Pt(4))
+gates = [
+    "Topic relevance \u2265 2 (0\u20133 scale)",
+    "Not off-topic (politics, gossip, stock-only, self-help)",
+    "Has actionable lever, evidence, or policy implication",
+    "AI stories must have workforce/workplace angle",
+    "Not Singapore-domestic (international scanner)",
+]
+for g in gates:
+    add_para(tf, g, size=11, color=MID_GREY, bullet=True, space_before=Pt(2))
 
 # Right side — scoring process
 right_card = card(slide, Inches(6.8), Inches(1.5), Inches(5.8), Inches(5.2),
@@ -463,14 +469,15 @@ tf = right_card.text_frame
 process_items = [
     "1. Article text extracted (up to 6,000 chars)",
     "2. Combined with theme context & user prompt",
-    "3. Sent to LLM (Gemini or OpenAI) for structured JSON response",
-    "4. LLM returns: score (0-100), recommendation, summary, reasons",
-    "5. Gate checks applied (e.g., must be policy-relevant)",
+    "3. Sent to LLM (Gemini or OpenAI) for structured JSON",
+    "4. LLM returns: score (0\u2013100), recommendation, summary, reasons",
+    "5. Five gate checks must pass before publish/maybe",
     "6. Results written back to Raw Articles sheet",
     "",
-    "Batch processing: 5 parallel requests via fetchAll()",
-    "Configurable weights per dimension via ScoringConfig sheet",
-    "Score-only mode available for faster bulk processing",
+    "Thresholds: publish \u2265 65, maybe 45\u201364, skip < 45",
+    "Outstanding on one dimension \u2192 auto-publish",
+    "Batch: 5 parallel requests via fetchAll()",
+    "Score-only mode for faster bulk processing",
 ]
 for item in process_items:
     if item:
