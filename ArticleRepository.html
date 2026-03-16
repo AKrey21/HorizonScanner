@@ -204,6 +204,44 @@
       padding:10px 12px; font-size:13px;
     }
     .repo-modal-actions{ display:flex; gap:8px; justify-content:flex-end; margin-top:16px; }
+
+    /* Expandable edit panel */
+    .repo-card-edit{
+      display:none; padding:12px 14px;
+      border-top:1px solid var(--fs-border);
+      background:rgba(7,19,38,.6);
+    }
+    .repo-card.expanded .repo-card-edit{ display:block; }
+    .repo-edit-grid{
+      display:grid;
+      grid-template-columns:1fr 1fr;
+      gap:8px;
+    }
+    .repo-edit-grid .full-width{ grid-column:1/-1; }
+    .repo-edit-grid label{
+      display:block; font-size:10px; color:var(--fs-muted-weak);
+      margin-bottom:2px; text-transform:uppercase; letter-spacing:.5px;
+    }
+    .repo-edit-grid input[type="text"],
+    .repo-edit-grid textarea,
+    .repo-edit-grid select{
+      width:100%; box-sizing:border-box;
+      border-radius:8px; border:1px solid var(--fs-border);
+      background:rgba(9,26,56,.85); color:var(--fs-text);
+      padding:7px 10px; font-size:12px; font-family:inherit;
+    }
+    .repo-edit-grid textarea{ resize:vertical; min-height:48px; }
+    .repo-edit-grid input:focus,
+    .repo-edit-grid textarea:focus,
+    .repo-edit-grid select:focus{ border-color:var(--fs-accent); outline:none; }
+    .repo-edit-actions{
+      display:flex; gap:6px; margin-top:10px; flex-wrap:wrap;
+    }
+    .repo-edit-actions .repo-btn{ padding:6px 12px; font-size:11px; }
+    .repo-btn.secondary{
+      border-color:var(--fs-border-strong); color:var(--fs-muted);
+    }
+    .repo-btn.secondary:hover{ color:var(--fs-text); background:rgba(25,55,110,.95); }
   </style>
 
   <!-- Header -->
@@ -420,6 +458,9 @@
 
     R("repo-empty").style.display = total ? "none" : "block";
 
+    // Pre-compute theme options for edit dropdowns (outside loop)
+    var themeOpts = (repoState.boot?.facets?.themes || []).map(function(f){ return f.value; });
+
     var html = slice.map(function(r){
       var title = esc(r.title || "Untitled");
       var link = (r.link || "").trim();
@@ -448,7 +489,10 @@
       var rowNo = r.rowNo;
       var isSelected = repoState.selectedIds.has(rowNo);
 
-      return '<article class="repo-card">' +
+      var noPdf = !r.pdfUrl;
+      var regenLabel = noPdf ? '&#128196; Generate PDF' : '&#128196; Regen PDF';
+
+      return '<article class="repo-card" id="repo-card-' + rowNo + '">' +
         '<div class="repo-card-body">' +
           '<div class="repo-card-title">' + titleHtml + '</div>' +
           '<div class="repo-card-meta">' + metaParts.join(" &bull; ") + '</div>' +
@@ -461,10 +505,25 @@
           '</label>' +
           scoreHtml + pdfHtml +
           '<span style="flex:1;"></span>' +
-          '<span style="font-size:10px;color:var(--fs-muted);">Tags:</span>' +
-          '<input class="repo-editable" data-row="' + rowNo + '" data-field="tags" value="' + esc(r.tags || "") + '" placeholder="tags" onblur="repo_saveField(this,' + rowNo + ',\'tags\')"/>' +
-          '<span style="font-size:10px;color:var(--fs-muted);">Notes:</span>' +
-          '<input class="repo-editable" data-row="' + rowNo + '" data-field="notes" value="' + esc(r.notes || "") + '" placeholder="notes" onblur="repo_saveField(this,' + rowNo + ',\'notes\')"/>' +
+          '<button class="repo-btn secondary" onclick="repo_toggleEdit(' + rowNo + ')" style="padding:4px 10px;font-size:11px;">&#9998; Edit</button>' +
+        '</div>' +
+        '<div class="repo-card-edit">' +
+          '<div class="repo-edit-grid">' +
+            '<div class="full-width"><label>Title</label><input type="text" id="repo-ed-title-' + rowNo + '" value="' + esc(r.title || "") + '"/></div>' +
+            '<div><label>Source</label><input type="text" id="repo-ed-source-' + rowNo + '" value="' + esc(r.source || "") + '"/></div>' +
+            '<div><label>Theme</label>' + repo_buildSelectHtml('repo-ed-theme-' + rowNo, themeOpts, r.theme || "") + '</div>' +
+            '<div><label>Point of Interest</label><input type="text" id="repo-ed-poi-' + rowNo + '" value="' + esc(r.poi || "") + '"/></div>' +
+            '<div><label>Section Title</label><input type="text" id="repo-ed-section-' + rowNo + '" value="' + esc(r.section || "") + '"/></div>' +
+            '<div class="full-width"><label>Summary</label><textarea id="repo-ed-summary-' + rowNo + '">' + esc(r.summary || "") + '</textarea></div>' +
+            '<div><label>Tags</label><input type="text" id="repo-ed-tags-' + rowNo + '" value="' + esc(r.tags || "") + '"/></div>' +
+            '<div><label>Notes</label><input type="text" id="repo-ed-notes-' + rowNo + '" value="' + esc(r.notes || "") + '"/></div>' +
+          '</div>' +
+          '<div class="repo-edit-actions">' +
+            '<button class="repo-btn accent" onclick="repo_saveEdit(' + rowNo + ')">Save</button>' +
+            '<button class="repo-btn secondary" onclick="repo_refreshMeta(' + rowNo + ')">&#128260; Refresh from URL</button>' +
+            '<button class="repo-btn secondary" onclick="repo_regenPdf(' + rowNo + ')">' + regenLabel + '</button>' +
+            '<button class="repo-btn" onclick="repo_toggleEdit(' + rowNo + ')">Cancel</button>' +
+          '</div>' +
         '</div>' +
       '</article>';
     }).join("");
@@ -489,24 +548,120 @@
   window.repo_prevPage = function(){ repoState.page = Math.max(1, repoState.page - 1); repo_renderPage(); };
   window.repo_nextPage = function(){ repoState.page++; repo_renderPage(); };
 
-  // Save inline field edits
-  window.repo_saveField = function(input, rowNo, field){
-    var value = input.value.trim();
+  // Helper: build a <select> with options + editable text fallback
+  window.repo_buildSelectHtml = function(id, options, currentVal){
+    var html = '<select id="' + id + '" style="width:100%;">';
+    var found = false;
+    html += '<option value="">-- select --</option>';
+    for (var i = 0; i < options.length; i++) {
+      var val = esc(options[i]);
+      var isMatch = (options[i] === currentVal);
+      var sel = isMatch ? ' selected' : '';
+      if (isMatch) found = true;
+      html += '<option value="' + val + '"' + sel + '>' + val + '</option>';
+    }
+    // If current value not in options, add it
+    if (currentVal && !found) {
+      html += '<option value="' + esc(currentVal) + '" selected>' + esc(currentVal) + '</option>';
+    }
+    html += '</select>';
+    return html;
+  };
+
+  // Toggle edit panel on a card
+  window.repo_toggleEdit = function(rowNo){
+    var card = R("repo-card-" + rowNo);
+    if (card) card.classList.toggle("expanded");
+  };
+
+  // Save all editable fields from the edit panel
+  window.repo_saveEdit = function(rowNo){
     var payload = { rowIndex: rowNo };
-    payload[field] = value;
+    var fields = {
+      title: R("repo-ed-title-" + rowNo),
+      source: R("repo-ed-source-" + rowNo),
+      theme: R("repo-ed-theme-" + rowNo),
+      poi: R("repo-ed-poi-" + rowNo),
+      section: R("repo-ed-section-" + rowNo),
+      summary: R("repo-ed-summary-" + rowNo),
+      tags: R("repo-ed-tags-" + rowNo),
+      notes: R("repo-ed-notes-" + rowNo)
+    };
 
-    // Update local state
+    for (var key in fields) {
+      if (fields[key]) payload[key] = (fields[key].value || "").trim();
+    }
+
+    // Update local state immediately
     var row = repoState.allRows.find(function(r){ return r.rowNo === rowNo; });
-    if (row) row[field] = value;
+    if (row) {
+      for (var key in fields) {
+        if (payload[key] !== undefined) row[key] = payload[key];
+      }
+    }
 
+    repo_notice("busy", "Saving...");
     google.script.run
       .withSuccessHandler(function(res){
-        if (!res || !res.ok) repo_notice("err", "Save failed: " + (res?.message || ""));
+        if (!res || !res.ok) {
+          repo_notice("err", "Save failed: " + (res?.message || ""));
+          return;
+        }
+        repo_notice("ok", "Saved successfully.");
+        repo_toggleEdit(rowNo);
+        repo_renderPage();
       })
       .withFailureHandler(function(err){
         repo_notice("err", "Save failed: " + (err?.message || String(err)));
       })
       .ui_updateRepoArticle_v1(payload);
+  };
+
+  // Refresh metadata from the source URL
+  window.repo_refreshMeta = function(rowNo){
+    repo_notice("busy", "Fetching metadata from article URL...");
+    google.script.run
+      .withSuccessHandler(function(res){
+        if (!res || !res.ok) {
+          repo_notice("err", "Refresh failed: " + (res?.message || ""));
+          return;
+        }
+        var m = res.meta || {};
+        if (m.title) { var el = R("repo-ed-title-" + rowNo); if (el) el.value = m.title; }
+        if (m.source) { var el = R("repo-ed-source-" + rowNo); if (el) el.value = m.source; }
+        if (m.theme) { var el = R("repo-ed-theme-" + rowNo); if (el) el.value = m.theme; }
+        if (m.poi) { var el = R("repo-ed-poi-" + rowNo); if (el) el.value = m.poi; }
+        repo_notice("ok", "Metadata refreshed — review fields and click Save.");
+      })
+      .withFailureHandler(function(err){
+        repo_notice("err", "Refresh failed: " + (err?.message || String(err)));
+      })
+      .ui_refreshRepoArticleMeta_v1({ rowIndex: rowNo });
+  };
+
+  // Regenerate PDF for an article
+  window.repo_regenPdf = function(rowNo){
+    if (!confirm("Regenerate PDF for this article? This may take a moment.")) return;
+    repo_notice("busy", "Generating PDF...");
+    google.script.run
+      .withSuccessHandler(function(res){
+        if (!res || !res.ok) {
+          repo_notice("err", "PDF generation failed: " + (res?.message || ""));
+          return;
+        }
+        // Update local state
+        var row = repoState.allRows.find(function(r){ return r.rowNo === rowNo; });
+        if (row) {
+          row.pdfFileId = res.pdfFileId;
+          row.pdfUrl = res.pdfUrl;
+        }
+        repo_notice("ok", "PDF generated successfully.");
+        repo_renderPage();
+      })
+      .withFailureHandler(function(err){
+        repo_notice("err", "PDF generation failed: " + (err?.message || String(err)));
+      })
+      .ui_regenRepoPdf_v1({ rowIndex: rowNo });
   };
 
   // Delete selected
