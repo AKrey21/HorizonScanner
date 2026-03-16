@@ -517,7 +517,15 @@ function buildFuturescansPreviewHtml_(topics, weekLabel, options) {
 function email_titleWithPublication_(title, publicationName) {
   const baseTitle = String(title || "Untitled").trim() || "Untitled";
   const pub = String(publicationName || "").trim();
-  return pub ? `${baseTitle} - ${pub}` : baseTitle;
+  if (!pub) return baseTitle;
+  // Strip trailing publication name if already present (e.g. "Title | Fortune" → "Title")
+  const sepRe = /\s*[\|\-\–\—]\s*/;
+  const parts = baseTitle.split(sepRe);
+  if (parts.length > 1 && parts[parts.length - 1].toLowerCase() === pub.toLowerCase()) {
+    const stripped = parts.slice(0, -1).join(" - ").trim();
+    return stripped ? `${stripped} - ${pub}` : pub;
+  }
+  return `${baseTitle} - ${pub}`;
 }
 
 function email_publicationName_(topic) {
