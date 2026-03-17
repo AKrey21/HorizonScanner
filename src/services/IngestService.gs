@@ -1284,6 +1284,7 @@ function ingest_llmPrefilterArticles_(rows, t0, maxRuntimeMs) {
 
     try {
       var response = aiGenerateText_(promptLines.join("\n"), {
+        model: getAiModel_(getAiProvider_(), null),
         temperature: 0.1,
         maxOutputTokens: Math.max(100, batch.length * 10)
       });

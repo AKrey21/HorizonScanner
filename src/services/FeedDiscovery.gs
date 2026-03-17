@@ -428,6 +428,7 @@ Return ONLY valid RSS or Atom feed URLs for this site, as a JSON array of string
 - Do not include explanations. JSON only.`;
 
   const text = aiGenerateText_(prompt, {
+    model: getAiModel_(getAiProvider_(), null),
     temperature: 0.2,
     maxOutputTokens: 800,
     responseMimeType: "application/json"

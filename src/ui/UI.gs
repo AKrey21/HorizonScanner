@@ -13,6 +13,14 @@
 const SPREADSHEET_ID = "1TZ6QknTE3LLQtn34UrzOYRHOakZG_QlhyGtruooNGW4";
 const THEME_RULES_START_ROW = 5; // ThemeRules data starts at row 5
 
+const UI_FEEDS_RESPONSE_SCHEMA = {
+  type: "object",
+  properties: {
+    feeds: { type: "array", items: { type: "string" } }
+  },
+  required: ["feeds"]
+};
+
 function onOpen() {
   try {
     if (typeof ingest_ensureDailyRawIngestTrigger_ === "function") {
@@ -422,9 +430,11 @@ Rules:
 - return at most 10 feeds.`;
 
   const text = aiGenerateText_(prompt, {
+    model: getAiModel_(getAiProvider_(), null),
     temperature: 0.2,
     maxOutputTokens: 512,
-    responseMimeType: "application/json"
+    responseMimeType: "application/json",
+    responseSchema: UI_FEEDS_RESPONSE_SCHEMA
   });
 
   const parsed = safeParseJsonObject_(text);

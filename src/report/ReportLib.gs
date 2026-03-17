@@ -35,6 +35,28 @@ function rpt_clearProgress_() {
 }
 
 /* =========================================================================
+ * Response schemas — enforce JSON structure across all AI models
+ * ========================================================================= */
+
+const RPT_SUMMARY_RESPONSE_SCHEMA = {
+  type: "object",
+  properties: {
+    relevance20: { type: "string" },
+    summary80:   { type: "string" },
+    boldPhrases: { type: "array", items: { type: "string" } }
+  },
+  required: ["relevance20", "summary80", "boldPhrases"]
+};
+
+const RPT_TOPIC_RESPONSE_SCHEMA = {
+  type: "object",
+  properties: {
+    topic: { type: "string" }
+  },
+  required: ["topic"]
+};
+
+/* =========================================================================
  * Raw Articles sheet lookup — reuse cached LLM data for fallback
  * ========================================================================= */
 
@@ -839,7 +861,7 @@ Rules:
 
   let raw = "";
   try {
-    raw = aiGenerateJson_(prompt, { model: getAiTextModel_(getAiProvider_()) });
+    raw = aiGenerateJson_(prompt, { model: getAiTextModel_(getAiProvider_()), responseSchema: RPT_SUMMARY_RESPONSE_SCHEMA });
   } catch (e) {
     return fallbackAi_(article);
   }
@@ -928,7 +950,7 @@ Rules:
 `.trim();
 
   try {
-    const raw = aiGenerateJson_(prompt, { model: getAiTextModel_(getAiProvider_()) });
+    const raw = aiGenerateJson_(prompt, { model: getAiTextModel_(getAiProvider_()), responseSchema: RPT_TOPIC_RESPONSE_SCHEMA });
     const obj = safeJsonParse_(raw);
     const picked = String(obj.topic || "").trim();
     if (isReportTopicOption_(picked, options)) {
@@ -1084,7 +1106,7 @@ Rules:
 `.trim();
 
   try {
-    var raw = aiGenerateJson_(prompt, { model: getAiTextModel_(getAiProvider_()) });
+    var raw = aiGenerateJson_(prompt, { model: getAiTextModel_(getAiProvider_()), responseSchema: RPT_SUMMARY_RESPONSE_SCHEMA });
     var obj = safeJsonParse_(raw);
     if (!obj) throw new Error("parse failed");
 
