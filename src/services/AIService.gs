@@ -10,7 +10,7 @@
 
 const AI_PROVIDER_DEFAULT = "gemini";
 const AI_DEFAULT_MAX_OUTPUT_TOKENS = 600;
-const GEMINI_DEFAULT_MODEL = "gemini-2.0-flash";
+const GEMINI_DEFAULT_MODEL = "gemini-2.5-flash";
 const OPENAI_DEFAULT_MODEL = "gpt-4o-mini";
 
 
