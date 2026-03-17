@@ -53,6 +53,37 @@ function getAiMaxOutputTokens_(requested) {
   return Math.max(1, Math.round(value));
 }
 
+/**
+ * Deep-clone a JSON schema adding additionalProperties:false to all objects
+ * and ensuring all properties are listed in required.
+ * Required by OpenAI strict mode for structured outputs.
+ */
+function openai_strictifySchema_(schema) {
+  if (!schema || typeof schema !== "object") return schema;
+  var out = {};
+  for (var k in schema) {
+    if (!schema.hasOwnProperty(k)) continue;
+    if (k === "items") {
+      out.items = openai_strictifySchema_(schema.items);
+    } else if (k === "properties") {
+      var props = {};
+      for (var pk in schema.properties) {
+        if (!schema.properties.hasOwnProperty(pk)) continue;
+        props[pk] = openai_strictifySchema_(schema.properties[pk]);
+      }
+      out.properties = props;
+    } else {
+      out[k] = schema[k];
+    }
+  }
+  if (out.type === "object" && out.properties) {
+    out.additionalProperties = false;
+    // strict mode requires all properties in required
+    out.required = Object.keys(out.properties);
+  }
+  return out;
+}
+
 /* =========================
  * Gemini helpers
  * ========================= */
@@ -98,17 +129,37 @@ function geminiGenerateText_(prompt, opts) {
   if (!payload.generationConfig.responseMimeType) delete payload.generationConfig.responseMimeType;
   if (!payload.generationConfig.responseSchema) delete payload.generationConfig.responseSchema;
 
+  const apiKey = getGeminiApiKey_();
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
   const res = UrlFetchApp.fetch(url, {
     method: "post",
     contentType: "application/json",
-    headers: { "x-goog-api-key": getGeminiApiKey_() },
+    headers: { "x-goog-api-key": apiKey },
     payload: JSON.stringify(payload),
     muteHttpExceptions: true
   });
 
   const code = res.getResponseCode();
   const body = res.getContentText();
+
+  // If schema caused a 400, retry without schema (model may not support it)
+  if (code === 400 && payload.generationConfig.responseSchema) {
+    Logger.log("Gemini 400 with responseSchema — retrying without schema for model: " + model);
+    delete payload.generationConfig.responseSchema;
+    const res2 = UrlFetchApp.fetch(url, {
+      method: "post",
+      contentType: "application/json",
+      headers: { "x-goog-api-key": apiKey },
+      payload: JSON.stringify(payload),
+      muteHttpExceptions: true
+    });
+    const code2 = res2.getResponseCode();
+    const body2 = res2.getContentText();
+    if (code2 >= 300) throw new Error(`Gemini error ${code2}: ${body2}`);
+    const json2 = JSON.parse(body2);
+    return json2?.candidates?.[0]?.content?.parts?.map(p => p.text).join("") || "";
+  }
+
   if (code >= 300) throw new Error(`Gemini error ${code}: ${body}`);
 
   const json = JSON.parse(body);
@@ -134,7 +185,7 @@ function openaiGenerateText_(prompt, opts) {
   const model = getAiModel_("openai", opts.model);
   const responseFormat = (opts.responseMimeType === "application/json")
     ? (opts.responseSchema
-        ? { type: "json_schema", json_schema: { name: "response", schema: opts.responseSchema, strict: true } }
+        ? { type: "json_schema", json_schema: { name: "response", schema: openai_strictifySchema_(opts.responseSchema), strict: true } }
         : { type: "json_object" })
     : undefined;
 
@@ -278,7 +329,7 @@ function aiGenerateJsonBatchGemini_(prompts, opts, temperature, maxOutputTokens)
     });
   }
 
-  return responses.map(function (res, idx) {
+  var results = responses.map(function (res, idx) {
     if (res && res.__error) {
       return { ok: false, text: null, error: String(res.__error.message || res.__error) };
     }
@@ -298,13 +349,52 @@ function aiGenerateJsonBatchGemini_(prompts, opts, temperature, maxOutputTokens)
       return { ok: false, text: null, error: "Parse error: " + String(parseErr.message || parseErr) };
     }
   });
+
+  // If all failed with 400 and schema was used, retry entire batch without schema
+  if (genConfig.responseSchema && results.length > 0 && results.every(function (r) {
+    return !r.ok && r.error && r.error.indexOf("400") !== -1;
+  })) {
+    Logger.log("Gemini batch: all 400 with schema — retrying without schema for model: " + model);
+    delete genConfig.responseSchema;
+    var retryRequests = prompts.map(function (prompt) {
+      return {
+        url: url, method: "post", contentType: "application/json",
+        headers: { "x-goog-api-key": apiKey },
+        payload: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: String(prompt || "") }] }],
+          generationConfig: genConfig
+        }),
+        muteHttpExceptions: true
+      };
+    });
+    var retryResponses;
+    try { retryResponses = UrlFetchApp.fetchAll(retryRequests); }
+    catch (e) { return results; }  // give up, return original errors
+    return retryResponses.map(function (res) {
+      try {
+        var code = res.getResponseCode();
+        var body = res.getContentText();
+        if (code >= 300) return { ok: false, text: null, error: "Gemini error " + code + ": " + body.slice(0, 300) };
+        var json = JSON.parse(body);
+        var text = (json.candidates && json.candidates[0] && json.candidates[0].content &&
+          json.candidates[0].content.parts)
+          ? json.candidates[0].content.parts.map(function (p) { return p.text; }).join("")
+          : "";
+        return { ok: true, text: text, error: null };
+      } catch (parseErr) {
+        return { ok: false, text: null, error: "Parse error: " + String(parseErr.message || parseErr) };
+      }
+    });
+  }
+
+  return results;
 }
 
 function aiGenerateJsonBatchOpenAI_(prompts, opts, temperature, maxOutputTokens) {
   var model = getAiModel_("openai", opts.model);
   var apiKey = getOpenAiApiKey_();
   var responseFormat = opts.responseSchema
-    ? { type: "json_schema", json_schema: { name: "response", schema: opts.responseSchema, strict: true } }
+    ? { type: "json_schema", json_schema: { name: "response", schema: openai_strictifySchema_(opts.responseSchema), strict: true } }
     : { type: "json_object" };
 
   var requests = prompts.map(function (prompt) {

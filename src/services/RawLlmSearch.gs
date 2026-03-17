@@ -99,7 +99,6 @@ const RAW_LLM_CARD_RESPONSE_SCHEMA = {
   properties: {
     final_score: { type: "number" },
     publish_recommendation: { type: "string" },
-    recommendation: { type: "string" },
     article_type: { type: "string" },
     summary: { type: "string" },
     score_reasons: {
@@ -107,7 +106,7 @@ const RAW_LLM_CARD_RESPONSE_SCHEMA = {
       items: { type: "string" }
     }
   },
-  required: ["final_score", "article_type", "summary", "score_reasons"]
+  required: ["final_score", "publish_recommendation", "article_type", "summary", "score_reasons"]
 };
 
 function raw_normalizePublishRecommendation_(value) {
