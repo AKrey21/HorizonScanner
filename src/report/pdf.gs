@@ -25,6 +25,17 @@
  * - HtmlService PDF conversion is not a full browser; some modern CSS may not render 1:1.
  *********************************/
 
+const PDF_AI_READER_RESPONSE_SCHEMA = {
+  type: "object",
+  properties: {
+    title:     { type: "string" },
+    author:    { type: "string" },
+    date:      { type: "string" },
+    body_html: { type: "string" }
+  },
+  required: ["title", "author", "date", "body_html"]
+};
+
 // ✅ Put a Drive folder to store PDFs (recommended)
 const PDF_FOLDER_ID = "PASTE_PDF_FOLDER_ID_HERE"; // optional
 
@@ -319,8 +330,10 @@ function pdf_renderAiReaderHtml_(rawHtml, baseUrl, meta, opts) {
     '--- RAW TEXT ---\n' + textForAi;
 
   var jsonText = aiGenerateJson_(prompt, {
+    model: getAiModel_(getAiProvider_(), null),
     temperature: 0.1,
-    maxOutputTokens: 4000
+    maxOutputTokens: 4000,
+    responseSchema: PDF_AI_READER_RESPONSE_SCHEMA
   });
 
   var parsed = safeParseJsonObject_(jsonText);

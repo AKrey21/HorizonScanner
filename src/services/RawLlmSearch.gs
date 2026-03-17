@@ -326,7 +326,7 @@ function ui_runRawArticlesLlmRank_v2(payload) {
         // --- Fire all LLM requests in parallel ---
         let batchResults;
         try {
-          batchResults = aiGenerateJsonBatch_(batchPrompts, { maxOutputTokens: 1200, responseSchema: RAW_LLM_CARD_RESPONSE_SCHEMA });
+          batchResults = aiGenerateJsonBatch_(batchPrompts, { model: getAiModel_(getAiProvider_(), null), maxOutputTokens: 1200, responseSchema: RAW_LLM_CARD_RESPONSE_SCHEMA });
         } catch (err) {
           errors.push(`[${currentSector}] Parallel batch scoring failed: ${String(err?.message || err)}`);
           batchResults = batchPrompts.map(() => ({ ok: false, text: null, error: String(err?.message || err) }));
@@ -367,7 +367,7 @@ function ui_runRawArticlesLlmRank_v2(payload) {
         if (retryPrompts.length > 0) {
           let retryResults;
           try {
-            retryResults = aiGenerateJsonBatch_(retryPrompts, { maxOutputTokens: 1200, responseSchema: RAW_LLM_CARD_RESPONSE_SCHEMA });
+            retryResults = aiGenerateJsonBatch_(retryPrompts, { model: getAiModel_(getAiProvider_(), null), maxOutputTokens: 1200, responseSchema: RAW_LLM_CARD_RESPONSE_SCHEMA });
           } catch (err) {
             errors.push(`[${currentSector}] Parallel retry scoring failed: ${String(err?.message || err)}`);
             retryResults = retryPrompts.map(() => ({ ok: false, text: null, error: String(err?.message || err) }));
@@ -556,6 +556,7 @@ function ui_runRawArticleLlmThoughts_v1(payload) {
     let article = raw_buildLlmArticle_(row, effectiveFetchText);
     let llmPrompt = raw_buildLlmPrompt_(prompt, article);
     let responseText = aiGenerateJson_(llmPrompt, {
+      model: getAiModel_(getAiProvider_(), null),
       maxOutputTokens: 1200,
       responseSchema: RAW_LLM_CARD_RESPONSE_SCHEMA
     });
@@ -573,6 +574,7 @@ function ui_runRawArticleLlmThoughts_v1(payload) {
       article = raw_buildLlmArticle_(row, effectiveFetchText);
       llmPrompt = raw_buildLlmPrompt_(prompt, article);
       responseText = aiGenerateJson_(llmPrompt, {
+        model: getAiModel_(getAiProvider_(), null),
         maxOutputTokens: 1200,
         responseSchema: RAW_LLM_CARD_RESPONSE_SCHEMA
       });
