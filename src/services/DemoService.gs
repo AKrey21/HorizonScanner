@@ -172,8 +172,8 @@ function demo_getFixtures_() {
       theme: "Regional Workforce Integration",
       poi: "Cross-Border Talent Mobility",
       keywords: "mutual recognition, professional qualifications, Malaysia, ASEAN",
-      llmScore: 72,
-      llmRecommendation: "publish",
+      llmScore: 63,
+      llmRecommendation: "maybe",
       llmSummary: "Singapore and Malaysia have signed a mutual recognition agreement covering engineering, architecture, and accounting qualifications. The MRA is expected to facilitate cross-border professional mobility and support both countries' efforts to address skills shortages in technical fields.",
       llmReasons: "Bilateral workforce agreement | Affects professional mobility | Addresses skills shortages | Regional integration signal"
     },
@@ -280,6 +280,127 @@ function demo_getFixtures_() {
       llmRecommendation: "skip",
       llmSummary: "US-China tensions are reshaping semiconductor talent flows, with engineers increasingly relocating to Singapore, Japan, and South Korea. Singapore has seen a 25% rise in chip-related EP applications, though overall numbers remain modest.",
       llmReasons: "Geopolitical talent flow shift | Singapore-specific data point (25% rise) | Niche sector relevance | Background context rather than actionable policy"
+    },
+
+    // --- Additional maybe articles (16-18) ---
+    {
+      title: "Japan raises mandatory retirement age to 70, employers scramble to adapt",
+      link: "https://asia.nikkei.com/economy/japan-retirement-age-70-employer-adaptation-2026",
+      date: d(4),
+      source: "Nikkei Asia",
+      theme: "Ageing Workforce",
+      poi: "Retirement & Re-employment",
+      keywords: "retirement age, Japan, ageing workforce, elderly employment",
+      llmScore: 62,
+      llmRecommendation: "maybe",
+      llmSummary: "Japan has legislated a mandatory retirement age increase to 70, requiring employers to offer continued employment options. Early implementation data shows 40% of firms opting for contract-based re-employment rather than extending permanent positions.",
+      llmReasons: "(i) International learning from Japan's ageing policy | Comparable demographic challenge | Implementation data available | Moderate transferability to Singapore"
+    },
+    {
+      title: "ILO report: Global youth unemployment falls but quality of jobs remains a concern",
+      link: "https://www.ilo.org/global/about-the-ilo/newsroom/news/2026/youth-unemployment-quality-jobs",
+      date: d(5),
+      source: "ILO",
+      theme: "Labour Market Trends",
+      poi: "Youth Employment",
+      keywords: "youth unemployment, ILO, job quality, global trends",
+      llmScore: 58,
+      llmRecommendation: "maybe",
+      llmSummary: "The ILO's 2026 Global Employment Trends for Youth report shows a decline in youth unemployment to 12.6% globally, but highlights persistent issues with informal work, underemployment, and skills mismatch across developing economies.",
+      llmReasons: "(iv) Research findings from ILO | Global benchmarking data | Job quality dimension | Moderate Singapore relevance"
+    },
+    {
+      title: "South Korea mandates salary transparency in all job postings from 2027",
+      link: "https://www.scmp.com/news/asia/east-asia/south-korea-salary-transparency-job-postings-2027",
+      date: d(6),
+      source: "South China Morning Post",
+      theme: "Employment Standards",
+      poi: "Wage Transparency",
+      keywords: "salary transparency, South Korea, job postings, pay equity",
+      llmScore: 60,
+      llmRecommendation: "maybe",
+      llmSummary: "South Korea will require all job postings to include salary ranges from January 2027, following similar moves in the EU and several US states. The legislation aims to address gender pay gaps and improve labour market efficiency.",
+      llmReasons: "(i) International policy precedent | Pay transparency trend | Gender pay gap relevance | Informational for Singapore policy consideration"
+    },
+
+    // --- Additional skip articles (19-24) ---
+    {
+      title: "OpenAI launches enterprise workforce planning tool powered by GPT-5",
+      link: "https://www.reuters.com/technology/openai-enterprise-workforce-planning-gpt5-2026",
+      date: d(2),
+      source: "Reuters",
+      theme: "Technology & Future of Work",
+      poi: "AI Tools",
+      keywords: "OpenAI, GPT-5, workforce planning, enterprise AI",
+      llmScore: 35,
+      llmRecommendation: "skip",
+      llmSummary: "OpenAI has launched a GPT-5-powered workforce planning tool for enterprises, offering headcount forecasting and skills gap analysis. The product competes with existing HR analytics platforms from Workday and SAP.",
+      llmReasons: "Product announcement rather than policy | No workforce/workplace policy implications | Commercial AI tool launch | Low relevance to MOM mandate"
+    },
+    {
+      title: "Australian mining sector faces worker shortage as green transition accelerates",
+      link: "https://www.bloomberg.com/news/australia-mining-worker-shortage-green-transition-2026",
+      date: d(3),
+      source: "Bloomberg",
+      theme: "Labour Market Trends",
+      poi: "Sector-Specific Shortages",
+      keywords: "mining, Australia, worker shortage, green transition",
+      llmScore: 32,
+      llmRecommendation: "skip",
+      llmSummary: "Australia's mining sector faces a shortage of 25,000 workers as experienced miners transition to renewable energy projects. The competition for skilled tradespeople is driving up wages in remote regions.",
+      llmReasons: "Sector-specific and geographically distant | Limited transferability to Singapore context | No policy innovation to learn from | Low relevance"
+    },
+    {
+      title: "LinkedIn data shows remote job postings plateau globally after three-year surge",
+      link: "https://www.cnbc.com/2026/03/linkedin-remote-job-postings-plateau-global",
+      date: d(4),
+      source: "CNBC",
+      theme: "Workplace Flexibility",
+      poi: "Remote Work Trends",
+      keywords: "remote work, LinkedIn, job postings, plateau",
+      llmScore: 28,
+      llmRecommendation: "skip",
+      llmSummary: "LinkedIn data shows that remote job postings have stabilised at around 20% of all listings globally, ending a three-year growth trend. Hybrid arrangements now dominate at 35% of postings.",
+      llmReasons: "Data point only, no policy angle | Global aggregate with no Singapore specifics | Well-established trend | Low actionability"
+    },
+    {
+      title: "UK gig economy tribunal ruling narrows scope of worker classification protections",
+      link: "https://www.theguardian.com/business/2026/uk-gig-economy-tribunal-worker-classification",
+      date: d(5),
+      source: "The Guardian",
+      theme: "Gig Economy & Platform Work",
+      poi: "Worker Classification",
+      keywords: "gig economy, UK, tribunal, worker classification, employment status",
+      llmScore: 38,
+      llmRecommendation: "skip",
+      llmSummary: "A UK Employment Tribunal has ruled that a subset of gig workers for a cleaning platform are independent contractors rather than workers, narrowing previous protections. The decision contrasts with the broader trend toward stronger gig worker rights.",
+      llmReasons: "UK-specific legal ruling | Limited direct applicability | Singapore has its own platform workers legislation | Niche jurisdictional interest only"
+    },
+    {
+      title: "Workplace dress codes evolve as Gen Z preferences reshape corporate culture surveys show",
+      link: "https://www.todayonline.com/commentary/workplace-dress-codes-gen-z-corporate-culture-2026",
+      date: d(5),
+      source: "TODAY",
+      theme: "Workplace Culture",
+      poi: "Generational Workplace Trends",
+      keywords: "dress code, Gen Z, corporate culture, workplace norms",
+      llmScore: 22,
+      llmRecommendation: "skip",
+      llmSummary: "A survey of 500 Singapore employers finds 62% have relaxed dress codes in the past two years, driven by Gen Z workforce preferences and hybrid work norms. HR consultants note the shift reflects broader changes in workplace culture expectations.",
+      llmReasons: "Soft culture topic | No policy or regulatory angle | Generic lifestyle/trend piece | Very low relevance to MOM mandate"
+    },
+    {
+      title: "India's IT sector adds 180,000 jobs in FY2026 as outsourcing demand recovers",
+      link: "https://www.livemint.com/technology/india-it-sector-180000-jobs-fy2026-outsourcing-recovery",
+      date: d(6),
+      source: "Mint",
+      theme: "Labour Market Trends",
+      poi: "Global Tech Employment",
+      keywords: "India, IT sector, jobs, outsourcing, recovery",
+      llmScore: 25,
+      llmRecommendation: "skip",
+      llmSummary: "India's IT services sector added 180,000 net new jobs in FY2026, marking a recovery from the previous year's slowdown. The rebound is driven by AI implementation projects and cloud migration demand from Western clients.",
+      llmReasons: "India-specific labour market data | No direct Singapore policy relevance | Background context only | Low actionability for MOM"
     }
   ];
 }
