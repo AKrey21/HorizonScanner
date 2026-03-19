@@ -2917,63 +2917,70 @@
     raw_importRss("daily");
   }
 
-  /* ── Demo mode: simulated fresh search with pre-baked data ── */
+  /* ── Demo mode: simulated fresh search using existing sheet data ── */
   function raw_freshSearchDemo_() {
     raw_setBusyUI(true);
+    raw_notice("busy", "⏳ Starting fresh search…");
+    R("raw-lastRefresh").textContent = "Fresh search…";
 
-    var demoPhases = [
-      { msg: "⏳ Fresh search step 1/3…\nClearing Raw Articles + LLM cache.", label: "Fresh search step 1/3…", delay: 1200 },
-      { msg: "⏳ Fresh search step 2/3…\nImporting RSS from the last 7 days.", label: "Fresh search step 2/3…", delay: 800 },
-      { msg: "⏳ Fresh search step 2/3…\nFetching feeds… (12 feeds loaded)", label: "Fresh search step 2/3…", delay: 1500 },
-      { msg: "⏳ Fresh search step 2/3…\nEnriching borderline articles…", label: "Fresh search step 2/3…", delay: 1200 },
-      { msg: "⏳ Fresh search step 2/3…\nWriting articles to sheet…", label: "Fresh search step 2/3…", delay: 1000 },
-      { msg: "⏳ Fresh search step 2/3…\nAI pre-filter scanning for relevance…", label: "Fresh search step 2/3…", delay: 1500 },
-      // step 3 — simulated LLM scoring passes
-      { msg: "⏳ Fresh search step 3/3…\nAI scoring in progress.\nScored: 0 / 24", label: "Fresh search step 3/3… pass 1", delay: 1500 },
-      { msg: "⏳ Fresh search step 3/3…\nAI scoring in progress.\nScored: 8 / 24", label: "Fresh search step 3/3… pass 2", delay: 1500 },
-      { msg: "⏳ Fresh search step 3/3…\nAI scoring in progress.\nScored: 16 / 24", label: "Fresh search step 3/3… pass 3", delay: 1200 },
-      { msg: "⏳ Fresh search step 3/3…\nAI scoring in progress.\nScored: 24 / 24", label: "Fresh search step 3/3… pass 4", delay: 800 }
-    ];
+    // Start real progress polling — backend fires ingest_setProgress_() phases
+    rawState.ingestStartTs = Date.now();
+    rawState.ingestPolling = true;
+    setTimeout(raw_pollIngestProgress_, 600);
 
-    var phaseIdx = 0;
+    // Call backend — it reads existing data, clears, animates progress, writes back
+    raw_runRpc(
+      "Demo: fresh search",
+      function(gs) { return gs.ui_loadDemoFixtures_v1(); },
+      function(res) {
+        rawState.ingestPolling = false;
+        if (!res || !res.ok) {
+          raw_setBusyUI(false);
+          raw_notice("err", "❌ Demo load failed:\n" + (res?.message || JSON.stringify(res)));
+          return;
+        }
 
-    function nextPhase() {
-      if (phaseIdx < demoPhases.length) {
-        var p = demoPhases[phaseIdx++];
-        raw_notice("busy", p.msg);
-        R("raw-lastRefresh").textContent = p.label;
-        setTimeout(nextPhase, p.delay);
-        return;
-      }
-      // All phases shown — now load real fixture data into the sheet
-      raw_runRpc(
-        "Demo: loading fixture data",
-        function(gs) { return gs.ui_loadDemoFixtures_v1(); },
-        function(res) {
-          if (!res || !res.ok) {
-            raw_setBusyUI(false);
-            raw_notice("err", "❌ Demo fixture load failed:\n" + (res?.message || JSON.stringify(res)));
+        // Simulate LLM scoring step (step 3/3) client-side
+        var total = res.fixtureCount || 0;
+        var scoringPhases = [];
+        var batchSize = Math.max(1, Math.ceil(total / 3));
+        for (var i = 0; i < total; i += batchSize) {
+          var scored = Math.min(i + batchSize, total);
+          scoringPhases.push(scored);
+        }
+
+        var scoreIdx = 0;
+        function nextScoringPhase() {
+          if (scoreIdx < scoringPhases.length) {
+            var scored = scoringPhases[scoreIdx++];
+            raw_notice("busy", "⏳ Fresh search step 3/3…\nAI scoring in progress.\nScored: " + scored + " / " + total);
+            R("raw-lastRefresh").textContent = "AI scoring… " + scored + "/" + total;
+            setTimeout(nextScoringPhase, 1200);
             return;
           }
+          // Done
           raw_setBusyUI(false);
           raw_notice("ok",
             "✅ Fresh search complete.\n\n" +
-            "Imported: " + res.fixtureCount + "\n" +
-            "AI scored: " + res.fixtureCount + " / " + res.fixtureCount + "\n" +
+            "Imported: " + total + "\n" +
+            "AI scored: " + total + " / " + total + "\n" +
             "AI recommended: " + res.recommended
           );
           R("raw-lastRefresh").textContent = "Fresh search done @ " + new Date().toLocaleTimeString();
           raw_bootstrap();
-        },
-        function(err) {
-          raw_setBusyUI(false);
-          raw_notice("err", "❌ Demo fixture load error:\n" + (err?.message || String(err)));
-        },
-        { warnAfterMs: 15000, hardTimeoutMs: 30000 }
-      );
-    }
+        }
 
-    nextPhase();
+        raw_notice("busy", "⏳ Fresh search step 3/3…\nAI scoring in progress.\nScored: 0 / " + total);
+        R("raw-lastRefresh").textContent = "AI scoring… 0/" + total;
+        setTimeout(nextScoringPhase, 1200);
+      },
+      function(err) {
+        rawState.ingestPolling = false;
+        raw_setBusyUI(false);
+        raw_notice("err", "❌ Demo load error:\n" + (err?.message || String(err)));
+      },
+      { warnAfterMs: 20000, hardTimeoutMs: 45000 }
+    );
   }
 
   function raw_freshSearch(){
