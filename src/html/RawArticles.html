@@ -345,6 +345,7 @@
       overflow:hidden; /* switched by JS depending on Fit screen */
       background: rgba(11,24,50,.9);
       box-shadow: var(--fs-shadow-soft);
+      position:relative;
     }
 
     .cards{
@@ -533,6 +534,105 @@
       color:var(--fs-muted);
       font-size:12px;
       display:none;
+    }
+
+    /* ===== Demo hero (welcome screen before first search) ===== */
+    .demo-hero{
+      position:absolute; inset:0; z-index:10;
+      display:flex; flex-direction:column; align-items:center; justify-content:center;
+      gap:18px; text-align:center;
+      background: radial-gradient(ellipse at center, rgba(255,115,0,0.05) 0%, transparent 65%);
+    }
+    .demo-hero-icon{
+      width:90px; height:90px; position:relative;
+    }
+    .demo-ring{
+      position:absolute; inset:0; border-radius:50%;
+      border:2px solid var(--fs-accent); opacity:0;
+      animation: demo-pulse 2.5s ease-out infinite;
+    }
+    .demo-ring-1{ animation-delay:0s; }
+    .demo-ring-2{ animation-delay:0.8s; }
+    .demo-ring-3{ animation-delay:1.6s; }
+    .demo-hero-dot{
+      position:absolute; top:50%; left:50%;
+      width:14px; height:14px; margin:-7px;
+      border-radius:50%; background:var(--fs-accent);
+      box-shadow:0 0 16px rgba(255,115,0,0.6);
+    }
+    .demo-hero h2{
+      font-size:22px; font-weight:700; color:var(--fs-text); margin:0;
+    }
+    .demo-hero p{
+      font-size:13px; color:var(--fs-muted); margin:0; max-width:340px; line-height:1.5;
+    }
+
+    /* ===== Demo loading overlay ===== */
+    .demo-overlay{
+      position:absolute; inset:0; z-index:20;
+      display:flex; flex-direction:column; align-items:center; justify-content:center;
+      gap:18px; background:rgba(7,19,38,0.96); border-radius:14px;
+      opacity:0; pointer-events:none; transition:opacity .35s ease;
+    }
+    .demo-overlay.active{ opacity:1; pointer-events:auto; }
+    .demo-sweep{
+      width:90px; height:90px; border-radius:50%; position:relative;
+      background: conic-gradient(from 0deg, transparent 0%, var(--fs-accent) 20%, transparent 28%);
+      animation: sweep 1.4s linear infinite;
+      mask-image: radial-gradient(circle, transparent 30%, black 31%);
+      -webkit-mask-image: radial-gradient(circle, transparent 30%, black 31%);
+    }
+    .demo-sweep::after{
+      content:''; position:absolute; top:50%; left:50%;
+      width:10px; height:10px; margin:-5px;
+      border-radius:50%; background:var(--fs-accent);
+      box-shadow:0 0 10px rgba(255,115,0,0.5);
+    }
+    .demo-phase-label{
+      font-size:18px; font-weight:700; color:var(--fs-text);
+      transition: opacity .25s;
+    }
+    .demo-phase-detail{
+      font-size:12px; color:var(--fs-muted); min-height:16px;
+    }
+    .demo-progress{
+      width:min(75%, 360px); height:5px;
+      background:var(--fs-surface-2); border-radius:3px; overflow:hidden;
+    }
+    .demo-progress-bar{
+      height:100%; background: linear-gradient(90deg, var(--fs-accent), #ffaa44);
+      border-radius:3px; transition:width .7s ease; width:0;
+    }
+    .demo-phase-dots{
+      display:flex; gap:14px; align-items:center;
+    }
+    .demo-phase-dot{
+      width:8px; height:8px; border-radius:50%;
+      background:var(--fs-border); transition:background .3s, transform .3s, box-shadow .3s;
+    }
+    .demo-phase-dot.done{ background:var(--fs-accent); }
+    .demo-phase-dot.active{
+      background:var(--fs-accent); transform:scale(1.5);
+      box-shadow:0 0 10px rgba(255,115,0,0.5);
+    }
+    .demo-elapsed{
+      font-size:11px; color:var(--fs-muted-weak); font-variant-numeric:tabular-nums;
+    }
+
+    /* ===== Card reveal animation ===== */
+    @keyframes demo-pulse{
+      0%,100%{ transform:scale(0.5); opacity:0; }
+      50%{ transform:scale(1); opacity:0.6; }
+    }
+    @keyframes sweep{ to{ transform:rotate(360deg); } }
+    @keyframes card-reveal{
+      from{ opacity:0; transform:translateY(28px) scale(0.97); }
+      to{ opacity:1; transform:translateY(0) scale(1); }
+    }
+    #raw-cards.revealing .card{
+      opacity:0;
+      animation: card-reveal .5s ease forwards;
+      animation-delay: calc(var(--i, 0) * 0.07s);
     }
 
     /* .meta removed — info now in top bar pills and pager */
@@ -1263,6 +1363,26 @@
       <div class="topic-tabs" id="raw-topicTabs"></div>
 
       <div class="wrap" id="raw-wrap">
+        <!-- Demo hero: shown before first search in demo mode -->
+        <div class="demo-hero" id="raw-demoHero" style="display:none;">
+          <div class="demo-hero-icon">
+            <div class="demo-ring demo-ring-1"></div>
+            <div class="demo-ring demo-ring-2"></div>
+            <div class="demo-ring demo-ring-3"></div>
+            <div class="demo-hero-dot"></div>
+          </div>
+          <h2>Horizon Scanner</h2>
+          <p>Click <strong>Fresh Search</strong> from the Actions menu to scan for the latest policy intelligence.</p>
+        </div>
+        <!-- Demo loading overlay -->
+        <div class="demo-overlay" id="raw-demoOverlay">
+          <div class="demo-sweep"></div>
+          <div class="demo-phase-label" id="raw-demoPhaseLabel">Initializing...</div>
+          <div class="demo-phase-detail" id="raw-demoPhaseDetail"></div>
+          <div class="demo-progress"><div class="demo-progress-bar" id="raw-demoProgressBar"></div></div>
+          <div class="demo-phase-dots" id="raw-demoPhaseDots"></div>
+          <div class="demo-elapsed" id="raw-demoElapsed">0s</div>
+        </div>
         <div class="cards" id="raw-cards"></div>
         <div class="empty" id="raw-empty">No results. Try clearing some filters.</div>
       </div>
@@ -1367,6 +1487,9 @@
     linkOverrides: {},  // articleId → user-supplied URL override
     reportBusy: false,
     demoMode: false,
+    demoSearchDone: false,
+    _revealAfterRender: false,
+    _demoPhaseUpdater: null,
 
     rowH: 56 // used for Fit screen estimate; refined after render
   };
@@ -2066,6 +2189,18 @@
         raw_fillDatalist("raw-kwList",     res.facets?.keywords || []);
 
         raw_renderAllChips();
+
+        // Demo mode: show hero instead of cards on initial load
+        var hero = R("raw-demoHero");
+        if (rawState.demoMode && !rawState.demoSearchDone) {
+          hero.style.display = "";
+          R("raw-cards").style.display = "none";
+          R("raw-empty").style.display = "none";
+        } else {
+          hero.style.display = "none";
+          R("raw-cards").style.display = "";
+        }
+
         raw_apply(true);
         if (R("raw-llmPrompt") && !String(R("raw-llmPrompt").value || "").trim()) {
           R("raw-llmPrompt").value = RAW_LLM_DEFAULT_PROMPT;
@@ -2382,6 +2517,17 @@
     R("raw-cards").innerHTML = cards;
     const firstCard = R("raw-cards")?.querySelector(".card");
     if (firstCard && firstCard.offsetHeight) rawState.rowH = firstCard.offsetHeight;
+
+    // Card reveal animation for demo mode
+    if (rawState._revealAfterRender) {
+      rawState._revealAfterRender = false;
+      var allCards = R("raw-cards").querySelectorAll(".card");
+      for (var ci = 0; ci < allCards.length; ci++) {
+        allCards[ci].style.setProperty("--i", ci);
+      }
+      R("raw-cards").classList.add("revealing");
+      setTimeout(function(){ R("raw-cards").classList.remove("revealing"); }, 1500);
+    }
 
     raw_updateSelectionSummary();
     raw_noticeClear();
@@ -2917,70 +3063,137 @@
     raw_importRss("daily");
   }
 
-  /* ── Demo mode: simulated fresh search using existing sheet data ── */
+  /* ── Demo mode: dramatic simulated fresh search using existing sheet data ── */
+  var DEMO_PHASES_ = [
+    { key:"init",       label:"Loading feeds & rules" },
+    { key:"feeds",      label:"Fetching RSS feeds" },
+    { key:"feeds_done", label:"Processing articles" },
+    { key:"enrich",     label:"Enriching content" },
+    { key:"write",      label:"Writing to database" },
+    { key:"llm_filter", label:"AI relevance filter" },
+    { key:"scoring",    label:"AI scoring articles" }
+  ];
+
   function raw_freshSearchDemo_() {
     raw_setBusyUI(true);
-    raw_notice("busy", "⏳ Starting fresh search…");
-    R("raw-lastRefresh").textContent = "Fresh search…";
 
-    // Start real progress polling — backend fires ingest_setProgress_() phases
-    rawState.ingestStartTs = Date.now();
+    // Hide hero, show overlay
+    R("raw-demoHero").style.display = "none";
+    R("raw-cards").style.display = "none";
+    var overlay = R("raw-demoOverlay");
+    overlay.classList.add("active");
+
+    // Build phase dots
+    var dotsHtml = DEMO_PHASES_.map(function(p) {
+      return '<div class="demo-phase-dot" data-phase="' + p.key + '"></div>';
+    }).join("");
+    R("raw-demoPhaseDots").innerHTML = dotsHtml;
+
+    // Elapsed timer
+    var startTs = Date.now();
+    var elapsedInterval = setInterval(function() {
+      R("raw-demoElapsed").textContent = Math.round((Date.now() - startTs) / 1000) + "s";
+    }, 500);
+
+    // Phase update helper
+    function setDemoPhase(phaseKey, detail) {
+      var phaseIndex = -1;
+      for (var pi = 0; pi < DEMO_PHASES_.length; pi++) {
+        if (DEMO_PHASES_[pi].key === phaseKey) { phaseIndex = pi; break; }
+      }
+      if (phaseIndex < 0) phaseIndex = 0;
+      R("raw-demoPhaseLabel").textContent = DEMO_PHASES_[phaseIndex].label;
+      R("raw-demoPhaseDetail").textContent = detail || "";
+      R("raw-demoProgressBar").style.width = Math.round(((phaseIndex + 1) / DEMO_PHASES_.length) * 100) + "%";
+      var dots = R("raw-demoPhaseDots").children;
+      for (var di = 0; di < dots.length; di++) {
+        dots[di].classList.toggle("done", di < phaseIndex);
+        dots[di].classList.toggle("active", di === phaseIndex);
+      }
+    }
+
+    setDemoPhase("init", "");
+
+    // Hook into progress polling so backend phases drive the overlay
+    rawState.ingestStartTs = startTs;
     rawState.ingestPolling = true;
+    rawState._demoPhaseUpdater = setDemoPhase;
     setTimeout(raw_pollIngestProgress_, 600);
 
-    // Call backend — it reads existing data, clears, animates progress, writes back
+    function cleanupOverlay() {
+      clearInterval(elapsedInterval);
+      rawState.ingestPolling = false;
+      rawState._demoPhaseUpdater = null;
+      overlay.classList.remove("active");
+    }
+
+    // Call backend — reads existing data, clears, fires progress phases, writes back
     raw_runRpc(
       "Demo: fresh search",
       function(gs) { return gs.ui_loadDemoFixtures_v1(); },
       function(res) {
         rawState.ingestPolling = false;
         if (!res || !res.ok) {
+          cleanupOverlay();
           raw_setBusyUI(false);
-          raw_notice("err", "❌ Demo load failed:\n" + (res?.message || JSON.stringify(res)));
+          raw_notice("err", "Demo load failed:\n" + (res?.message || JSON.stringify(res)));
           return;
         }
 
-        // Simulate LLM scoring step (step 3/3) client-side
+        // Simulate LLM scoring phases client-side
         var total = res.fixtureCount || 0;
         var scoringPhases = [];
         var batchSize = Math.max(1, Math.ceil(total / 3));
         for (var i = 0; i < total; i += batchSize) {
-          var scored = Math.min(i + batchSize, total);
-          scoringPhases.push(scored);
+          scoringPhases.push(Math.min(i + batchSize, total));
         }
 
         var scoreIdx = 0;
+        setDemoPhase("scoring", "Scored: 0 / " + total);
+
         function nextScoringPhase() {
           if (scoreIdx < scoringPhases.length) {
             var scored = scoringPhases[scoreIdx++];
-            raw_notice("busy", "⏳ Fresh search step 3/3…\nAI scoring in progress.\nScored: " + scored + " / " + total);
-            R("raw-lastRefresh").textContent = "AI scoring… " + scored + "/" + total;
+            setDemoPhase("scoring", "AI scored: " + scored + " / " + total);
             setTimeout(nextScoringPhase, 1200);
             return;
           }
-          // Done
-          raw_setBusyUI(false);
-          raw_notice("ok",
-            "✅ Fresh search complete.\n\n" +
-            "Imported: " + total + "\n" +
-            "AI scored: " + total + " / " + total + "\n" +
-            "AI recommended: " + res.recommended
-          );
-          R("raw-lastRefresh").textContent = "Fresh search done @ " + new Date().toLocaleTimeString();
-          raw_bootstrap();
+
+          // Show completion state briefly
+          R("raw-demoProgressBar").style.width = "100%";
+          R("raw-demoPhaseLabel").textContent = "Search complete";
+          R("raw-demoPhaseDetail").textContent = total + " articles imported, " + (res.recommended || 0) + " AI recommended";
+          var dots = R("raw-demoPhaseDots").children;
+          for (var di = 0; di < dots.length; di++) {
+            dots[di].classList.add("done");
+            dots[di].classList.remove("active");
+          }
+
+          // Pause to show "complete", then reveal cards
+          setTimeout(function() {
+            cleanupOverlay();
+            rawState.demoSearchDone = true;
+            raw_setBusyUI(false);
+            raw_notice("ok", "Fresh search complete. Imported: " + total + ", AI recommended: " + (res.recommended || 0));
+            R("raw-lastRefresh").textContent = "Fresh search done @ " + new Date().toLocaleTimeString();
+            raw_bootstrapWithReveal_();
+          }, 900);
         }
 
-        raw_notice("busy", "⏳ Fresh search step 3/3…\nAI scoring in progress.\nScored: 0 / " + total);
-        R("raw-lastRefresh").textContent = "AI scoring… 0/" + total;
         setTimeout(nextScoringPhase, 1200);
       },
       function(err) {
-        rawState.ingestPolling = false;
+        cleanupOverlay();
         raw_setBusyUI(false);
-        raw_notice("err", "❌ Demo load error:\n" + (err?.message || String(err)));
+        raw_notice("err", "Demo load error:\n" + (err?.message || String(err)));
       },
       { warnAfterMs: 20000, hardTimeoutMs: 45000 }
     );
+  }
+
+  function raw_bootstrapWithReveal_() {
+    rawState._revealAfterRender = true;
+    raw_bootstrap();
   }
 
   function raw_freshSearch(){
@@ -3186,6 +3399,8 @@ AI scoring: ${llm.message || llm.status || "done"}`
         const detail = prog.detail ? `\n${prog.detail}` : "";
         raw_notice("busy", `⏳ ${label}… (${secs}s)${detail}`);
         R("raw-lastRefresh").textContent = `${label}… ${secs}s`;
+        // Drive demo overlay phases from backend progress
+        if (rawState._demoPhaseUpdater) rawState._demoPhaseUpdater(prog.phase, prog.detail || "");
         if (prog.phase !== "done" && prog.phase !== "error") {
           setTimeout(raw_pollIngestProgress_, 1500);
         }
