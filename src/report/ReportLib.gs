@@ -845,7 +845,7 @@ Return STRICT JSON only with:
 {
   "relevance20": "One sentence, 30–40 words, starting with 'This article', stating what it covers with a workforce/manpower lens.",
   "summary80": "One paragraph, 80–90 words, covering what is happening, who is affected, what mechanisms or policies are involved, and the key workforce implications. No bullets.",
-  "boldPhrases": ["1-2 short phrases to bold inside summary80 (must appear verbatim in summary80)"]
+  "boldPhrases": ["1 key sentence from summary80 that captures the central point (must appear verbatim in summary80)"]
 }
 
 Rules:
@@ -877,7 +877,7 @@ Rules:
 
   let relevance20 = String(obj.relevance20 || "").trim();
   let summary80 = String(obj.summary80 || "").trim();
-  const phrases = Array.isArray(obj.boldPhrases) ? obj.boldPhrases.slice(0, 2) : [];
+  const phrases = Array.isArray(obj.boldPhrases) ? obj.boldPhrases.slice(0, 1) : [];
 
   if (!relevance20) relevance20 = fallbackRelevance20_();
   if (!summary80) summary80 = safeTextSnippet_(article.description || article.text || "", 420);
@@ -1094,7 +1094,7 @@ Using the context above as your source, return STRICT JSON only with:
 {
   "relevance20": "One sentence, 30–40 words, starting with 'This article', stating what it covers with a workforce/manpower lens.",
   "summary80": "One paragraph, 80–90 words, covering what is happening, who is affected, what mechanisms or policies are involved, and the key workforce implications. No bullets.",
-  "boldPhrases": ["1-2 short phrases to bold inside summary80 (must appear verbatim in summary80)"]
+  "boldPhrases": ["1 key sentence from summary80 that captures the central point (must appear verbatim in summary80)"]
 }
 
 Rules:
@@ -1115,7 +1115,7 @@ Rules:
     if (!summary80) throw new Error("empty summary");
 
     var summaryHtml = escapeHtml_(summary80);
-    var phrases = Array.isArray(obj.boldPhrases) ? obj.boldPhrases.slice(0, 2) : [];
+    var phrases = Array.isArray(obj.boldPhrases) ? obj.boldPhrases.slice(0, 1) : [];
     phrases.forEach(function(p) {
       var phrase = String(p || "").trim();
       if (!phrase) return;
