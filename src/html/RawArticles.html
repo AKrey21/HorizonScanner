@@ -678,6 +678,22 @@
       flex-wrap:wrap;
       align-items:center;
     }
+    .report-flow-option{
+      display:inline-flex;
+      align-items:center;
+      gap:6px;
+      font-size:12px;
+      color:var(--fs-muted);
+      padding:4px 8px;
+      border:1px solid var(--fs-border);
+      border-radius:999px;
+      background:rgba(255,255,255,.04);
+      user-select:none;
+    }
+    .report-flow-option input{
+      margin:0;
+      accent-color: var(--fs-accent);
+    }
     .report-flow-status{
       font-size:12px;
       color:var(--fs-muted);
@@ -746,15 +762,15 @@
     .report-preview{
       border:1px solid var(--fs-border);
       border-radius:12px;
-      overflow:hidden;
-      min-height:520px;
+      overflow:visible;
       background:#fff;
     }
     .report-preview iframe{
       width:100%;
-      min-height:520px;
+      height:520px;
       border:0;
       background:#fff;
+      display:block;
     }
 
     .llmBadge{
@@ -870,44 +886,49 @@
       border-color: var(--fs-accent);
       box-shadow: 0 0 0 2px rgba(255,115,0,.25), var(--fs-shadow);
     }
-    /* ===== Side detail panel ===== */
+    /* ===== Article detail modal ===== */
+    body.raw-detail-open{
+      overflow:hidden;
+    }
     .detail-panel-layout{
-      display:flex;
-      gap:0;
+      display:block;
       flex:1 1 auto;
       min-height:0;
     }
     .detail-panel-layout > .main{
-      flex:1 1 auto;
       min-width:0;
-      transition: margin-right .25s ease;
     }
-    .detail-panel-layout.panel-open > .main{
-      margin-right: 12px;
+    .detail-modal-overlay{
+      position:fixed;
+      inset:0;
+      z-index:9998;
+      display:none;
+      align-items:center;
+      justify-content:center;
+      padding:24px;
+      background: rgba(4,10,24,.72);
+      backdrop-filter: blur(6px);
+    }
+    .detail-modal-overlay.show{
+      display:flex;
     }
     .detail-panel{
-      position:sticky;
-      top:12px;
-      align-self:flex-start;
-      flex:0 0 380px;
-      width:380px;
-      max-width:90vw;
-      max-height:calc(100vh - 24px);
+      width:min(720px, calc(100vw - 48px));
+      max-height:min(84vh, 860px);
       background: linear-gradient(160deg, #0f2854, #0b1e3f);
       border:1px solid var(--fs-border);
-      border-radius:16px;
-      display:none;
+      border-radius:18px;
+      display:flex;
       flex-direction:column;
       overflow:hidden;
-      box-shadow: 0 24px 50px rgba(1,8,24,.45);
+      box-shadow: 0 28px 64px rgba(1,8,24,.58);
       opacity:0;
-      transform: translateX(20px);
+      transform: translateY(20px) scale(.985);
       transition: opacity .22s ease, transform .22s ease;
     }
-    .detail-panel-layout.panel-open .detail-panel{
-      display:flex;
+    .detail-modal-overlay.show .detail-panel{
       opacity:1;
-      transform: translateX(0);
+      transform: translateY(0) scale(1);
     }
     .dp-header{
       display:flex;
@@ -1140,23 +1161,17 @@
       .card-footer{ flex-wrap:wrap; }
       .card-kws{ max-height:none; }
       .card-actions-top{ justify-content:flex-start; }
-      .detail-panel{
-        flex:0 0 320px;
-        width:320px;
-      }
     }
     @media (max-width: 680px){
-      .detail-panel-layout{
-        flex-direction:column;
-      }
-      .detail-panel-layout.panel-open > .main{
-        margin-right:0;
+      .detail-modal-overlay{
+        padding:12px;
+        align-items:flex-end;
       }
       .detail-panel{
-        flex:0 0 auto;
         width:100%;
         max-width:100%;
-        border-radius:16px 16px 0 0;
+        max-height:min(88vh, 860px);
+        border-radius:18px;
       }
     }
 
@@ -1253,7 +1268,7 @@
   </div>
 
 
-  <!-- Split area: detail-panel-layout wraps content + side panel -->
+  <!-- Main content -->
   <div class="detail-panel-layout" id="raw-panel-layout">
   <div class="main">
     <!-- Collapsible filter drawer -->
@@ -1350,6 +1365,10 @@
             <button class="btn mini" id="raw-selectPageBtn" onclick="raw_selectCurrentPage()">Select page</button>
             <button class="btn mini" id="raw-clearSelectedBtn" onclick="raw_clearSelectedArticles()">Clear</button>
             <button class="btn mini primary" id="raw-generateSelectedBtn" onclick="raw_generateReportFromSelection()">Generate preview</button>
+            <label class="report-flow-option" title="Archive selected articles and PDFs to the Article Repository when downloading the email draft">
+              <input type="checkbox" id="raw-archiveToRepo" checked />
+              <span>Save to repo</span>
+            </label>
             <button class="btn mini" id="raw-downloadSelectedBtn" onclick="raw_downloadEmlFromSelection()">Download .eml</button>
           </div>
           <div class="report-flow-status" id="raw-reportStatus">Pick 3–5 articles, then generate.</div>
@@ -1392,8 +1411,7 @@
         <span id="raw-pageInfo">Page —</span>
         <button class="btn" id="raw-next" onclick="raw_next()">Next ▶</button>
         <select id="raw-pageSize" title="Rows per page" onchange="raw_apply(true)" style="margin-left:8px;">
-          <option value="fit" selected>Fit screen</option>
-          <option value="25">25</option>
+          <option value="25" selected>25</option>
           <option value="50">50</option>
           <option value="100">100</option>
           <option value="200">200</option>
@@ -1410,18 +1428,20 @@
       </details>
     </div>
   </div>
+  </div><!-- /detail-panel-layout -->
 
-  <!-- Side detail panel -->
-  <div class="detail-panel" id="raw-detail-panel">
-    <div class="dp-header">
-      <span class="dp-header-title">Article Details</span>
-      <button class="dp-close" id="raw-panel-close" title="Close panel">&times;</button>
-    </div>
-    <div class="dp-body" id="raw-panel-body">
-      <div class="dp-empty">Click a card to view details here.</div>
+  <!-- Article detail modal -->
+  <div class="detail-modal-overlay" id="raw-detail-overlay" aria-hidden="true">
+    <div class="detail-panel" id="raw-detail-panel" role="dialog" aria-modal="true" aria-labelledby="raw-detail-title">
+      <div class="dp-header">
+        <span class="dp-header-title" id="raw-detail-title">Article Details</span>
+        <button class="dp-close" id="raw-panel-close" title="Close details">&times;</button>
+      </div>
+      <div class="dp-body" id="raw-panel-body">
+        <div class="dp-empty">Click a card to view details here.</div>
+      </div>
     </div>
   </div>
-  </div><!-- /detail-panel-layout -->
 
   <div class="notice" id="raw-notice"></div>
 
@@ -1517,6 +1537,10 @@
   const RAW_LLM_DEFAULT_PROMPT = "Score each article for executive horizon-scanning relevance and set publish_recommendation to publish, maybe, or skip.";
 
   const R = (id) => document.getElementById(id);
+
+  function raw_shouldArchiveToRepo(){
+    return !!R("raw-archiveToRepo")?.checked;
+  }
 
   function raw_notice(type, msg){
     const box = R("raw-notice");
@@ -1644,6 +1668,17 @@
       .replaceAll('"',"&quot;")
       .replaceAll("'","&#039;");
   }
+  function raw_normalizeToUtc(dateStr) {
+    if (!dateStr) return "";
+    const cleaned = String(dateStr).replace(/\s+/g, " ").trim();
+    const ms = Date.parse(cleaned);
+    if (isNaN(ms)) return cleaned;
+    const d = new Date(ms);
+    const days = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+    const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    const pad = n => String(n).padStart(2, "0");
+    return `${days[d.getUTCDay()]}, ${pad(d.getUTCDate())} ${months[d.getUTCMonth()]} ${d.getUTCFullYear()} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())} GMT`;
+  }
   function raw_buildThumbCandidates(link){
     const clean = String(link || "").trim();
     if (!clean) return [];
@@ -1694,6 +1729,8 @@
       const btn = R(id);
       if (btn) btn.disabled = !!isBusy;
     });
+    const archiveBox = R("raw-archiveToRepo");
+    if (archiveBox) archiveBox.disabled = !!isBusy;
   }
 
   function raw_removeLegacyInlineReportUi(){
@@ -1870,7 +1907,13 @@
       .withSuccessHandler((html) => {
         rawState.reportBusy = false;
         rawState.reportPolling = false;
-        if (R("raw-reportFrame")) R("raw-reportFrame").srcdoc = String(html || "");
+        const frame = R("raw-reportFrame");
+        if (frame) {
+          frame.srcdoc = String(html || "");
+          frame.onload = function() {
+            try { frame.style.height = frame.contentDocument.body.scrollHeight + "px"; } catch(e) {}
+          };
+        }
         if (R("raw-reportPreviewPanel")) R("raw-reportPreviewPanel").open = true;
         raw_notice("ok", "✅ Report preview generated from selected articles.");
         raw_updateSelectionSummary("Report preview generated below.");
@@ -1929,7 +1972,10 @@
     }
 
     rawState.reportBusy = true;
-    raw_updateSelectionSummary("Building Outlook draft (.eml) from selected articles…");
+    const archiveToRepo = raw_shouldArchiveToRepo();
+    raw_updateSelectionSummary(archiveToRepo
+      ? "Building Outlook draft (.eml) and saving selected articles to the repo…"
+      : "Building Outlook draft (.eml) from selected articles…");
 
     google.script.run
       .withSuccessHandler((res) => {
@@ -1956,8 +2002,15 @@
         a.remove();
         URL.revokeObjectURL(url);
 
-        raw_notice("ok", "✅ Downloaded Outlook .eml from selected articles.");
-        raw_updateSelectionSummary("Outlook draft downloaded.");
+        const archived = !!(res && res.archivedToRepo);
+        const archivedCount = Number(res?.archivedCount || 0);
+        const archivedPdfCount = Number(res?.archivedPdfCount || 0);
+        raw_notice("ok", archived
+          ? `✅ Downloaded Outlook .eml and archived ${archivedCount || lines.length} article(s) to the repo. PDFs saved: ${archivedPdfCount}.`
+          : "✅ Downloaded Outlook .eml without saving to the repo.");
+        raw_updateSelectionSummary(archived
+          ? `Outlook draft downloaded and ${archivedCount || lines.length} article(s) archived to the repo. PDFs saved: ${archivedPdfCount}.`
+          : "Outlook draft downloaded without repo archive.");
       })
       .withFailureHandler((err) => {
         rawState.reportBusy = false;
@@ -1965,7 +2018,7 @@
         raw_notice("err", "❌ Outlook draft generation failed:\n" + msg);
         raw_updateSelectionSummary("Outlook draft generation failed.");
       })
-      .ui_buildOutlookEmlFromLinks_v2(lines.join("\n"));
+      .ui_buildOutlookEmlFromLinks_v2(lines.join("\n"), { archiveToRepo: archiveToRepo });
   }
 
   function raw_runRpc(label, invokeFn, onSuccess, onFailure, opts){
@@ -2179,7 +2232,7 @@
         rawState.selectionOrder = [];
         rawState.reportBusy = false;
         rawState.activePanelId = null;
-        R("raw-panel-layout").classList.remove("panel-open");
+        raw_syncDetailModal(false);
         rawState.page = 1;
         raw_rebuildFuseIndex();
 
@@ -2425,7 +2478,7 @@
     const cards = slice.map(r => {
       const title = raw_escape(r.title || "");
       const link = (r.link || "").trim();
-      const dateLabel = raw_escape(r.dateDisplay || "No date");
+      const dateLabel = raw_escape(raw_normalizeToUtc(r.dateDisplay) || "No date");
       const titleHtml = link
         ? `<a href="${raw_escape(link)}" target="_blank" rel="noopener noreferrer">${title}</a>`
         : title;
@@ -2532,7 +2585,7 @@
     raw_updateSelectionSummary();
     raw_noticeClear();
 
-    // Refresh side panel content if open (e.g. after LLM data loads)
+    // Refresh detail modal content if open (e.g. after LLM data loads)
     if (rawState.activePanelId) {
       raw_populatePanel(rawState.activePanelId);
     }
@@ -2790,7 +2843,24 @@
     );
   }
 
-  // ===== Side panel helpers =====
+  // ===== Detail modal helpers =====
+  function raw_syncDetailModal(forceOpen){
+    const isOpen = typeof forceOpen === "boolean"
+      ? forceOpen
+      : !!rawState.activePanelId;
+    const layout = R("raw-panel-layout");
+    const overlay = R("raw-detail-overlay");
+
+    if (layout) layout.classList.toggle("panel-open", isOpen);
+    if (overlay) {
+      overlay.classList.toggle("show", isOpen);
+      overlay.setAttribute("aria-hidden", isOpen ? "false" : "true");
+    }
+    if (document.body) {
+      document.body.classList.toggle("raw-detail-open", isOpen);
+    }
+  }
+
   function raw_populatePanel(articleId){
     const id = Number(articleId || 0);
     const panelBody = R("raw-panel-body");
@@ -2811,7 +2881,7 @@
       ? `<a href="${raw_escape(link)}" target="_blank" rel="noopener noreferrer">${title}</a>`
       : title;
 
-    const dateLabel = raw_escape(row.dateDisplay || "No date");
+    const dateLabel = raw_escape(raw_normalizeToUtc(row.dateDisplay) || "No date");
     const srcRaw = raw_escape(row.source || "");
     const thmRaw = row.theme || "";
     const poiRaw = row.poi || "";
@@ -2882,6 +2952,7 @@
         <button class="btn mini card-llm-btn" data-action="llm-reread" data-id="${id}" ${isLlmLoading ? "disabled" : ""} title="Fetch article text again, then rerun LLM scoring and summary">${llmRereadLabel}</button>
       </div>
     `;
+    panelBody.scrollTop = 0;
   }
 
   function raw_openPanel(articleId){
@@ -2889,22 +2960,29 @@
     if (!id) return;
 
     rawState.activePanelId = id;
-    R("raw-panel-layout").classList.add("panel-open");
+    raw_syncDetailModal(true);
+    raw_populatePanel(id);
     raw_renderPage(); // will call raw_populatePanel via the refresh hook at end
   }
 
   function raw_closePanel(){
+    const hadActivePanel = !!rawState.activePanelId;
     rawState.activePanelId = null;
-    const layout = R("raw-panel-layout");
-    layout.classList.remove("panel-open");
+    raw_syncDetailModal(false);
     R("raw-panel-body").innerHTML = '<div class="dp-empty">Click a card to view details here.</div>';
-    raw_renderPage();
+    if (hadActivePanel) raw_renderPage();
   }
 
-  // Panel close button
+  // Detail modal close hooks
   R("raw-panel-close").addEventListener("click", () => raw_closePanel());
+  R("raw-detail-overlay").addEventListener("click", (e) => {
+    if (e.target === e.currentTarget) raw_closePanel();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && rawState.activePanelId) raw_closePanel();
+  });
 
-  // Handle button clicks inside the panel
+  // Handle button clicks inside the detail modal
   R("raw-detail-panel").addEventListener("click", (e) => {
     const coBtn = e.target.closest('[data-action="carry-over"]');
     if (coBtn && coBtn.dataset) {

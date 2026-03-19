@@ -85,8 +85,9 @@ const RAW_LLM_MAX_TEXT_CHARS = 6000;
 const RAW_LLM_SCORE_MAX_TEXT_CHARS = 1200;
 const RAW_LLM_RANK_CACHE_KEY = "RAW_LLM_RANK_CACHE_V1";
 const RAW_LLM_RANK_PROGRESS_KEY = "RAW_LLM_RANK_PROGRESS_V1";
-const RAW_LLM_RANK_TIME_BUDGET_MS = 250000;
-const RAW_LLM_PARALLEL_BATCH_SIZE = 5;
+const RAW_LLM_RANK_TIME_BUDGET_MS = 45000;
+const RAW_LLM_RANK_SAFETY_MARGIN_MS = 5000;
+const RAW_LLM_PARALLEL_BATCH_SIZE = 8;
 const RAW_LLM_RANK_SHEET = "Raw LLM Rank Cache";
 const RAW_LLM_RANK_META_SHEET = "Raw LLM Rank Meta";
 const RAW_LLM_RANK_PROGRESS_SHEET = "Raw LLM Rank Progress";
@@ -150,7 +151,7 @@ function raw_normalizeScoredLlmPayload_(parsed, fallback) {
   });
 }
 
-function ui_runRawArticlesLlmRank_v2(payload) {
+function ui_runRawArticlesLlmRank_v2_legacy_(payload) {
   try {
     const prompt = String(payload?.prompt || "").trim();
     if (!prompt) return { ok: false, message: "Missing prompt." };
@@ -642,7 +643,7 @@ function raw_getRowSectorKey_(row, sectorBy) {
   return String(safe.theme || "Unspecified").trim() || "Unspecified";
 }
 
-function raw_writeScoredLlmToRawSheet_(scoredItems) {
+function raw_writeScoredLlmToRawSheet_legacy_(scoredItems) {
   const items = Array.isArray(scoredItems) ? scoredItems : [];
   if (!items.length) return;
 
@@ -886,7 +887,7 @@ function raw_getLlmRankProgress_() {
   }
 }
 
-function raw_setLlmRankProgress_(payload) {
+function raw_setLlmRankProgress_legacy_(payload) {
   const safe = payload || {};
   const progressPayload = {
     prompt: safe.prompt || "",
@@ -939,7 +940,7 @@ function raw_clearLlmRankProgressSheet_() {
   if (progressSheet) progressSheet.clearContents();
 }
 
-function raw_writeLlmRankProgressSheet_(payload) {
+function raw_writeLlmRankProgressSheet_legacy_(payload) {
   const safe = payload || {};
   const scored = Array.isArray(safe.scored) ? safe.scored : [];
 
@@ -1044,6 +1045,666 @@ function raw_readLlmRankProgressSheet_() {
     scored,
     errors
   };
+}
+
+function raw_loadRowsForLlmScoring_() {
+  try {
+    const ss = getSpreadsheet_();
+    const sheetName = (typeof getRawArticlesSheetName_ === "function") ? getRawArticlesSheetName_() : "Raw Articles";
+    const sh = ss.getSheetByName(sheetName);
+    if (!sh) return { ok: false, message: `Sheet not found: "${sheetName}"` };
+
+    const lastRow = sh.getLastRow();
+    const lastCol = Math.max(1, sh.getLastColumn());
+    if (lastRow < 2 || lastCol < 1) {
+      return { ok: true, sheet: sheetName, rows: [] };
+    }
+
+    const headerValues = sh.getRange(1, 1, 1, lastCol).getDisplayValues()[0].map((v) => String(v || "").trim());
+    const idx = {
+      title: raw_findHeaderIndex_(headerValues, ["title"]) - 1,
+      link: raw_findHeaderIndex_(headerValues, ["link", "url"]) - 1,
+      date: raw_findHeaderIndex_(headerValues, ["date", "published", "published date"]) - 1,
+      source: raw_findHeaderIndex_(headerValues, ["source"]) - 1,
+      theme: raw_findHeaderIndex_(headerValues, ["theme"]) - 1,
+      poi: raw_findHeaderIndex_(headerValues, ["point of interest", "poi", "point_of_interest"]) - 1,
+      keywords: raw_findHeaderIndex_(headerValues, ["matching keywords", "keywords", "matching_keyword"]) - 1,
+      llmScore: raw_findHeaderIndex_(headerValues, ["llm score", "llm_score"]) - 1,
+      llmRecommendation: raw_findHeaderIndex_(headerValues, ["llm recommendation", "llm_recommendation", "publish recommendation", "publish_recommendation"]) - 1,
+      llmSummary: raw_findHeaderIndex_(headerValues, ["llm summary", "llm_summary"]) - 1,
+      llmReasons: raw_findHeaderIndex_(headerValues, ["llm reasons", "llm_reasons", "score reasons", "score_reasons"]) - 1
+    };
+
+    const body = sh.getRange(2, 1, lastRow - 1, lastCol).getDisplayValues();
+    const rows = [];
+
+    body.forEach((r, idxRow) => {
+      const rowNo = idxRow + 2;
+      const title = (idx.title >= 0) ? String(r[idx.title] || "").trim() : "";
+      const link = (idx.link >= 0) ? String(r[idx.link] || "").trim() : "";
+      if (!title && !link) return;
+
+      const llmScoreRaw = (idx.llmScore >= 0) ? Number(r[idx.llmScore]) : NaN;
+      const llmReasons = (idx.llmReasons >= 0 ? String(r[idx.llmReasons] || "") : "")
+        .split(/[|\nâ€¢;]/g)
+        .map((x) => String(x || "").trim())
+        .filter(Boolean);
+
+      rows.push({
+        id: rowNo,
+        rowNo,
+        title,
+        link,
+        url: link,
+        date: (idx.date >= 0) ? String(r[idx.date] || "").trim() : "",
+        dateDisplay: (idx.date >= 0) ? String(r[idx.date] || "").trim() : "",
+        source: (idx.source >= 0) ? String(r[idx.source] || "").trim() : "",
+        theme: (idx.theme >= 0) ? String(r[idx.theme] || "").trim() : "",
+        poi: (idx.poi >= 0) ? String(r[idx.poi] || "").trim() : "",
+        keywords: (idx.keywords >= 0) ? String(r[idx.keywords] || "").trim() : "",
+        llmScore: Number.isFinite(llmScoreRaw) ? llmScoreRaw : null,
+        llmRecommendation: (idx.llmRecommendation >= 0) ? String(r[idx.llmRecommendation] || "").trim() : "",
+        llmSummary: (idx.llmSummary >= 0) ? String(r[idx.llmSummary] || "").trim() : "",
+        llmReasons
+      });
+    });
+
+    return { ok: true, sheet: sheetName, rows };
+  } catch (err) {
+    return { ok: false, message: err?.message || String(err) };
+  }
+}
+
+function raw_prepareLlmSheetWriteContext_() {
+  const ss = getSpreadsheet_();
+  const sheetName = (typeof getRawArticlesSheetName_ === "function") ? getRawArticlesSheetName_() : "Raw Articles";
+  const sh = ss.getSheetByName(sheetName);
+  if (!sh) return null;
+
+  const lastCol = Math.max(1, sh.getLastColumn());
+  const headerValues = sh.getRange(1, 1, 1, lastCol).getDisplayValues()[0].map((v) => String(v || "").trim());
+  const llmCols = raw_ensureLlmColumns_(sh, headerValues);
+  return { sheet: sh, llmCols };
+}
+
+function raw_writeScoredLlmToRawSheet_(scoredItems, options) {
+  const items = Array.isArray(scoredItems) ? scoredItems : [];
+  if (!items.length) return;
+
+  const writeContext = options?.writeContext || raw_prepareLlmSheetWriteContext_();
+  if (!writeContext || !writeContext.sheet || !writeContext.llmCols) return;
+
+  const sh = writeContext.sheet;
+  const llmCols = writeContext.llmCols;
+  const updateByRow = new Map();
+
+  items.forEach((item) => {
+    const llm = item?.llm || {};
+    const explicitRowNo = Number(item?.rowNo || item?.id);
+    const fallbackRowIndex = Number(item?.row_index);
+    const rowNo = Number.isFinite(explicitRowNo) && explicitRowNo >= 2
+      ? explicitRowNo
+      : (Number.isFinite(fallbackRowIndex) && fallbackRowIndex >= 0 ? fallbackRowIndex + 2 : 0);
+    if (!rowNo) return;
+
+    const reasons = Array.isArray(llm.score_reasons)
+      ? llm.score_reasons.map((x) => String(x || "").trim()).filter(Boolean).join(" | ")
+      : "";
+    const scoreNum = Number(llm.final_score);
+    const recommendationNorm = raw_normalizePublishRecommendation_(llm.publish_recommendation || llm.recommendation);
+    const summary = String(llm.summary || "").trim();
+
+    updateByRow.set(rowNo, {
+      rowNo,
+      score: Number.isFinite(scoreNum) ? scoreNum : "",
+      recommendation: recommendationNorm || "skip",
+      summary,
+      reasons: reasons || "Insufficient structured reasons returned; review summary."
+    });
+  });
+
+  const updates = Array.from(updateByRow.values()).sort((a, b) => a.rowNo - b.rowNo);
+  if (!updates.length) return;
+
+  const colOrder = [llmCols.score, llmCols.recommendation, llmCols.summary, llmCols.reasons];
+  const minCol = Math.min(...colOrder);
+  const maxCol = Math.max(...colOrder);
+  const colsAreContiguous = (maxCol - minCol + 1) === 4;
+
+  let batchStart = 0;
+  while (batchStart < updates.length) {
+    let batchEnd = batchStart + 1;
+    if (colsAreContiguous) {
+      while (batchEnd < updates.length && updates[batchEnd].rowNo === updates[batchEnd - 1].rowNo + 1) {
+        batchEnd += 1;
+      }
+    }
+
+    const batchLen = batchEnd - batchStart;
+    const firstRow = updates[batchStart].rowNo;
+
+    if (colsAreContiguous) {
+      const values = [];
+      for (let i = batchStart; i < batchEnd; i += 1) {
+        const u = updates[i];
+        const rowVals = new Array(4).fill("");
+        rowVals[llmCols.score - minCol] = u.score;
+        rowVals[llmCols.recommendation - minCol] = u.recommendation;
+        rowVals[llmCols.summary - minCol] = u.summary;
+        rowVals[llmCols.reasons - minCol] = u.reasons;
+        values.push(rowVals);
+      }
+      sh.getRange(firstRow, minCol, batchLen, 4).setValues(values);
+    } else {
+      for (let i = batchStart; i < batchEnd; i += 1) {
+        const u = updates[i];
+        sh.getRange(u.rowNo, llmCols.score, 1, 1).setValue(u.score);
+        sh.getRange(u.rowNo, llmCols.recommendation, 1, 1).setValue(u.recommendation);
+        sh.getRange(u.rowNo, llmCols.summary, 1, 1).setValue(u.summary);
+        sh.getRange(u.rowNo, llmCols.reasons, 1, 1).setValue(u.reasons);
+      }
+    }
+
+    batchStart = batchEnd;
+  }
+}
+
+function raw_setLlmRankProgress_(payload) {
+  const safe = payload || {};
+  const progressPayload = {
+    prompt: safe.prompt || "",
+    topN: Number(safe.topN || 0),
+    fetchText: safe.fetchText === true,
+    sectorBy: raw_normalizeSectorBy_(safe.sectorBy),
+    sectorCursor: Number(safe.sectorCursor || 0),
+    nextIndex: Number(safe.nextIndex || 0),
+    promptChars: Number(safe.promptChars || 0),
+    errors: Array.isArray(safe.errors) ? safe.errors.slice(0, 50) : []
+  };
+
+  raw_writeLlmRankProgressSheet_(progressPayload);
+
+  try {
+    PropertiesService.getScriptProperties().setProperty(RAW_LLM_RANK_PROGRESS_KEY, JSON.stringify(progressPayload));
+  } catch (err) {
+    // Best-effort only. Sheet persistence is the source of truth.
+  }
+}
+
+function raw_writeLlmRankProgressSheet_(payload) {
+  const safe = payload || {};
+  const progressSheet = raw_getOrCreateSheet_(RAW_LLM_RANK_PROGRESS_SHEET);
+  progressSheet.clearContents();
+
+  const headers = [
+    "prompt",
+    "topN",
+    "fetchText",
+    "sectorBy",
+    "sectorCursor",
+    "nextIndex",
+    "promptChars",
+    "errors_json"
+  ];
+  progressSheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+  progressSheet.getRange(2, 1, 1, headers.length).setValues([[
+    String(safe.prompt || ""),
+    Number(safe.topN || 0),
+    safe.fetchText === true,
+    raw_normalizeSectorBy_(safe.sectorBy),
+    Number(safe.sectorCursor || 0),
+    Number(safe.nextIndex || 0),
+    Number(safe.promptChars || 0),
+    JSON.stringify(Array.isArray(safe.errors) ? safe.errors.slice(0, 50) : [])
+  ]]);
+}
+
+function raw_readLlmRankProgressSheet_legacy_() {
+  const ss = getSpreadsheet_();
+  const progressSheet = ss.getSheetByName(RAW_LLM_RANK_PROGRESS_SHEET);
+  if (!progressSheet || progressSheet.getLastRow() < 2) return null;
+
+  const metaValues = progressSheet.getRange(2, 1, 1, 8).getValues()[0] || [];
+  const prompt = String(metaValues[0] || "");
+  if (!prompt) return null;
+
+  let errors = [];
+  const errorsRaw = String(metaValues[7] || "").trim();
+  if (errorsRaw) {
+    try {
+      const parsed = JSON.parse(errorsRaw);
+      errors = Array.isArray(parsed) ? parsed : [];
+    } catch (err) {
+      errors = [];
+    }
+  }
+
+  return {
+    prompt,
+    topN: Number(metaValues[1] || 0),
+    fetchText: metaValues[2] === true || String(metaValues[2]).toLowerCase() === "true",
+    sectorBy: raw_normalizeSectorBy_(metaValues[3]),
+    sectorCursor: Number(metaValues[4] || 0),
+    nextIndex: Number(metaValues[5] || 0),
+    promptChars: Number(metaValues[6] || 0),
+    scored: [],
+    errors
+  };
+}
+
+function ui_runRawArticlesLlmRank_v2(payload) {
+  try {
+    const prompt = String(payload?.prompt || "").trim();
+    if (!prompt) return { ok: false, message: "Missing prompt." };
+
+    const topN = 0;
+    const fetchText = payload?.fetchText === true;
+    const scoreFetchText = fetchText;
+    const sectorBy = raw_normalizeSectorBy_(payload?.sectorBy);
+    const onlyMissingLlm = payload?.onlyMissingLlm === true;
+    const phaseMs = { loadRows: 0, buildPrompts: 0, ai: 0, write: 0, total: 0 };
+
+    const loadStartedAt = Date.now();
+    const raw = raw_loadRowsForLlmScoring_();
+    if (!raw || raw.ok !== true) {
+      return { ok: false, message: raw?.message || "Failed to load raw articles." };
+    }
+    const rows = Array.isArray(raw.rows) ? raw.rows : [];
+    const writeContext = raw_prepareLlmSheetWriteContext_();
+    if (!writeContext && rows.length) {
+      return { ok: false, message: "Failed to open Raw Articles sheet for LLM writes." };
+    }
+
+    const existingCachePayload = raw_readLlmRankSheet_();
+    const existingResults = Array.isArray(existingCachePayload?.results) ? existingCachePayload.results : [];
+    const scoredByLink = new Map();
+    existingResults.forEach((item) => {
+      const linkNorm = normalizeLink_(item?.url || item?.link);
+      if (linkNorm) scoredByLink.set(linkNorm, item);
+    });
+    phaseMs.loadRows = Date.now() - loadStartedAt;
+
+    const pendingRows = [];
+  const scored = [];
+    const scoredKeys = new Set();
+    const pushScored = (item) => {
+      const rowNo = Number(item?.rowNo);
+      const keyBase = Number.isFinite(rowNo) && rowNo >= 2 ? `row:${rowNo}` : `key:${String(item?.key || "")}`;
+      if (scoredKeys.has(keyBase)) return;
+      scoredKeys.add(keyBase);
+      scored.push(item);
+    };
+
+    rows.forEach((row) => {
+      const sheetScoreRaw = Number(row?.llmScore);
+      const sheetRecRaw = String(row?.llmRecommendation || "").trim();
+      const sheetSummaryRaw = String(row?.llmSummary || "").trim();
+      const sheetReasonsRaw = Array.isArray(row?.llmReasons)
+        ? row.llmReasons.map((x) => String(x || "").trim()).filter(Boolean)
+        : String(row?.llmReasons || "")
+            .split(/[|\nâ€¢;]/g)
+            .map((x) => String(x || "").trim())
+            .filter(Boolean);
+      const sheetHasAllOutputs = Number.isFinite(sheetScoreRaw)
+        && sheetRecRaw.length > 0
+        && sheetSummaryRaw.length > 0
+        && sheetReasonsRaw.length > 0;
+
+      if (sheetHasAllOutputs) {
+        pushScored({
+          key: row.link || row.title,
+          title: String(row?.title || ""),
+          url: String(row?.link || row?.url || ""),
+          theme: String(row?.theme || ""),
+          poi: String(row?.poi || ""),
+          llm: raw_normalizeScoredLlmPayload_({
+            final_score: sheetScoreRaw,
+            publish_recommendation: sheetRecRaw,
+            summary: sheetSummaryRaw,
+            score_reasons: sheetReasonsRaw
+          }, {
+            summary: raw_buildFallbackSummary_(row, row)
+          }),
+          rowNo: row.rowNo
+        });
+        return;
+      }
+
+      if (onlyMissingLlm) {
+        pendingRows.push({ row, rowNo: row.rowNo, sector: raw_getRowSectorKey_(row, sectorBy) });
+        return;
+      }
+
+      const linkNorm = normalizeLink_(row?.link || row?.url);
+      const cached = (linkNorm && scoredByLink.get(linkNorm)) || null;
+      const cachedLlm = cached?.llm || {};
+      const cachedHasScore = Number.isFinite(Number(cachedLlm?.final_score));
+      const cachedHasRec = String(cachedLlm?.publish_recommendation || cachedLlm?.recommendation || "").trim().length > 0;
+      const cachedHasSummary = String(cachedLlm?.summary || "").trim().length > 0;
+      const cachedHasReasons = Array.isArray(cachedLlm?.score_reasons)
+        ? cachedLlm.score_reasons.map((x) => String(x || "").trim()).filter(Boolean).length > 0
+        : false;
+
+      if (cached && cachedHasScore && cachedHasRec && cachedHasSummary && cachedHasReasons) {
+        pushScored({
+          key: row.link || row.title,
+          title: String(cached?.title || row?.title || ""),
+          url: String(cached?.url || row?.link || ""),
+          theme: String(cached?.theme || row?.theme || ""),
+          poi: String(cached?.poi || row?.poi || ""),
+          llm: cached?.llm || {},
+          rowNo: row.rowNo
+        });
+      } else {
+        pendingRows.push({ row, rowNo: row.rowNo, sector: raw_getRowSectorKey_(row, sectorBy) });
+      }
+    });
+
+    const startedAt = Date.now();
+    const rawBudgetMs = Number(payload?.timeBudgetMs || 0);
+    const effectiveTimeBudgetMs = Number.isFinite(rawBudgetMs) && rawBudgetMs > 0
+      ? Math.max(10000, Math.min(rawBudgetMs, RAW_LLM_RANK_TIME_BUDGET_MS))
+      : RAW_LLM_RANK_TIME_BUDGET_MS;
+    const stopScoringAtMs = Math.max(10000, effectiveTimeBudgetMs - RAW_LLM_RANK_SAFETY_MARGIN_MS);
+    const errors = [];
+    const scoredThisRun = [];
+    const progress = raw_getLlmRankProgress_();
+    const sameJob = progress &&
+      progress.prompt === prompt &&
+      progress.topN === topN &&
+      progress.fetchText === fetchText &&
+      raw_normalizeSectorBy_(progress.sectorBy) === sectorBy;
+
+    if (!sameJob && progress) {
+      raw_clearLlmRankProgress_();
+    }
+
+    let promptChars = sameJob ? Number(progress?.promptChars || 0) : 0;
+    const sectors = new Map();
+    pendingRows.forEach((entry) => {
+      const key = String(entry?.sector || "Unspecified");
+      if (!sectors.has(key)) sectors.set(key, []);
+      sectors.get(key).push(entry);
+    });
+    const sectorOrder = Array.from(sectors.keys()).sort((a, b) => a.localeCompare(b));
+
+    let sectorCursor = 0;
+    let nextIndex = 0;
+    const parallelBatchSize = Math.max(1, RAW_LLM_PARALLEL_BATCH_SIZE || 8);
+
+    const flushScoredThisRun = () => {
+      if (!scoredThisRun.length) return;
+      const writeStartedAt = Date.now();
+      raw_writeScoredLlmToRawSheet_(scoredThisRun, { writeContext });
+      phaseMs.write += Date.now() - writeStartedAt;
+    };
+
+    while (sectorCursor < sectorOrder.length) {
+      const currentSector = sectorOrder[sectorCursor] || "Unspecified";
+      const sectorRows = sectors.get(currentSector) || [];
+      if (nextIndex >= sectorRows.length) {
+        sectorCursor += 1;
+        nextIndex = 0;
+        continue;
+      }
+
+      for (let i = nextIndex; i < sectorRows.length;) {
+        if (Date.now() - startedAt > stopScoringAtMs) {
+          nextIndex = i;
+          break;
+        }
+
+        const batchEntries = [];
+        const batchArticles = [];
+        const batchPrompts = [];
+        const targetEnd = Math.min(i + parallelBatchSize, sectorRows.length);
+        const buildStartedAt = Date.now();
+
+        for (let b = i; b < targetEnd; b += 1) {
+          if (Date.now() - startedAt > stopScoringAtMs) break;
+          const entry = sectorRows[b] || {};
+          const row = entry.row || {};
+          const article = raw_buildLlmArticle_(row, scoreFetchText);
+          const llmPrompt = raw_buildLlmScorePrompt_(prompt, article);
+          promptChars += llmPrompt.length;
+          batchEntries.push(entry);
+          batchArticles.push(article);
+          batchPrompts.push(llmPrompt);
+        }
+        phaseMs.buildPrompts += Date.now() - buildStartedAt;
+
+        if (!batchEntries.length) {
+          nextIndex = i;
+          break;
+        }
+
+        let batchResults;
+        const aiStartedAt = Date.now();
+        try {
+          batchResults = aiGenerateJsonBatch_(batchPrompts, {
+            model: getAiModel_(getAiProvider_(), null),
+            maxOutputTokens: 1200,
+            responseSchema: RAW_LLM_CARD_RESPONSE_SCHEMA
+          });
+        } catch (err) {
+          errors.push(`[${currentSector}] Parallel batch scoring failed: ${String(err?.message || err)}`);
+          batchResults = batchPrompts.map(() => ({ ok: false, text: null, error: String(err?.message || err) }));
+        } finally {
+          phaseMs.ai += Date.now() - aiStartedAt;
+        }
+
+        const retryIndices = [];
+        const retryArticles = [];
+        const retryPrompts = [];
+        const parsedResults = new Array(batchEntries.length);
+
+        for (let r = 0; r < batchEntries.length; r += 1) {
+          const res = batchResults[r] || {};
+          let parsed = null;
+          if (res.ok && res.text) parsed = safeParseJsonObject_(res.text);
+          if (!parsed && res.error) {
+            errors.push(`[${currentSector}] First-pass scoring failed: ${res.error}`);
+          }
+
+          if (!parsed && !scoreFetchText && (Date.now() - startedAt) <= stopScoringAtMs) {
+            const retryBuildStartedAt = Date.now();
+            const entry = batchEntries[r];
+            const row = entry.row || {};
+            const retryArticle = raw_buildLlmArticle_(row, true);
+            const retryPrompt = raw_buildLlmScorePrompt_(prompt, retryArticle);
+            phaseMs.buildPrompts += Date.now() - retryBuildStartedAt;
+            promptChars += retryPrompt.length;
+            retryIndices.push(r);
+            retryArticles.push(retryArticle);
+            retryPrompts.push(retryPrompt);
+          } else {
+            parsedResults[r] = parsed;
+          }
+        }
+
+        if (retryPrompts.length > 0 && (Date.now() - startedAt) <= stopScoringAtMs) {
+          let retryResults;
+          const retryAiStartedAt = Date.now();
+          try {
+            retryResults = aiGenerateJsonBatch_(retryPrompts, {
+              model: getAiModel_(getAiProvider_(), null),
+              maxOutputTokens: 1200,
+              responseSchema: RAW_LLM_CARD_RESPONSE_SCHEMA
+            });
+          } catch (err) {
+            errors.push(`[${currentSector}] Parallel retry scoring failed: ${String(err?.message || err)}`);
+            retryResults = retryPrompts.map(() => ({ ok: false, text: null, error: String(err?.message || err) }));
+          } finally {
+            phaseMs.ai += Date.now() - retryAiStartedAt;
+          }
+
+          for (let ri = 0; ri < retryIndices.length; ri += 1) {
+            const origIdx = retryIndices[ri];
+            const res = retryResults[ri] || {};
+            let parsed = null;
+            if (res.ok && res.text) parsed = safeParseJsonObject_(res.text);
+            if (!parsed && res.error) {
+              errors.push(`[${currentSector}] Retry scoring failed: ${res.error}`);
+            }
+            if (parsed) {
+              parsedResults[origIdx] = parsed;
+              batchArticles[origIdx] = retryArticles[ri];
+            }
+          }
+        }
+
+        for (let f = 0; f < batchEntries.length; f += 1) {
+          const entry = batchEntries[f];
+          const row = entry.row || {};
+          const article = batchArticles[f];
+          let parsed = parsedResults[f];
+
+          if (!parsed) {
+            errors.push(`[${currentSector}] No JSON parsed for: ${article.url || article.title}`);
+            parsed = {
+              final_score: 0,
+              publish_recommendation: "skip",
+              summary: raw_buildFallbackSummary_(article, row),
+              score_reasons: ["LLM output unavailable; defaulted to skip. Please review manually."]
+            };
+          }
+
+          const llm = raw_normalizeScoredLlmPayload_(parsed, {
+            summary: raw_buildFallbackSummary_(article, row)
+          });
+
+          const scoredItem = {
+            key: row.link || row.title,
+            title: article.title,
+            url: article.url,
+            theme: article.theme,
+            poi: article.poi,
+            llm,
+            rowNo: Number(entry.rowNo || row.rowNo || 0),
+            row_index: Math.max(0, Number(entry.rowNo || row.rowNo || 2) - 2)
+          };
+          pushScored(scoredItem);
+          scoredThisRun.push(scoredItem);
+        }
+
+        i += batchEntries.length;
+        nextIndex = i;
+      }
+
+      if (Date.now() - startedAt > stopScoringAtMs) break;
+
+      if (nextIndex >= sectorRows.length) {
+        sectorCursor += 1;
+        nextIndex = 0;
+      }
+    }
+
+    phaseMs.total = Date.now() - loadStartedAt;
+
+    if (sectorCursor < sectorOrder.length) {
+      const currentSector = sectorOrder[sectorCursor] || "Unspecified";
+      try {
+        flushScoredThisRun();
+      } catch (err) {
+        errors.push(`Sheet write warning: ${String(err?.message || err)}`);
+      }
+
+      phaseMs.total = Date.now() - loadStartedAt;
+      const meta = {
+        prompt,
+        requested_top_n: topN || null,
+        sector_by: sectorBy,
+        sector_current: currentSector,
+        sector_cursor: sectorCursor,
+        sector_total: sectorOrder.length,
+        sector_pending_rows: (sectors.get(currentSector) || []).length,
+        recommended_total: scored.filter((item) => isLlmRecommended_(item?.llm || {})).length,
+        scored_total: scored.length,
+        total_rows: rows.length,
+        pending_rows: pendingRows.length,
+        next_index: nextIndex,
+        prompt_chars_total: promptChars,
+        tokens_estimate: estimateTokensFromChars_(promptChars),
+        source: "Raw Articles",
+        savedAt: new Date().toISOString(),
+        phaseMs: Object.assign({}, phaseMs)
+      };
+
+      raw_setLlmRankProgress_({
+        prompt,
+        topN,
+        fetchText,
+        sectorBy,
+        sectorCursor,
+        nextIndex,
+        promptChars,
+        errors: errors.slice(0, 50)
+      });
+
+      return {
+        ok: true,
+        status: "in_progress",
+        meta,
+        results: [],
+        errors
+      };
+    }
+
+    const recommendedCandidates = scored
+      .filter((item) => isLlmRecommended_(item?.llm || {}))
+      .sort((a, b) => (Number(b?.llm?.final_score || 0) - Number(a?.llm?.final_score || 0)));
+
+    const results = recommendedCandidates.map((item) => ({
+      key: item?.key || "",
+      title: item?.title || "",
+      url: item?.url || "",
+      theme: item?.theme || "",
+      poi: item?.poi || "",
+      llm: item?.llm || {}
+    }));
+
+    try {
+      flushScoredThisRun();
+    } catch (err) {
+      errors.push(`Sheet write warning: ${String(err?.message || err)}`);
+    }
+
+    phaseMs.total = Date.now() - loadStartedAt;
+    const meta = {
+      prompt,
+      requested_top_n: topN || null,
+      sector_by: sectorBy,
+      sector_total: sectorOrder.length,
+      recommended_total: recommendedCandidates.length,
+      scored_total: scored.length,
+      scored_top_n: results.length,
+      total_rows: rows.length,
+      pending_rows: pendingRows.length,
+      score_fetch_text: scoreFetchText,
+      top_n_fetch_text: false,
+      prompt_chars_total: promptChars,
+      tokens_estimate: estimateTokensFromChars_(promptChars),
+      source: "Raw Articles",
+      savedAt: new Date().toISOString(),
+      phaseMs: Object.assign({}, phaseMs)
+    };
+
+    raw_clearLlmRankProgress_();
+    raw_saveLlmRankCache_({
+      results,
+      meta: Object.assign({}, meta, { phaseMs: JSON.stringify(phaseMs) })
+    });
+
+    return {
+      ok: true,
+      status: "done",
+      meta,
+      results,
+      errors
+    };
+  } catch (err) {
+    return { ok: false, message: err?.message || String(err) };
+  }
 }
 
 function raw_writeLlmRankSheet_(payload) {

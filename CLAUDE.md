@@ -42,7 +42,7 @@ HorizonScanner/
 │   │   ├── ThemeRules.html           # Theme Rules tab UI
 │   │   ├── ArticleRepository.html    # Article Repository tab UI
 │   │   └── EmailTemplateBody.html    # Server-side email template
-│   └── appscript.json                # GAS manifest (scopes, timezone, runtime)
+│   └── appsscript.json               # GAS manifest (scopes, timezone, runtime)
 ├── docs/                             # Documentation & assets
 │   ├── FutureScans_Intelligence_Demo_Slides.pptx
 │   └── create_demo_slides.py

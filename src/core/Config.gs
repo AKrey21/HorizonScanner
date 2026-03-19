@@ -9,6 +9,10 @@ const RAW_SHEET     = "Raw Articles";
 const PICKS_SHEET   = "Weekly Picks";
 const REPO_SHEET    = "Article Repository";
 
+// Archive defaults
+// Script properties can still override this at runtime.
+const DEFAULT_REPO_FOLDER_ID = "1DA7VkuxMqK4WZn9hdy6NK6CFrMA3M_ld";
+
 // Ingest behavior
 const INGEST_ALL_ARTICLES = false;   // set true to ingest even if no rule matches
 const INGEST_PRUNE_DAYS = 14;       // daily raw prune retention window
@@ -20,8 +24,44 @@ const BROWSER_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKi
  * Single canonical normalizer used across the codebase.
  * Protocol -> https, trailing slashes stripped, hash removed.
  */
+function sanitizeHttpUrl_(value) {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+
+  const directMatch = raw.match(/https?:\/\/[^\s"'<>\\]+/i);
+  let candidate = directMatch ? directMatch[0] : raw;
+
+  candidate = candidate
+    .replace(/[),.;]+$/g, "")
+    .replace(/^http:\/\//i, "https://")
+    .trim();
+
+  return candidate;
+}
+
+function isCorruptedUrlString_(value) {
+  const raw = String(value || "");
+  if (!raw) return false;
+  if (/[\r\n\t]/.test(raw)) return true;
+  if (/(\/\*|\*\/|<script\b|<\/script>|\bfunction\b|\bvar\b\s)/i.test(raw)) return true;
+  const allUrls = raw.match(/https?:\/\/[^\s"'<>\\]+/gi) || [];
+  return allUrls.length > 1;
+}
+
+function normalizeDriveId_(value) {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  if (!raw.includes("drive.google.com")) return raw;
+
+  const match =
+    raw.match(/\/folders\/([a-zA-Z0-9_-]+)/i) ||
+    raw.match(/\/d\/([a-zA-Z0-9_-]+)/i) ||
+    raw.match(/[?&]id=([a-zA-Z0-9_-]+)/i);
+  return match ? match[1] : raw;
+}
+
 function normalizeLink_(url) {
-  const s = String(url || "").trim();
+  const s = sanitizeHttpUrl_(url);
   if (!s) return "";
   // Known tracking / analytics parameters to strip for better dedup
   const TRACKING_PARAMS = [

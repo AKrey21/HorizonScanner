@@ -222,8 +222,10 @@ The report builder is integrated into the **All Articles** tab.
 3. **Download .eml**: Click **"Download .eml"** to get an Outlook-compatible email file containing:
    - Subject line: "FutureScans@MOM: Week of [date]"
    - Formatted article summaries with AI-generated relevance text
+   - Inline article images when they can be embedded successfully
    - Banner image (if configured via the `FS_BANNER_FILE_ID` script property)
    - PDF attachments of each article (optional)
+   - "Article image unavailable" placeholder text when an article image cannot be fetched or embedded
 4. **Open in Outlook**: Double-click the .eml file to open it in your email client. Review, edit if needed, and send.
 
 #### Approved picks

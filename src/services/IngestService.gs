@@ -17,7 +17,10 @@ var ING_CFG = {
   get SPREADSHEET_ID()         { return (typeof SPREADSHEET_ID !== "undefined") ? SPREADSHEET_ID : ""; },
   // Tuning — override via top-level const if needed
   INGEST_FETCH_TIMEOUT_MS:  15000,
-  INGEST_MAX_RUNTIME_MS:    210000,
+  INGEST_MAX_RUNTIME_MS:    180000,
+  INGEST_CALL_BUDGET_MS:    180000,
+  INGEST_STOP_NEW_WORK_MS:  160000,
+  INGEST_FINAL_RESERVE_MS:  20000,
   INGEST_FETCH_BATCH_SIZE:  15,
   INGEST_DAILY_DAYS_BACK:   7,
   INGEST_PRUNE_DAYS:        7,
@@ -25,13 +28,14 @@ var ING_CFG = {
   INGEST_MAX_ENTRIES_PER_FEED: 80,
   // Article body enrichment — fetch full text for articles that didn't match keywords from RSS snippet alone
   INGEST_ENRICH_BORDERLINE:      true,
-  INGEST_ENRICH_MAX_ARTICLES:    30,
-  INGEST_ENRICH_MIN_BUDGET_MS:   30000,
+  INGEST_ENRICH_MAX_ARTICLES:    12,
+  INGEST_ENRICH_MIN_BUDGET_MS:   35000,
   INGEST_ENRICH_FETCH_TIMEOUT_MS: 8000,
   // LLM relevance pre-filter — ask AI to gate-check matched articles before writing
   INGEST_LLM_PREFILTER:          true,
-  INGEST_LLM_PREFILTER_BATCH:    15,
-  INGEST_LLM_PREFILTER_MIN_BUDGET_MS: 20000
+  INGEST_LLM_PREFILTER_BATCH:    10,
+  INGEST_LLM_PREFILTER_PROMPT_CONCURRENCY: 3,
+  INGEST_LLM_PREFILTER_MIN_BUDGET_MS: 25000
 };
 
 /* ========= UI ENDPOINTS ========= */
@@ -87,6 +91,23 @@ function ui_importRSS_ping() {
  * The frontend polls ui_getIngestProgress_v1() to read them.
  */
 var INGEST_PROGRESS_CACHE_KEY_ = "INGEST_PROGRESS_V1";
+var INGEST_LLM_PREFILTER_RESPONSE_SCHEMA_ = {
+  type: "object",
+  properties: {
+    results: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          n: { type: "number" },
+          verdict: { type: "string" }
+        },
+        required: ["n", "verdict"]
+      }
+    }
+  },
+  required: ["results"]
+};
 
 function ingest_setProgress_(phase, detail) {
   try {
@@ -477,7 +498,7 @@ function ingest_ensureDailyRawIngestTrigger_() {
  * Main ingest runner
  * Returns: { ok, message, stats, errors[], debug? }
  */
-function ingest_importRSS_(daysBack, opts) {
+function ingest_importRSS_legacy_(daysBack, opts) {
   opts = opts || {};
   var t0 = Date.now();
 
@@ -859,6 +880,463 @@ function ingest_importRSS_(daysBack, opts) {
   }
 }
 
+function ingest_timeRemainingMs_(t0, maxRuntimeMs) {
+  if (!maxRuntimeMs) return Infinity;
+  return Math.max(0, Number(maxRuntimeMs) - (Date.now() - Number(t0 || 0)));
+}
+
+function ingest_prioritizeEnrichmentCandidates_(candidates, limit) {
+  var list = Array.isArray(candidates) ? candidates.slice() : [];
+  list.sort(function (a, b) {
+    var dateDiff = Number(b && b.pubDateMs || 0) - Number(a && a.pubDateMs || 0);
+    if (dateDiff !== 0) return dateDiff;
+
+    var descDiff = Number(b && b.cleanDescLen || 0) - Number(a && a.cleanDescLen || 0);
+    if (descDiff !== 0) return descDiff;
+
+    var sourceDiff = Number(!!(b && b.sourceKnown)) - Number(!!(a && a.sourceKnown));
+    if (sourceDiff !== 0) return sourceDiff;
+
+    return String((a && a.title) || "").localeCompare(String((b && b.title) || ""));
+  });
+
+  var maxItems = Math.max(0, Number(limit || 0));
+  return maxItems > 0 ? list.slice(0, maxItems) : list;
+}
+
+function ingest_importRSS_(daysBack, opts) {
+  opts = opts || {};
+  var t0 = Date.now();
+  var phaseMs = {
+    loadInputs: 0,
+    fetchFeeds: 0,
+    parseMatch: 0,
+    enrich: 0,
+    write: 0,
+    llmPrefilter: 0,
+    total: 0
+  };
+
+  var stats = {
+    daysBack: daysBack,
+    feedsActive: 0,
+    feedsProcessed: 0,
+    feedErrors: 0,
+    entriesSeen: 0,
+    imported: 0,
+    skippedDuplicate: 0,
+    skippedDate: 0,
+    skippedNoMatch: 0,
+    skippedMissingFields: 0,
+    skippedAiNoise: 0,
+    enrichedAttempted: 0,
+    enrichedRecovered: 0,
+    llmPrefilterChecked: 0,
+    llmPrefilterRemoved: 0,
+    stoppedEarly: false,
+    stoppedEarlyReason: "",
+    runtimeMs: 0,
+    phaseMs: phaseMs
+  };
+
+  var errors = [];
+
+  ingest_setProgress_("init", "Loading theme rules and feedsâ€¦");
+
+  try {
+    var loadStartedAt = Date.now();
+    var requestedMaxRuntimeMs = Number(opts.maxRuntimeMs || ING_CFG.INGEST_MAX_RUNTIME_MS || 0);
+    var callBudgetMs = Number(ING_CFG.INGEST_CALL_BUDGET_MS || ING_CFG.INGEST_MAX_RUNTIME_MS || 180000);
+    var maxRuntimeMs = requestedMaxRuntimeMs > 0 ? Math.min(requestedMaxRuntimeMs, callBudgetMs) : callBudgetMs;
+    var finalReserveMs = Math.max(5000, Number(ING_CFG.INGEST_FINAL_RESERVE_MS || 20000));
+    var stopNewWorkAtMs = Math.min(
+      Math.max(10000, maxRuntimeMs - finalReserveMs),
+      Math.max(10000, Number(ING_CFG.INGEST_STOP_NEW_WORK_MS || 160000))
+    );
+
+    var themeRules = repo_getActiveThemeRules_();
+    var feeds = repo_getActiveFeeds_();
+    stats.feedsActive = feeds.length;
+
+    var debug = {
+      spreadsheetIdUsed: ING_CFG.SPREADSHEET_ID || "(active)",
+      controlSheet: ING_CFG.CONTROL_SHEET,
+      feedsSheet: ING_CFG.FEEDS_SHEET,
+      rawSheet: ING_CFG.RAW_SHEET,
+      themeRulesActive: Array.isArray(themeRules) ? themeRules.length : -1,
+      feedsActive: Array.isArray(feeds) ? feeds.length : -1,
+      firstFeed: feeds && feeds[0] ? (feeds[0].url || "") : "",
+      ingestAll: ingest_shouldIngestAll_(),
+      fetchTimeoutMs: ING_CFG.INGEST_FETCH_TIMEOUT_MS,
+      maxRuntimeMs: ING_CFG.INGEST_MAX_RUNTIME_MS,
+      requestedMaxRuntimeMs: requestedMaxRuntimeMs,
+      effectiveMaxRuntimeMs: maxRuntimeMs,
+      stopNewWorkAtMs: stopNewWorkAtMs,
+      finalReserveMs: finalReserveMs,
+      fetchBatchSize: ING_CFG.INGEST_FETCH_BATCH_SIZE
+    };
+
+    if (!feeds.length) {
+      phaseMs.loadInputs = Date.now() - loadStartedAt;
+      phaseMs.total = Date.now() - t0;
+      stats.runtimeMs = phaseMs.total;
+      return { ok:false, message:'No active feeds found in "' + ING_CFG.FEEDS_SHEET + '".', stats:stats, errors:errors, debug:debug };
+    }
+
+    if (!themeRules.length && !ingest_shouldIngestAll_()) {
+      phaseMs.loadInputs = Date.now() - loadStartedAt;
+      phaseMs.total = Date.now() - t0;
+      stats.runtimeMs = phaseMs.total;
+      return { ok:false, message:'No active ThemeRules found in "' + ING_CFG.CONTROL_SHEET + '" (and INGEST_ALL_ARTICLES is false).', stats:stats, errors:errors, debug:debug };
+    }
+
+    var cutoff = null;
+    if (daysBack !== null) {
+      cutoff = new Date();
+      cutoff.setDate(cutoff.getDate() - Number(daysBack));
+    }
+
+    var dedupSets = ingest_buildExistingDedupSets_();
+    var seenLinks = dedupSets.links;
+    var seenTitleKeys = dedupSets.titles;
+    var allRowsToWrite = [];
+    var pendingEnrich = [];
+    var batchSize = Math.max(1, ING_CFG.INGEST_FETCH_BATCH_SIZE || 1);
+
+    phaseMs.loadInputs = Date.now() - loadStartedAt;
+
+    var totalBatches = Math.ceil(feeds.length / batchSize);
+    for (var start = 0; start < feeds.length; start += batchSize) {
+      if (maxRuntimeMs && (Date.now() - t0) > stopNewWorkAtMs) {
+        stats.stoppedEarly = true;
+        stats.stoppedEarlyReason = "feed_fetch_budget";
+        break;
+      }
+
+      var batchNum = Math.floor(start / batchSize) + 1;
+      ingest_setProgress_("feeds", "Fetching feeds (batch " + batchNum + "/" + totalBatches + ")â€¦ " +
+        stats.feedsProcessed + "/" + feeds.length + " processed, " + stats.imported + " matched so far");
+
+      var batch = feeds.slice(start, start + batchSize).map(function (feedObj) {
+        return {
+          feedObj: feedObj,
+          fixedUrl: ingest_fixGoogleNewsRssUrl_(feedObj.url)
+        };
+      });
+
+      var fetchOptions = {
+        muteHttpExceptions: true,
+        followRedirects: true,
+        timeout: ING_CFG.INGEST_FETCH_TIMEOUT_MS,
+        headers: {
+          "User-Agent": "Mozilla/5.0",
+          "Accept": "application/rss+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.7"
+        }
+      };
+
+      var requests = batch.map(function (item) {
+        var req = {};
+        Object.keys(fetchOptions).forEach(function (k) {
+          req[k] = fetchOptions[k];
+        });
+        req.url = item.fixedUrl;
+        return req;
+      });
+
+      var responses;
+      var fetchStartedAt = Date.now();
+      try {
+        responses = UrlFetchApp.fetchAll(requests);
+      } catch (batchErr) {
+        responses = batch.map(function (item) {
+          try {
+            return UrlFetchApp.fetch(item.fixedUrl, fetchOptions);
+          } catch (singleErr) {
+            return { __error: singleErr };
+          }
+        });
+      }
+      phaseMs.fetchFeeds += Date.now() - fetchStartedAt;
+
+      var parseStartedAt = Date.now();
+      responses.forEach(function (response, idx) {
+        var batchItem = batch[idx];
+        var feedObj = batchItem.feedObj;
+        var fixedUrl = batchItem.fixedUrl;
+        stats.feedsProcessed++;
+
+        if (response && response.__error) {
+          stats.feedErrors++;
+          errors.push("Feed error: " + fixedUrl + " â†’ " + (response.__error.message || String(response.__error)));
+          return;
+        }
+
+        try {
+          var status = response.getResponseCode();
+          if (status < 200 || status >= 300) {
+            stats.feedErrors++;
+            errors.push("Feed HTTP " + status + ": " + fixedUrl);
+            return;
+          }
+
+          var xml = String(response.getContentText() || "").trim();
+          if (!xml) {
+            stats.feedErrors++;
+            errors.push("Feed empty body: " + fixedUrl);
+            return;
+          }
+
+          if (ING_CFG.INGEST_MAX_FEED_XML_CHARS && xml.length > Number(ING_CFG.INGEST_MAX_FEED_XML_CHARS)) {
+            stats.feedErrors++;
+            errors.push("Feed body too large (skipped): " + fixedUrl + " [chars=" + xml.length + "]");
+            return;
+          }
+
+          var safeXml = xml.replace(/^\uFEFF/, "");
+          var doc;
+          try {
+            doc = XmlService.parse(safeXml);
+          } catch (parseErr) {
+            stats.feedErrors++;
+            errors.push("XML parse failed: " + fixedUrl);
+            return;
+          }
+
+          var root = doc.getRootElement();
+          var entries = ingest_getFeedEntries_(root);
+          if (!entries.length) return;
+
+          var maxEntries = Math.max(1, Number(ING_CFG.INGEST_MAX_ENTRIES_PER_FEED || 80));
+          if (entries.length > maxEntries) entries = entries.slice(0, maxEntries);
+
+          entries.forEach(function (entry) {
+            stats.entriesSeen++;
+
+            var title = ingest_getChildTextAny_(entry, ["title"]);
+            var rawLink = ingest_getEntryLink_(entry);
+            var resolvedLink = ingest_resolveGoogleNewsLink_(rawLink);
+            var linkKey = normalizeLink_(resolvedLink);
+
+            var pubDateText = ingest_getChildTextAny_(entry, [
+              "pubDate",
+              "published",
+              "updated",
+              "date",
+              "created",
+              "issued",
+              "modified"
+            ]);
+            var desc = ingest_getChildTextAny_(entry, [
+              "description",
+              "summary",
+              "content",
+              "encoded"
+            ]) || "";
+
+            if (!title || !linkKey) {
+              stats.skippedMissingFields++;
+              return;
+            }
+
+            if (seenLinks.has(linkKey)) {
+              stats.skippedDuplicate++;
+              return;
+            }
+            seenLinks.add(linkKey);
+
+            var pubDate = null;
+            if (pubDateText) pubDate = new Date(pubDateText);
+            if (cutoff && pubDate && !isNaN(pubDate.getTime()) && pubDate < cutoff) {
+              stats.skippedDate++;
+              return;
+            }
+
+            var source =
+              ingest_detectSourceFromEntry_(entry) ||
+              feedObj.sourceName ||
+              "Unknown";
+
+            var cleanDesc = ingest_stripHtmlForMatching_(desc);
+            if (cleanDesc.length > 600) cleanDesc = cleanDesc.slice(0, 600);
+            var blob = (title + " " + cleanDesc).toLowerCase();
+
+            var skipAiNoise = false;
+            try {
+              skipAiNoise = ingest_shouldSkipAiNoise_(feedObj.url, title, desc);
+            } catch (aiNoiseErr) {
+              skipAiNoise = false;
+            }
+            if (skipAiNoise) {
+              stats.skippedAiNoise++;
+              return;
+            }
+
+            var theme = "";
+            var poi = "";
+            var matchedKeywords = [];
+
+            if (!ingest_shouldIngestAll_()) {
+              var detected = ingest_detectFromRules_(blob, themeRules);
+              theme = detected[0];
+              poi = detected[1];
+              matchedKeywords = detected[2];
+
+              if (!theme) {
+                if (ING_CFG.INGEST_ENRICH_BORDERLINE) {
+                  pendingEnrich.push({
+                    title: title,
+                    rawLink: resolvedLink,
+                    linkKey: linkKey,
+                    pubDateText: pubDateText,
+                    pubDateMs: (pubDate && !isNaN(pubDate.getTime())) ? pubDate.getTime() : 0,
+                    source: source,
+                    sourceKnown: !!(source && source !== "Unknown"),
+                    desc: desc,
+                    cleanDescLen: cleanDesc.length
+                  });
+                }
+                stats.skippedNoMatch++;
+                return;
+              }
+            }
+
+            try {
+              var titleKey = ingest_buildTitleDedupKey_(title);
+              if (titleKey) {
+                if (seenTitleKeys.has(titleKey)) {
+                  stats.skippedDuplicate++;
+                  return;
+                }
+                seenTitleKeys.add(titleKey);
+              }
+            } catch (titleDedupErr) {
+              // Keep ingest running even if title normalization fails.
+            }
+
+            allRowsToWrite.push([
+              title,
+              resolvedLink,
+              pubDateText,
+              source,
+              theme,
+              poi,
+              matchedKeywords.join(", ")
+            ]);
+
+            stats.imported++;
+          });
+        } catch (e) {
+          stats.feedErrors++;
+          errors.push("Feed error: " + fixedUrl + " â†’ " + (e && e.message ? e.message : String(e)));
+        }
+      });
+      phaseMs.parseMatch += Date.now() - parseStartedAt;
+    }
+
+    ingest_setProgress_("feeds_done", "Feeds loaded â€” " + stats.feedsProcessed + "/" + feeds.length +
+      " feeds processed, " + stats.entriesSeen + " entries seen, " + stats.imported + " matched");
+
+    if (pendingEnrich.length > 0 && ING_CFG.INGEST_ENRICH_BORDERLINE) {
+      var enrichBudgetLeft = ingest_timeRemainingMs_(t0, maxRuntimeMs);
+      var enrichMinBudget = Number(ING_CFG.INGEST_ENRICH_MIN_BUDGET_MS || 35000);
+      if (enrichBudgetLeft > enrichMinBudget) {
+        var prioritizedEnrich = ingest_prioritizeEnrichmentCandidates_(
+          pendingEnrich,
+          Number(ING_CFG.INGEST_ENRICH_MAX_ARTICLES || 12)
+        );
+        ingest_setProgress_("enrich", "Enriching " + prioritizedEnrich.length + " of " + pendingEnrich.length + " borderline articlesâ€¦");
+        var enrichStartedAt = Date.now();
+        try {
+          var enrichResult = ingest_enrichBorderlineArticles_(prioritizedEnrich, themeRules, seenTitleKeys, t0, maxRuntimeMs);
+          if (enrichResult.rows.length) {
+            allRowsToWrite = allRowsToWrite.concat(enrichResult.rows);
+            stats.imported += enrichResult.rows.length;
+            stats.skippedNoMatch -= enrichResult.rows.length;
+          }
+          stats.enrichedAttempted = enrichResult.attempted;
+          stats.enrichedRecovered = enrichResult.rows.length;
+          if (enrichResult.errors.length) {
+            errors = errors.concat(enrichResult.errors.slice(0, 10));
+          }
+        } catch (enrichErr) {
+          errors.push("Enrichment phase error: " + (enrichErr && enrichErr.message ? enrichErr.message : String(enrichErr)));
+        } finally {
+          phaseMs.enrich += Date.now() - enrichStartedAt;
+        }
+      }
+    }
+
+    ingest_setProgress_("write", "Writing " + allRowsToWrite.length + " articles to sheetâ€¦");
+    var writeResult = { count: 0, firstRow: -1 };
+    var writeStartedAt = Date.now();
+    if (allRowsToWrite.length) {
+      writeResult = repo_appendRawArticles_(allRowsToWrite);
+    }
+    phaseMs.write += Date.now() - writeStartedAt;
+
+    if (allRowsToWrite.length > 0 && ING_CFG.INGEST_LLM_PREFILTER) {
+      var llmBudgetLeft = ingest_timeRemainingMs_(t0, maxRuntimeMs);
+      var llmMinBudget = Number(ING_CFG.INGEST_LLM_PREFILTER_MIN_BUDGET_MS || 25000);
+      if (llmBudgetLeft > llmMinBudget) {
+        ingest_setProgress_("llm_filter", "AI relevance pre-filter â€” scanning " + allRowsToWrite.length + " articlesâ€¦");
+        var llmStartedAt = Date.now();
+        try {
+          var filterResult = ingest_llmPrefilterArticles_(allRowsToWrite, t0, maxRuntimeMs);
+          stats.llmPrefilterChecked = filterResult.checked;
+          stats.llmPrefilterRemoved = filterResult.removed;
+          if (filterResult.removed > 0 && writeResult.firstRow > 0) {
+            repo_shrinkRawArticleRange_(writeResult.firstRow, writeResult.count, filterResult.filtered);
+            stats.imported = Math.max(0, stats.imported - filterResult.removed);
+          }
+          if (filterResult.errors.length) {
+            errors = errors.concat(filterResult.errors.slice(0, 5));
+          }
+        } catch (llmErr) {
+          errors.push("LLM pre-filter error: " + (llmErr && llmErr.message ? llmErr.message : String(llmErr)));
+        } finally {
+          phaseMs.llmPrefilter += Date.now() - llmStartedAt;
+        }
+      }
+    }
+
+    phaseMs.total = Date.now() - t0;
+    stats.runtimeMs = phaseMs.total;
+    ingest_setProgress_("done", "Import complete â€” " + stats.imported + " articles from " +
+      stats.feedsProcessed + "/" + stats.feedsActive + " feeds (" + Math.round(phaseMs.total / 1000) + "s)");
+
+    var stoppedEarlyMsg = "";
+    if (stats.stoppedEarly) {
+      stoppedEarlyMsg = (stats.stoppedEarlyReason === "feed_fetch_budget")
+        ? " (Stopped early after feed fetch/parsing to stay within the GAS time budget.)"
+        : " (Stopped early to stay within the GAS time budget.)";
+    }
+
+    return {
+      ok: true,
+      message: "RSS import complete: imported " + stats.imported + " articles from " +
+        stats.feedsProcessed + "/" + stats.feedsActive + " active feeds in " + phaseMs.total + "ms." +
+        (stats.enrichedRecovered ? " (" + stats.enrichedRecovered + " recovered via body-text enrichment.)" : "") +
+        (stats.llmPrefilterRemoved ? " (" + stats.llmPrefilterRemoved + " removed by LLM relevance filter.)" : "") +
+        stoppedEarlyMsg,
+      stats: stats,
+      errors: errors.slice(0, 50),
+      debug: debug
+    };
+
+  } catch (err) {
+    phaseMs.total = Date.now() - t0;
+    stats.runtimeMs = phaseMs.total;
+    ingest_setProgress_("error", (err && err.message) ? err.message : String(err));
+    return {
+      ok: false,
+      message: (err && err.message) ? err.message : String(err),
+      stats: stats,
+      errors: errors.slice(0, 50),
+      debug: { where: "top-level catch", _err: String(err) }
+    };
+  }
+}
+
 function ingest_buildExistingLinkSet_() {
   var links = repo_getRawArticleLinks_();
   var set = new Set();
@@ -1220,7 +1698,7 @@ function ingest_enrichBorderlineArticles_(candidates, themeRules, seenTitleKeys,
  * Always starts (never skipped), but gracefully keeps remaining articles unfiltered
  * if the runtime budget runs low — prevents GAS 6-min timeout from losing all ingested data.
  */
-function ingest_llmPrefilterArticles_(rows, t0, maxRuntimeMs) {
+function ingest_llmPrefilterArticles_legacy_(rows, t0, maxRuntimeMs) {
   var result = { filtered: rows, checked: 0, removed: 0, kept_unfiltered: 0, errors: [] };
 
   // Bail if AI functions are unavailable
@@ -1315,6 +1793,156 @@ function ingest_llmPrefilterArticles_(rows, t0, maxRuntimeMs) {
       result.errors.push("LLM pre-filter batch error: " + (llmErr.message || String(llmErr)));
       batch.forEach(function (row) { keep.push(row); });
     }
+  }
+
+  result.filtered = keep;
+  return result;
+}
+
+function ingest_normalizeLlmPrefilterVerdict_(value) {
+  var raw = String(value || "").trim().toUpperCase();
+  if (!raw) return "";
+  if (raw === "NO" || raw === "SKIP" || raw === "FALSE" || raw === "REJECT") return "NO";
+  if (raw === "YES" || raw === "KEEP" || raw === "TRUE" || raw === "PASS") return "YES";
+  return "";
+}
+
+function ingest_buildLlmPrefilterPrompt_(rows) {
+  var promptLines = [
+    "You are a relevance filter for a workforce/workplace horizon-scanning system",
+    "for Singapore's Ministry of Manpower (MOM).",
+    "",
+    "For each numbered article, respond YES if it meaningfully relates to ANY of:",
+    "- workforce, workplace, employment, or labour policy (any country)",
+    "- skills development, training, reskilling (in a jobs/career context)",
+    "- industrial relations, wages, hiring, layoffs",
+    "- occupational safety & health",
+    "- labour market trends, forecasts, or future of work",
+    "- innovative thought leadership on work, organisations, or management",
+    "- research or evidence on labour, employment, or workplace issues",
+    "- new programmes, schemes, or policy experiments from any economy",
+    "- comparative insights into how different countries handle work/employment",
+    "",
+    "Respond NO if:",
+    "- the keyword match is clearly coincidental (e.g. 'training' about sports/pets,",
+    "  'union' about a political union, 'platform' about a tech product, 'labour' about childbirth)",
+    "- the article is primarily about Singapore domestic news, Singapore government policy,",
+    "  or Singapore-specific events. This scanner seeks INTERNATIONAL/overseas articles that",
+    "  Singapore could learn from, not coverage of Singapore itself.",
+    "",
+    "When in doubt about topic relevance, say YES. But be strict about excluding Singapore-focused articles.",
+    "",
+    "Return ONLY valid JSON in this shape:",
+    "{\"results\":[{\"n\":1,\"verdict\":\"YES\"},{\"n\":2,\"verdict\":\"NO\"}]}",
+    "",
+    "Articles:"
+  ];
+
+  rows.forEach(function (row, idx) {
+    promptLines.push(
+      (idx + 1) + ". " +
+      String(row[0] || "") +
+      " [Source: " + String(row[3] || "") + "]" +
+      " [Theme: " + String(row[4] || "") + "]" +
+      " [POI: " + String(row[5] || "") + "]" +
+      " [Keywords: " + String(row[6] || "") + "]"
+    );
+  });
+
+  return promptLines.join("\n");
+}
+
+function ingest_parseLlmPrefilterVerdicts_(responseText) {
+  var verdicts = {};
+  var parsed = (typeof safeParseJsonObject_ === "function")
+    ? safeParseJsonObject_(responseText)
+    : null;
+
+  if (parsed && Array.isArray(parsed.results)) {
+    parsed.results.forEach(function (item) {
+      var n = Number(item && item.n);
+      var verdict = ingest_normalizeLlmPrefilterVerdict_(item && item.verdict);
+      if (Number.isFinite(n) && n >= 1 && verdict) {
+        verdicts[n] = verdict;
+      }
+    });
+  }
+
+  if (Object.keys(verdicts).length) return verdicts;
+
+  String(responseText || "").split(/\n/).forEach(function (line) {
+    var match = line.match(/^\s*(\d+)\s*[:.\-]\s*(YES|NO)\s*$/i);
+    if (!match) return;
+    verdicts[Number(match[1])] = String(match[2]).toUpperCase();
+  });
+
+  return verdicts;
+}
+
+function ingest_llmPrefilterArticles_(rows, t0, maxRuntimeMs) {
+  var result = { filtered: rows, checked: 0, removed: 0, kept_unfiltered: 0, errors: [] };
+
+  if (typeof aiGenerateJsonBatch_ !== "function") {
+    result.errors.push("aiGenerateJsonBatch_ not available; skipping LLM pre-filter.");
+    return result;
+  }
+
+  var articlesPerPrompt = Math.max(8, Math.min(12, Number(ING_CFG.INGEST_LLM_PREFILTER_BATCH || 10)));
+  var promptConcurrency = Math.max(1, Math.min(3, Number(ING_CFG.INGEST_LLM_PREFILTER_PROMPT_CONCURRENCY || 3)));
+  var keep = [];
+  var safetyMarginMs = 5000;
+  var start = 0;
+
+  while (start < rows.length) {
+    if (maxRuntimeMs && t0 && ingest_timeRemainingMs_(t0, maxRuntimeMs) <= safetyMarginMs) {
+      for (var r = start; r < rows.length; r++) keep.push(rows[r]);
+      result.kept_unfiltered = rows.length - start;
+      break;
+    }
+
+    var promptBatches = [];
+    var promptTexts = [];
+
+    while (promptBatches.length < promptConcurrency && start < rows.length) {
+      var batch = rows.slice(start, start + articlesPerPrompt);
+      promptBatches.push(batch);
+      promptTexts.push(ingest_buildLlmPrefilterPrompt_(batch));
+      start += batch.length;
+    }
+
+    var batchResponses;
+    try {
+      batchResponses = aiGenerateJsonBatch_(promptTexts, {
+        model: getAiModel_(getAiProvider_(), null),
+        temperature: 0.1,
+        maxOutputTokens: Math.max(220, articlesPerPrompt * 18),
+        responseSchema: INGEST_LLM_PREFILTER_RESPONSE_SCHEMA_
+      });
+    } catch (llmErr) {
+      batchResponses = promptBatches.map(function () {
+        return { ok: false, text: null, error: String(llmErr && llmErr.message ? llmErr.message : llmErr) };
+      });
+    }
+
+    promptBatches.forEach(function (batch, batchIdx) {
+      var res = batchResponses[batchIdx] || {};
+      if (res.ok !== true) {
+        result.errors.push("LLM pre-filter batch error: " + String(res.error || "Unknown error"));
+        batch.forEach(function (row) { keep.push(row); });
+        return;
+      }
+
+      var verdicts = ingest_parseLlmPrefilterVerdicts_(res.text);
+      batch.forEach(function (row, idx) {
+        var verdict = verdicts[idx + 1];
+        result.checked++;
+        if (verdict === "NO") {
+          result.removed++;
+        } else {
+          keep.push(row);
+        }
+      });
+    });
   }
 
   result.filtered = keep;

@@ -80,6 +80,9 @@
           <tr>
             <td width="482" colspan="2" valign="top" style="width:361.5pt;padding:0;">
               <p class="MsoNormal" style="margin:0;padding:0 10px 6px 10px;text-align:justify;"><b><?= t.title ?></b></p>
+              <? if (!(typeof showExtractionStatus !== "undefined" && showExtractionStatus && t.extractionStatus)) { ?>
+              <p class="MsoNormal" style="margin:0;padding:0 10px;">&nbsp;</p>
+              <? } ?>
               <? if (typeof showExtractionStatus !== "undefined" && showExtractionStatus && t.extractionStatus) {
                    var _bgColor = t.extractionStatus === "full-text" ? "#d4edda"
                                 : t.extractionStatus === "cached"    ? "#fff3cd"
@@ -105,10 +108,10 @@
             </td>
             <td width="287" style="width:215.55pt;padding:6px 10px;">
               <p class="MsoNormal" align="center" style="text-align:center;margin:0;">
-                <? if (t.imgSrc) { ?>
-                  <img width="246" src="<?= t.imgSrc ?>" alt="" style="width:246px;height:auto;display:block;border:0;" />
+                <? if (t.imgSrc || t.msoImgSrc) { ?>
+                  <img width="246" src="<?!= t.msoImgSrc || t.imgSrc ?>" alt="" style="width:246px;height:auto;display:block;border:0;" />
                 <? } else { ?>
-                  <span>&lt;add picture from article or stock image&gt;</span>
+                  <span>Article image unavailable</span>
                 <? } ?>
               </p>
             </td>

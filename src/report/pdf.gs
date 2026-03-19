@@ -6,8 +6,8 @@
  * - Archive.org Save Page Now as last-resort for blocked pages
  *
  * Rendering fallback ladder:
- * 1) AI reader — LLM extracts & cleans article content into controlled template
- * 2) Plain reader — text-density extraction + clean Georgia-font template
+ * 1) Plain reader — deterministic article extraction + clean template
+ * 2) AI reader — LLM cleanup only if deterministic extraction is weak
  * 3) Replica (article scope) — site CSS + article body with inlined assets
  * 4) Replica (full-lite) — reduced inlining for large pages
  *
@@ -35,6 +35,8 @@ const PDF_AI_READER_RESPONSE_SCHEMA = {
   },
   required: ["title", "author", "date", "body_html"]
 };
+
+const PDF_MIN_ARTICLE_WORDS = 110;
 
 // ✅ Put a Drive folder to store PDFs (recommended)
 const PDF_FOLDER_ID = "PASTE_PDF_FOLDER_ID_HERE"; // optional
@@ -129,9 +131,18 @@ function pdf_makeArticlePdf_(url, opts) {
   const title = meta.title || "Article";
   const pdfName = safeFilename_(title, "Article") + ".pdf";
 
-  // Fallback ladder: AI reader → plain reader → replica(article) → replica(full-lite)
+  // Fallback ladder: plain reader → AI reader → replica(article) → replica(full-lite)
 
-  // 1) Try AI-powered reader mode (cleanest output)
+  // 1) Plain reader mode (clean template, deterministic content preservation)
+  try {
+    var readerHtml = pdf_renderReaderHtml_(fetched.html, baseUrl, meta, Object.assign({}, opts, { mode: "reader" }));
+    var pdfBlob1 = pdf_htmlToPdfBlob_(readerHtml, pdfName);
+    return pdf_maybeSave_(pdfBlob1, pdfName, title, meta.siteName || "");
+  } catch (e1) {
+    Logger.log("pdf_makeArticlePdf_: Reader mode failed, trying AI reader. " + (e1.message || e1));
+  }
+
+  // 2) AI-powered reader mode (only if deterministic extraction was not usable)
   if (typeof aiGenerateText_ === "function") {
     try {
       var aiReaderHtml = pdf_renderAiReaderHtml_(fetched.html, baseUrl, meta, opts);
@@ -142,15 +153,6 @@ function pdf_makeArticlePdf_(url, opts) {
     } catch (e0) {
       Logger.log("pdf_makeArticlePdf_: AI reader failed, falling back. " + (e0.message || e0));
     }
-  }
-
-  // 2) Plain reader mode (clean template, no site CSS)
-  try {
-    var readerHtml = pdf_renderReaderHtml_(fetched.html, baseUrl, meta, Object.assign({}, opts, { mode: "reader" }));
-    var pdfBlob1 = pdf_htmlToPdfBlob_(readerHtml, pdfName);
-    return pdf_maybeSave_(pdfBlob1, pdfName, title, meta.siteName || "");
-  } catch (e1) {
-    Logger.log("pdf_makeArticlePdf_: Reader mode failed, trying replica. " + (e1.message || e1));
   }
 
   // 3) Replica (article scope)
@@ -192,7 +194,7 @@ function pdf_maybeSave_(pdfBlob, pdfName, title, siteName) {
 
 function pdf_normalizeUrl_(url) {
   if (!url) throw new Error("Missing URL");
-  let u = String(url).trim();
+  let u = sanitizeHttpUrl_(url);
 
   // Menlo Safe wrapping:
   // https://safe.menlosecurity.com/https://example.com/path
@@ -301,12 +303,16 @@ function pdf_findTag_(html, re) {
  * Returns null if the AI extraction doesn't yield enough content.
  */
 function pdf_renderAiReaderHtml_(rawHtml, baseUrl, meta, opts) {
-  // Extract readable text using existing heuristic (articlefetch.gs)
-  var rawText = "";
-  if (typeof extractReadableText_ === "function") {
+  // Prefer the deterministic article extractor as the AI source. It is usually
+  // more complete than whole-page text flattening and reduces drift to related items.
+  var extractedHtml = pdf_extractArticleHtml_(rawHtml);
+  var rawText = articlePlainText_(extractedHtml || "");
+
+  if (!rawText && typeof extractReadableText_ === "function") {
     rawText = extractReadableText_(rawHtml);
-  } else {
-    rawText = pdf_stripTags_(pdf_extractArticleHtml_(rawHtml) || pdf_extractBodyInner_(rawHtml) || "");
+  }
+  if (!rawText) {
+    rawText = pdf_stripTags_(pdf_extractBodyInner_(rawHtml) || "");
     rawText = rawText.replace(/\s+/g, " ").trim();
   }
 
@@ -318,16 +324,17 @@ function pdf_renderAiReaderHtml_(rawHtml, baseUrl, meta, opts) {
   var prompt =
     'You are an article content extractor. Given the raw text below extracted from a news article webpage, ' +
     'produce a clean, well-structured version of the article content.\n\n' +
-    'Return a JSON object with these fields:\n' +
-    '- "title": the article headline (string)\n' +
-    '- "author": the author name if identifiable, or "" (string)\n' +
-    '- "date": the publication date if identifiable, or "" (string)\n' +
-    '- "body_html": the article body as clean HTML. Use <p> for paragraphs, <h2>/<h3> for subheadings, ' +
-    '<blockquote> for quotes, <ul>/<li> for lists. Strip all navigation, ads, related articles, ' +
-    'subscription prompts, cookie notices, and other non-article content. (string)\n\n' +
-    'IMPORTANT: Only return article content. Do not add commentary or analysis.\n' +
-    'If the text appears to be a paywall page, login page, or error page, set body_html to "".\n\n' +
-    '--- RAW TEXT ---\n' + textForAi;
+     'Return a JSON object with these fields:\n' +
+     '- "title": the article headline (string)\n' +
+     '- "author": the author name if identifiable, or "" (string)\n' +
+     '- "date": the publication date if identifiable, or "" (string)\n' +
+     '- "body_html": the full article body as clean HTML. Use <p> for paragraphs, <h2>/<h3> for subheadings, ' +
+     '<blockquote> for quotes, <ul>/<li> for lists. Strip all navigation, ads, related articles, ' +
+      'subscription prompts, cookie notices, and other non-article content. (string)\n\n' +
+     'IMPORTANT: Preserve all substantive article paragraphs in their original order. Do not summarize, condense, or omit article paragraphs.\n' +
+     'Only return article content. Do not add commentary or analysis.\n' +
+     'If the text appears to be a paywall page, login page, or error page, set body_html to "".\n\n' +
+     '--- RAW TEXT ---\n' + textForAi;
 
   var jsonText = aiGenerateJson_(prompt, {
     model: getAiModel_(getAiProvider_(), null),
@@ -345,6 +352,17 @@ function pdf_renderAiReaderHtml_(rawHtml, baseUrl, meta, opts) {
   var aiDate = (parsed.date || "").trim() || meta.publishedTime || "";
 
   var content = parsed.body_html;
+  var sourceWordCount = pdf_wordCount_(rawText);
+  var aiWordCount = pdf_wordCount_(articlePlainText_(content));
+
+  // If the AI shortened the article materially or drifted to the wrong headline,
+  // reject it and let the deterministic / replica paths handle the PDF.
+  if (sourceWordCount >= 180 && aiWordCount < Math.max(120, Math.floor(sourceWordCount * 0.65))) {
+    throw new Error("AI reader output too short for source article.");
+  }
+  if (meta.title && parsed.title && pdf_titleSimilarity_(parsed.title, meta.title) < 0.45) {
+    throw new Error("AI reader title drifted from page title.");
+  }
 
   // Inline images if requested (from the original HTML, applied to AI output)
   if (opts.inlineImages) content = pdf_inlineImages_(content, baseUrl, opts);
@@ -392,6 +410,35 @@ function pdf_renderAiReaderHtml_(rawHtml, baseUrl, meta, opts) {
     '  </div>\n</body>\n</html>';
 }
 
+function pdf_titleSimilarity_(a, b) {
+  var aa = pdf_titleTokens_(a);
+  var bb = pdf_titleTokens_(b);
+  if (!aa.length || !bb.length) return 1;
+
+  var aSet = {};
+  var bSet = {};
+  for (var i = 0; i < aa.length; i++) aSet[aa[i]] = true;
+  for (var j = 0; j < bb.length; j++) bSet[bb[j]] = true;
+
+  var overlap = 0;
+  Object.keys(aSet).forEach(function(token) {
+    if (bSet[token]) overlap++;
+  });
+
+  return overlap / Math.max(Object.keys(aSet).length, Object.keys(bSet).length, 1);
+}
+
+function pdf_titleTokens_(s) {
+  return String(s || "")
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9\s]+/g, " ")
+    .split(/\s+/)
+    .filter(function(token) {
+      return token && token.length > 2 && !/^(the|and|for|with|from|that|this|into|their|your|about)$/.test(token);
+    });
+}
+
 /* =========================
  * Text-Density Article Extraction (Readability-style)
  * ========================= */
@@ -416,14 +463,14 @@ function pdf_extractArticleByDensity_(html) {
   // Priority containers first
   var articleMatch = h.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i);
   if (articleMatch && articleMatch[1]) {
-    var score = pdf_densityScore_(articleMatch[1]);
-    if (score.textLen > 200) candidates.push({ html: articleMatch[1], score: score });
+    var articleCandidate = pdf_buildDensityCandidate_(articleMatch[1], true);
+    if (articleCandidate.score.textLen > 200) candidates.push(articleCandidate);
   }
 
   var mainMatch = h.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i);
   if (mainMatch && mainMatch[1]) {
-    var score2 = pdf_densityScore_(mainMatch[1]);
-    if (score2.textLen > 200) candidates.push({ html: mainMatch[1], score: score2 });
+    var mainCandidate = pdf_buildDensityCandidate_(mainMatch[1], true);
+    if (mainCandidate.score.textLen > 200) candidates.push(mainCandidate);
   }
 
   // Generic block containers with content-ish attributes
@@ -435,27 +482,16 @@ function pdf_extractArticleByDensity_(html) {
 
     // Only consider blocks with content-ish class/id names or substantial text
     var hasContentAttr = /(?:class|id)=["'][^"']*(content|article|post|story|entry|main|body|text|prose)[^"']*["']/i.test(attrs);
-    var blockScore = pdf_densityScore_(inner);
+    var densityCandidate = pdf_buildDensityCandidate_(inner, hasContentAttr);
+    var blockScore = densityCandidate.score;
 
     if (blockScore.textLen < 200) continue;
     if (!hasContentAttr && blockScore.textLen < 500) continue;
 
-    // Bonus for content-ish attribute names
-    if (hasContentAttr) blockScore.density *= 1.3;
-
-    candidates.push({ html: inner, score: blockScore });
+    candidates.push(densityCandidate);
   }
 
-  if (!candidates.length) return "";
-
-  // Sort by composite score: high text density + low link density + text length bonus
-  candidates.sort(function(a, b) {
-    var scoreA = a.score.density * (1 - a.score.linkDensity) + Math.min(a.score.textLen / 5000, 0.5);
-    var scoreB = b.score.density * (1 - b.score.linkDensity) + Math.min(b.score.textLen / 5000, 0.5);
-    return scoreB - scoreA;
-  });
-
-  return pdf_sanitizeContentHtml_(candidates[0].html);
+  return pdf_pickDensityCandidateHtml_(candidates);
 }
 
 /**
@@ -484,6 +520,156 @@ function pdf_densityScore_(html) {
     density: textLen / htmlLen,
     linkDensity: textLen > 0 ? linkTextLen / textLen : 1
   };
+}
+
+function pdf_buildDensityCandidate_(html, hasContentAttr) {
+  var score = pdf_densityScore_(html);
+  var paragraphCount = (String(html).match(/<(p|li|blockquote)\b/gi) || []).length;
+  var truncated = isLikelyTruncatedArticleText_(html);
+
+  var composite = score.density * (1 - score.linkDensity) + Math.min(score.textLen / 5000, 0.5);
+  if (hasContentAttr) composite += 0.15;
+  if (paragraphCount) composite += Math.min(paragraphCount / 40, 0.25);
+  if (truncated) composite -= 1.5;
+
+  return {
+    html: html,
+    score: score,
+    truncated: truncated,
+    composite: composite
+  };
+}
+
+function pdf_pickDensityCandidateHtml_(candidates) {
+  if (!candidates || !candidates.length) return "";
+
+  candidates.sort(function(a, b) {
+    if (b.composite !== a.composite) return b.composite - a.composite;
+    return b.score.textLen - a.score.textLen;
+  });
+
+  for (var i = 0; i < candidates.length; i++) {
+    if (!candidates[i].truncated) return pdf_sanitizeContentHtml_(candidates[i].html);
+  }
+
+  return pdf_sanitizeContentHtml_(candidates[0].html);
+}
+
+function pdf_extractStructuredArticleHtml_(html) {
+  var raw = String(html || "");
+  if (!raw) return "";
+
+  var texts = [];
+  var jsonLdRe = /<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+  var match;
+
+  while ((match = jsonLdRe.exec(raw)) !== null) {
+    var block = String(match[1] || "").trim();
+    if (!block) continue;
+
+    var parsed = null;
+    try {
+      parsed = JSON.parse(block);
+    } catch (e) {
+      parsed = safeParseJsonObject_(block);
+    }
+    if (!parsed) continue;
+    pdf_collectStructuredArticleTexts_(parsed, texts);
+  }
+
+  var articleBodyRe = /"articleBody"\s*:\s*"((?:\\.|[^"\\])*)"/g;
+  while ((match = articleBodyRe.exec(raw)) !== null) {
+    pdf_pushStructuredArticleText_(texts, pdf_decodeJsonStringLiteral_(match[1]));
+  }
+
+  var bestHtml = "";
+  var bestScore = -1;
+
+  for (var i = 0; i < texts.length; i++) {
+    var candidateHtml = pdf_plainTextToArticleHtml_(texts[i]);
+    if (!candidateHtml) continue;
+
+    var wc = pdf_wordCount_(candidateHtml);
+    if (wc < PDF_MIN_ARTICLE_WORDS) continue;
+
+    var plain = articlePlainText_(texts[i]);
+    var candidateScore = plain.length;
+    if (isLikelyTruncatedArticleText_(plain)) candidateScore -= 5000;
+
+    if (candidateScore > bestScore) {
+      bestScore = candidateScore;
+      bestHtml = candidateHtml;
+    }
+  }
+
+  return bestHtml;
+}
+
+function pdf_collectStructuredArticleTexts_(node, out) {
+  if (node == null) return;
+
+  if (Array.isArray(node)) {
+    for (var i = 0; i < node.length; i++) pdf_collectStructuredArticleTexts_(node[i], out);
+    return;
+  }
+
+  if (typeof node !== "object") return;
+
+  var typeValue = String(node["@type"] || node.type || "").toLowerCase();
+  var isArticleish = /(article|newsarticle|reportagenewsarticle|analysisnewsarticle|blogposting)/.test(typeValue);
+
+  if (isArticleish || typeof node.articleBody === "string") {
+    pdf_pushStructuredArticleText_(out, node.articleBody);
+    if (isArticleish) {
+      pdf_pushStructuredArticleText_(out, node.text);
+      pdf_pushStructuredArticleText_(out, node.description);
+    }
+  }
+
+  var keys = Object.keys(node);
+  for (var k = 0; k < keys.length; k++) {
+    if (keys[k] === "@context") continue;
+    pdf_collectStructuredArticleTexts_(node[keys[k]], out);
+  }
+}
+
+function pdf_pushStructuredArticleText_(out, value) {
+  var plain = articlePlainText_(decodeHtmlEntities_(String(value || "")).replace(/\\r\\n/g, "\n").replace(/\\n/g, "\n"));
+  if (plain && plain.length > 200) out.push(plain);
+}
+
+function pdf_decodeJsonStringLiteral_(raw) {
+  if (!raw) return "";
+  try {
+    return JSON.parse('"' + raw + '"');
+  } catch (e) {
+    return String(raw)
+      .replace(/\\"/g, '"')
+      .replace(/\\n/g, "\n")
+      .replace(/\\r/g, "")
+      .replace(/\\\\/g, "\\");
+  }
+}
+
+function pdf_plainTextToArticleHtml_(text) {
+  var plain = decodeHtmlEntities_(String(text || "")).replace(/\r/g, "").trim();
+  if (!plain) return "";
+
+  if (/<(p|h2|h3|blockquote|ul|ol|li)\b/i.test(plain)) {
+    return pdf_sanitizeContentHtml_(plain);
+  }
+
+  var splitter = plain.indexOf("\n\n") >= 0 ? /\n{2,}/ : /\n+/;
+  var parts = plain.split(splitter).map(function(part) { return String(part || "").trim(); }).filter(Boolean);
+  if (!parts.length) return "";
+
+  return parts.map(function(part) {
+    var singleLine = part.replace(/\n+/g, " ").trim();
+    if (/^[A-Z0-9][A-Z0-9\s,'’:&\/-]{3,120}$/.test(singleLine) && singleLine === singleLine.toUpperCase()) {
+      return "<h2>" + escapeHtml_(singleLine) + "</h2>";
+    }
+    return "<p>" + escapeHtml_(part).replace(/\n/g, "<br>") + "</p>";
+  }).join("\n");
 }
 
 /* =========================
@@ -741,9 +927,22 @@ function pdf_extractBodyInner_(html) {
 }
 
 function pdf_extractArticleHtml_(html) {
+  var fallback = "";
+
   // Try density-based extraction first (more robust)
   var densityResult = pdf_extractArticleByDensity_(html);
-  if (densityResult && pdf_wordCount_(densityResult) > 180) return densityResult;
+  if (densityResult && pdf_wordCount_(densityResult) >= PDF_MIN_ARTICLE_WORDS) {
+    if (!isLikelyTruncatedArticleText_(densityResult)) return densityResult;
+    fallback = densityResult;
+  }
+
+  // Structured data often contains the full body even when the visible page is
+  // collapsed behind a teaser / "continue reading" gate.
+  var structuredResult = pdf_extractStructuredArticleHtml_(html);
+  if (structuredResult && pdf_wordCount_(structuredResult) >= PDF_MIN_ARTICLE_WORDS) {
+    if (!isLikelyTruncatedArticleText_(structuredResult)) return structuredResult;
+    if (!fallback || pdf_wordCount_(structuredResult) > pdf_wordCount_(fallback)) fallback = structuredResult;
+  }
 
   // Fallback: legacy regex-based extraction
   let h = String(html);
@@ -752,10 +951,18 @@ function pdf_extractArticleHtml_(html) {
   h = h.replace(/<!--([\s\S]*?)-->/g, "");
 
   const art = h.match(/<article\b[^>]*>([\s\S]*?)<\/article>/i);
-  if (art && art[1] && pdf_wordCount_(art[1]) > 180) return pdf_sanitizeContentHtml_(art[1]);
+  if (art && art[1] && pdf_wordCount_(art[1]) >= PDF_MIN_ARTICLE_WORDS) {
+    const cleanArticle = pdf_sanitizeContentHtml_(art[1]);
+    if (!isLikelyTruncatedArticleText_(cleanArticle)) return cleanArticle;
+    if (!fallback || pdf_wordCount_(cleanArticle) > pdf_wordCount_(fallback)) fallback = cleanArticle;
+  }
 
   const main = h.match(/<main\b[^>]*>([\s\S]*?)<\/main>/i);
-  if (main && main[1] && pdf_wordCount_(main[1]) > 180) return pdf_sanitizeContentHtml_(main[1]);
+  if (main && main[1] && pdf_wordCount_(main[1]) >= PDF_MIN_ARTICLE_WORDS) {
+    const cleanMain = pdf_sanitizeContentHtml_(main[1]);
+    if (!isLikelyTruncatedArticleText_(cleanMain)) return cleanMain;
+    if (!fallback || pdf_wordCount_(cleanMain) > pdf_wordCount_(fallback)) fallback = cleanMain;
+  }
 
   // content-ish div/section
   const candidates = [];
@@ -763,15 +970,25 @@ function pdf_extractArticleHtml_(html) {
   let m;
   while ((m = re.exec(h)) !== null) {
     const chunk = m[4] || "";
-    const wc = pdf_wordCount_(chunk);
-    if (wc > 180) candidates.push({ wc, chunk });
+    const cleanChunk = pdf_sanitizeContentHtml_(chunk);
+    const wc = pdf_wordCount_(cleanChunk);
+    if (wc >= PDF_MIN_ARTICLE_WORDS) {
+      candidates.push({
+        wc,
+        chunk: cleanChunk,
+        truncated: isLikelyTruncatedArticleText_(cleanChunk)
+      });
+    }
   }
   if (candidates.length) {
-    candidates.sort((a, b) => b.wc - a.wc);
-    return pdf_sanitizeContentHtml_(candidates[0].chunk);
+    candidates.sort((a, b) => {
+      if (a.truncated !== b.truncated) return a.truncated ? 1 : -1;
+      return b.wc - a.wc;
+    });
+    return candidates[0].chunk;
   }
 
-  return "";
+  return fallback || "";
 }
 
 function pdf_sanitizeContentHtml_(contentHtml) {

@@ -227,7 +227,8 @@ function ui_buildOutlookEmlFromLinks_v1(linksText) {
  * Returns: { filename, b64 }
  * ========================================================================= */
 
-function ui_buildOutlookEmlFromLinks_v2(linksText) {
+function ui_buildOutlookEmlFromLinks_v2(linksText, opts) {
+  opts = opts || {};
   // Reuse topics from preview cache to avoid re-fetching articles & re-resolving Google News URLs
   const topics = rpt_getCachedTopics_(linksText) ||
     rpt_buildTopicsFromLinks_(linksText, { includePdf: false });
@@ -246,17 +247,30 @@ function ui_buildOutlookEmlFromLinks_v2(linksText) {
     pkg.attachments
   );
 
+  var archiveToRepo = opts.archiveToRepo !== false;
+  var archivedCount = 0;
+  var archivedPdfCount = 0;
+
   // Archive sent articles to repository (sheet + Drive PDFs)
-  try {
-    var pdfBlobs = (pkg.attachments || []).map(function(a) { return a.blob || a; });
-    repo_archiveTopicsToRepo_(topics, weekLabel, pdfBlobs);
-  } catch (e) {
-    Logger.log("repo_archiveTopicsToRepo_ error: " + e);
+  if (archiveToRepo) {
+    try {
+      var archiveRes = repo_archiveTopicsToRepo_(topics, weekLabel, pkg.attachments || []) || {};
+      archivedCount = Number(archiveRes.archived || 0);
+      archivedPdfCount = Number(archiveRes.pdfSaved || 0);
+    } catch (e) {
+      Logger.log("repo_archiveTopicsToRepo_ error: " + e);
+    }
   }
 
   const b64 = Utilities.base64EncodeWebSafe(eml);
   const filename = `FutureScans_${weekLabel.replace(/ /g, "_")}.eml`;
-  return { filename, b64 };
+  return {
+    filename,
+    b64,
+    archivedToRepo: archiveToRepo,
+    archivedCount: archivedCount,
+    archivedPdfCount: archivedPdfCount
+  };
 }
 
 /* =========================================================================
@@ -312,11 +326,39 @@ function rpt_topicsCacheFingerprint_(linksText) {
 function rpt_cacheTopics_(linksText, topics) {
   try {
     var fingerprint = rpt_topicsCacheFingerprint_(linksText);
-    var payload = JSON.stringify({ fp: fingerprint, topics: topics });
+    var safeTopics = (topics || []).map(function(topic) {
+      var clone = Object.assign({}, topic);
+      if (clone.articleUrl) clone.articleUrl = sanitizeHttpUrl_(clone.articleUrl);
+      if (clone.imageUrl) clone.imageUrl = sanitizeHttpUrl_(clone.imageUrl);
+      if (clone.pdfUrl) clone.pdfUrl = sanitizeHttpUrl_(clone.pdfUrl);
+      return clone;
+    });
+    var payload = JSON.stringify({ fp: fingerprint, topics: safeTopics });
     CacheService.getScriptCache().put(RPT_TOPICS_CACHE_KEY_, payload, RPT_TOPICS_CACHE_TTL_);
   } catch (e) {
     Logger.log("[RPT CACHE] Failed to cache topics: " + e);
   }
+}
+
+function rpt_sanitizeCachedTopics_(topics) {
+  if (!Array.isArray(topics) || !topics.length) return null;
+
+  var out = [];
+  for (var i = 0; i < topics.length; i++) {
+    var topic = Object.assign({}, topics[i] || {});
+    var rawArticleUrl = String(topic.articleUrl || "").trim();
+    if (rawArticleUrl) {
+      if (isCorruptedUrlString_(rawArticleUrl)) return null;
+      topic.articleUrl = sanitizeHttpUrl_(rawArticleUrl);
+      if (!/^https?:\/\//i.test(topic.articleUrl)) return null;
+    }
+
+    if (topic.imageUrl) topic.imageUrl = sanitizeHttpUrl_(topic.imageUrl);
+    if (topic.pdfUrl) topic.pdfUrl = sanitizeHttpUrl_(topic.pdfUrl);
+    out.push(topic);
+  }
+
+  return out;
 }
 
 function rpt_getCachedTopics_(linksText) {
@@ -326,8 +368,12 @@ function rpt_getCachedTopics_(linksText) {
     var cached = JSON.parse(raw);
     var fingerprint = rpt_topicsCacheFingerprint_(linksText);
     if (cached.fp === fingerprint && Array.isArray(cached.topics) && cached.topics.length) {
-      Logger.log("[RPT CACHE] Reusing " + cached.topics.length + " cached topics from preview.");
-      return cached.topics;
+      var safeTopics = rpt_sanitizeCachedTopics_(cached.topics);
+      if (safeTopics && safeTopics.length) {
+        Logger.log("[RPT CACHE] Reusing " + safeTopics.length + " cached topics from preview.");
+        return safeTopics;
+      }
+      Logger.log("[RPT CACHE] Discarded cached topics due to corrupted URL data. Rebuilding from source links.");
     }
   } catch (e) {
     Logger.log("[RPT CACHE] Failed to read topic cache: " + e);
@@ -357,11 +403,13 @@ function ui_diagnoseFetchUrl_v1(url) {
       }
     });
     var directHtml = resp.getContentText();
+    var directText = extractReadableText_(directHtml);
     result.direct = {
       httpCode: resp.getResponseCode(),
       htmlLength: directHtml.length,
       blocked: isBlockedArticleText_(directHtml),
-      textSnippet: extractReadableText_(directHtml).slice(0, 300)
+      truncated: isLikelyTruncatedArticleText_(directText || directHtml),
+      textSnippet: directText.slice(0, 300)
     };
   } catch (e) {
     result.direct = { httpCode: 0, error: e.message || String(e) };
@@ -406,7 +454,9 @@ function ui_diagnoseFetchUrl_v1(url) {
       hasText: !!(meta.text && meta.text.length > 80),
       textLength: (meta.text || "").length,
       hasImage: !!(meta.ogImage),
-      siteName: meta.siteName || ""
+      siteName: meta.siteName || "",
+      fetchSource: meta.fetchSource || "",
+      truncated: isLikelyTruncatedArticleText_(meta.text || "")
     };
   } catch (e) {
     result.pipeline = { error: e.message || String(e) };

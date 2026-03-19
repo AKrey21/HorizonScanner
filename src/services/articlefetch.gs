@@ -48,9 +48,9 @@ function fetchArticleMeta_(url, opts) {
 
 /**
  * Fetch HTML with fallback chain:
- *   direct → scraping API (for blocked sites) → Wayback Machine.
+ *   direct → amphtml → scraping API (for blocked/teaser pages) → Wayback Machine.
  * Returns {html, source, httpCode}.
- * source is "direct", "scrapingapi", "wayback", or "none".
+ * source is "direct", "amphtml", "scrapingapi", "wayback", or "none".
  *
  * NOTE: UrlFetchApp.fetch() does NOT support a configurable timeout —
  * GAS enforces a hard ~60s per-request limit. We use timeBudgetMs to
@@ -88,8 +88,15 @@ function fetchHtmlWithFallbacks_(url, opts) {
     Logger.log("fetchHtmlWithFallbacks_: direct fetch error for " + url + ": " + (e.message || e));
   }
 
-  // If direct fetch looks good, return it
-  if (directCode < 400 && directHtml.length > 200 && !isBlockedArticleText_(directHtml)) {
+  var bestResult = fetch_pickBetterHtmlResult_(null, {
+    html: directHtml || "",
+    source: directHtml ? "direct" : "none",
+    httpCode: directCode
+  });
+  var directQuality = bestResult && bestResult.quality ? bestResult.quality : fetch_evaluateHtmlCandidate_(directHtml);
+
+  // If direct fetch looks complete, return it.
+  if (directCode < 400 && directHtml.length > 200 && !directQuality.blocked && !directQuality.truncated) {
     return { html: directHtml, source: "direct", httpCode: directCode };
   }
 
@@ -99,15 +106,46 @@ function fetchHtmlWithFallbacks_(url, opts) {
     return { html: directHtml || "", source: "none", httpCode: directCode };
   }
 
+  // 1b. AMP HTML — some publishers expose the full article there even when the
+  // canonical page only contains a teaser or collapsed preview.
+  var ampUrl = fetch_findAmpHtmlUrl_(directHtml, url);
+  if (ampUrl && ampUrl !== url && Date.now() - t0 <= timeBudget) {
+    onTier("amphtml");
+    try {
+      var ampResp = UrlFetchApp.fetch(ampUrl, {
+        followRedirects: true,
+        muteHttpExceptions: true,
+        headers: fetchHeaders
+      });
+      var ampCode = ampResp.getResponseCode();
+      var ampHtml = ampResp.getContentText();
+      var ampResult = { html: ampHtml || "", source: "amphtml", httpCode: ampCode };
+      bestResult = fetch_pickBetterHtmlResult_(bestResult, ampResult);
+
+      var ampQuality = ampResult.quality || fetch_evaluateHtmlCandidate_(ampHtml);
+      if (ampCode < 400 && ampHtml.length > 200 && !ampQuality.blocked && !ampQuality.truncated) {
+        return { html: ampHtml, source: "amphtml", httpCode: ampCode };
+      }
+    } catch (e) {
+      Logger.log("fetchHtmlWithFallbacks_: amphtml fetch error for " + ampUrl + ": " + (e.message || e));
+    }
+  }
+
   // 2. Scraping API — handles Akamai/Cloudflare-blocked sites with JS rendering
   if (Date.now() - t0 > timeBudget) {
     Logger.log("fetchHtmlWithFallbacks_: time budget exhausted after direct fetch for " + url);
-    return { html: directHtml || "", source: "none", httpCode: directCode };
+    return bestResult ? { html: bestResult.html || "", source: bestResult.source || "none", httpCode: bestResult.httpCode || directCode } : { html: directHtml || "", source: "none", httpCode: directCode };
   }
   onTier("scrapingapi");
   var scrapingResult = fetchViaScrapingApi_(url);
   if (scrapingResult) {
-    return scrapingResult;
+    bestResult = fetch_pickBetterHtmlResult_(bestResult, scrapingResult);
+    if (scrapingResult.httpCode < 400 && scrapingResult.html.length > 200) {
+      var scrapingQuality = scrapingResult.quality || fetch_evaluateHtmlCandidate_(scrapingResult.html);
+      if (!scrapingQuality.blocked && !scrapingQuality.truncated) {
+        return { html: scrapingResult.html, source: "scrapingapi", httpCode: scrapingResult.httpCode };
+      }
+    }
   }
 
   // Google Cache removed — service shut down Dec 2024
@@ -115,7 +153,7 @@ function fetchHtmlWithFallbacks_(url, opts) {
   // 3. Try Wayback Machine
   if (Date.now() - t0 > timeBudget) {
     Logger.log("fetchHtmlWithFallbacks_: time budget exhausted after scrapingapi for " + url);
-    return { html: directHtml || "", source: "none", httpCode: directCode };
+    return bestResult ? { html: bestResult.html || "", source: bestResult.source || "none", httpCode: bestResult.httpCode || directCode } : { html: directHtml || "", source: "none", httpCode: directCode };
   }
   onTier("wayback");
   try {
@@ -135,7 +173,10 @@ function fetchHtmlWithFallbacks_(url, opts) {
           headers: { "User-Agent": BROWSER_USER_AGENT }
         });
         var wbHtml = wbResp.getContentText();
-        if (wbHtml.length > 500 && !isBlockedArticleText_(wbHtml)) {
+        var wbResult = { html: wbHtml || "", source: "wayback", httpCode: wbResp.getResponseCode() };
+        bestResult = fetch_pickBetterHtmlResult_(bestResult, wbResult);
+        var wbQuality = wbResult.quality || fetch_evaluateHtmlCandidate_(wbHtml);
+        if (wbHtml.length > 500 && !wbQuality.blocked && !wbQuality.truncated) {
           return { html: wbHtml, source: "wayback", httpCode: wbResp.getResponseCode() };
         }
       }
@@ -145,6 +186,13 @@ function fetchHtmlWithFallbacks_(url, opts) {
   }
 
   // 4. Nothing worked — return whatever we got from direct fetch
+  if (bestResult) {
+    return {
+      html: bestResult.html || "",
+      source: bestResult.source || "none",
+      httpCode: bestResult.httpCode || directCode
+    };
+  }
   return { html: directHtml || "", source: "none", httpCode: directCode };
 }
 
@@ -225,6 +273,65 @@ function fetchViaScrapingApi_(url) {
   return null;
 }
 
+function fetch_findAmpHtmlUrl_(html, baseUrl) {
+  var raw = String(html || "");
+  if (!raw) return "";
+
+  var linkMatch = raw.match(/<link\b[^>]*rel=["']amphtml["'][^>]*href=["']([^"']+)["'][^>]*>/i) ||
+    raw.match(/<link\b[^>]*href=["']([^"']+)["'][^>]*rel=["']amphtml["'][^>]*>/i);
+  if (!linkMatch || !linkMatch[1]) return "";
+
+  try {
+    return new URL(linkMatch[1], baseUrl).toString();
+  } catch (e) {
+    return "";
+  }
+}
+
+function fetch_evaluateHtmlCandidate_(html) {
+  var raw = String(html || "");
+  if (!raw) {
+    return { blocked: false, truncated: false, textLength: 0, qualityScore: 0 };
+  }
+
+  var extracted = "";
+  try {
+    extracted = extractReadableText_(raw);
+  } catch (e) {
+    extracted = articlePlainText_(raw);
+  }
+
+  var plain = articlePlainText_(extracted || raw);
+  var blocked = isBlockedArticleText_(raw) || isBlockedArticleText_(plain);
+  var truncated = isLikelyTruncatedArticleText_(plain);
+  var textLength = plain.length;
+  var qualityScore = Math.min(textLength, 20000);
+  if (truncated) qualityScore -= 9000;
+  if (blocked) qualityScore -= 25000;
+
+  return {
+    blocked: blocked,
+    truncated: truncated,
+    textLength: textLength,
+    qualityScore: qualityScore
+  };
+}
+
+function fetch_pickBetterHtmlResult_(current, candidate) {
+  if (!candidate || !candidate.html) return current;
+  candidate.quality = fetch_evaluateHtmlCandidate_(candidate.html);
+  if (!current) return candidate;
+
+  var currentQuality = current.quality || fetch_evaluateHtmlCandidate_(current.html);
+  if (candidate.quality.qualityScore !== currentQuality.qualityScore) {
+    return candidate.quality.qualityScore > currentQuality.qualityScore ? candidate : current;
+  }
+  if (candidate.quality.textLength !== currentQuality.textLength) {
+    return candidate.quality.textLength > currentQuality.textLength ? candidate : current;
+  }
+  return candidate.html.length > String(current.html || "").length ? candidate : current;
+}
+
 function extractImageCandidates_(html) {
   const candidates = [];
   const add = (value) => {
@@ -255,23 +362,20 @@ function resolveUrl_(value, baseUrl) {
 }
 
 function extractReadableText_(html) {
-  // strip scripts/styles
-  let t = html
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<!--[\s\S]*?-->/g, " ");
+  if (typeof pdf_extractArticleHtml_ === "function") {
+    try {
+      var articleHtml = pdf_extractArticleHtml_(html);
+      var articleText = articlePlainText_(articleHtml);
+      if (articleText && !isBlockedArticleText_(articleText)) {
+        if (articleText.length > 12000) articleText = articleText.slice(0, 12000) + " ...";
+        return articleText;
+      }
+    } catch (e) {
+      Logger.log("extractReadableText_: pdf_extractArticleHtml_ failed: " + (e.message || e));
+    }
+  }
 
-  // remove nav/footer/aside-ish blocks crudely
-  t = t.replace(/<(nav|footer|aside)[\s\S]*?<\/\1>/gi, " ");
-
-  // convert <br> and </p> into newlines
-  t = t.replace(/<br\s*\/?>/gi, "\n").replace(/<\/p>/gi, "\n");
-
-  // remove tags
-  t = t.replace(/<[^>]+>/g, " ");
-
-  // clean whitespace
-  t = t.replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+  let t = articlePlainText_(html);
 
   // keep it bounded (Gemini + PDF)
   if (t.length > 12000) t = t.slice(0, 12000) + " ...";

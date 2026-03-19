@@ -301,9 +301,9 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
       title: a.title,
       relevance20: ai.relevance20,
       summaryHtml: ai.summaryHtml,
-      imageUrl: a.ogImage || "",
+      imageUrl: sanitizeHttpUrl_(a.ogImage || ""),
       pdfUrl: pdfUrl,
-      articleUrl: a.url,
+      articleUrl: sanitizeHttpUrl_(a.url),
       sourceName: a.siteName || "",
       sectionTitle,
       extractionStatus,
@@ -330,7 +330,7 @@ function rpt_buildTopicsFromLinks_(linksText, opts) {
         summaryHtml: escapeHtml_("This article could not be processed during report generation. Please try regenerating the report or replacing this article."),
         imageUrl: "",
         pdfUrl: "",
-        articleUrl: fallbackUrl,
+        articleUrl: sanitizeHttpUrl_(fallbackUrl),
         sourceName: "",
         sectionTitle: "Other Labour Markets",
         extractionStatus: "error",
@@ -916,6 +916,51 @@ function isBlockedArticleText_(text) {
   return false;
 }
 
+function articlePlainText_(htmlOrText) {
+  return String(htmlOrText || "")
+    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, " ")
+    .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, " ")
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<(br|\/p|\/div|\/section|\/article|\/main|\/li|\/h1|\/h2|\/h3|\/h4|\/blockquote)\b[^>]*>/gi, "\n")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\u00a0/g, " ")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+function isLikelyTruncatedArticleText_(text) {
+  const plain = articlePlainText_(text).toLowerCase();
+  if (!plain) return false;
+
+  const teaserPatterns = [
+    /expand to continue reading/,
+    /\bcontinue reading\b/,
+    /\bkeep reading\b/,
+    /\bread more\b/,
+    /\bsubscribe to continue\b/,
+    /\bsign in to continue\b/,
+    /\bregister to continue\b/,
+    /\bunlock this article\b/,
+    /\bto continue reading\b/
+  ];
+
+  var firstIdx = -1;
+  for (var i = 0; i < teaserPatterns.length; i++) {
+    var m = plain.match(teaserPatterns[i]);
+    if (m && typeof m.index === "number") {
+      if (firstIdx < 0 || m.index < firstIdx) firstIdx = m.index;
+    }
+  }
+  if (firstIdx < 0) return false;
+
+  const nearTail = firstIdx >= Math.max(plain.length * 0.35, plain.length - 2400);
+  if (nearTail) return true;
+
+  const shortArticle = plain.length < 7000;
+  return shortArticle;
+}
+
 /* =========================================================================
  * 2b) Topic header classification
  * ========================================================================= */
@@ -973,19 +1018,19 @@ function rpt_buildArticleSourceText_(article) {
 
 function getReportTopicOptions_() {
   return [
-    "Jobs/ Employment and skills",
-    "Minimum wage/ Low-wage workers",
-    "Self-employed persons/ Platform workers",
-    "Senior workers",
-    "Retirement adequacy",
-    "Migrant workers/ Foreign workers policy",
-    "Women at work",
-    "Union/ Labour movement",
-    "Workplace safety and health/ Workplace injury",
+    "Jobs/ Employment and Skills",
+    "Minimum Wage/ Low-wage Workers",
+    "Self-employed Persons/ Platform Workers",
+    "Senior Workers",
+    "Retirement Adequacy",
+    "Migrant Workers/ Foreign Workers Policy",
+    "Women at Work",
+    "Union/ Labour Movement",
+    "Workplace Safety and Health/ Workplace Injury",
     "Behaviour Insights",
-    "Organisational culture/ Organisational health/ Work culture",
-    "Hybrid working/ Remote working/ Flexible work arrangements",
-    "Artificial intelligence/ Generative AI",
+    "Organisational Culture/ Organisational Health/ Work Culture",
+    "Hybrid Working/ Remote Working/ Flexible Work Arrangements",
+    "Artificial Intelligence/ Generative AI",
     "Tech/ Automation"
   ];
 }
@@ -1305,6 +1350,8 @@ function safeTitle_(title, url) {
   let t = String(title || "").trim();
   // Decode HTML entities that may come from RSS feeds or scraped HTML
   t = decodeHtmlEntities_(t);
+  // Capitalize "the" after a separator (e.g. "- the Guardian" → "- The Guardian")
+  t = t.replace(/(\s*[\|\-\–\—]\s*)the\b/g, (m, sep) => sep + 'The');
   if (t && t.toLowerCase() !== "untitled") return t;
 
   try {

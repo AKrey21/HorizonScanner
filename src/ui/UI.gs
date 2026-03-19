@@ -39,6 +39,9 @@ function ui_addHorizonScannerMenu_() {
       .addItem("Run daily raw ingest now", "ui_runDailyRawIngestNow_")
       .addItem("Install daily raw ingest trigger", "ui_installDailyRawIngestTrigger_")
       .addItem("Check raw ingest trigger status", "ui_checkDailyRawIngestTrigger_")
+      .addSeparator()
+      .addItem("Set repo archive folder", "ui_setRepoArchiveFolder_")
+      .addItem("Check repo archive settings", "ui_checkRepoArchiveSettings_")
       .addToUi();
   } catch (err) {
     console.log("Failed to create HorizonScanner menu:", err);
@@ -100,12 +103,121 @@ function ui_runDailyRawIngestNow_() {
   SpreadsheetApp.getUi().alert(summary);
 }
 
+function ui_setRepoArchiveFolder_() {
+  var folderId = "";
+  if (typeof DEFAULT_REPO_FOLDER_ID !== "undefined") {
+    folderId = String(DEFAULT_REPO_FOLDER_ID || "").trim();
+  }
+  if (!folderId) {
+    SpreadsheetApp.getUi().alert("No default repo archive folder ID is configured in code.");
+    return;
+  }
+
+  try {
+    var props = PropertiesService.getScriptProperties();
+    props.setProperty("REPO_FOLDER_ID", folderId);
+    SpreadsheetApp.getUi().alert(
+      "Repository archive folder saved.\nREPO_FOLDER_ID = " + folderId
+    );
+  } catch (err) {
+    SpreadsheetApp.getUi().alert("Failed to save REPO_FOLDER_ID: " + (err && err.message ? err.message : err));
+  }
+}
+
+function ui_checkRepoArchiveSettings_() {
+  var messages = [];
+  try {
+    var props = PropertiesService.getScriptProperties();
+    var propFolderId = String(props.getProperty("REPO_FOLDER_ID") || "").trim();
+    messages.push("REPO_FOLDER_ID: " + (propFolderId || "(not set)"));
+  } catch (err) {
+    messages.push("REPO_FOLDER_ID: (could not read script properties)");
+  }
+
+  try {
+    var sheetName = (typeof repo_getRepoSheetName_ === "function")
+      ? repo_getRepoSheetName_()
+      : String(typeof REPO_SHEET !== "undefined" ? REPO_SHEET : "");
+    messages.push("Repo sheet: " + (sheetName || "(not configured)"));
+  } catch (err) {
+    messages.push("Repo sheet: (error resolving repo sheet)");
+  }
+
+  if (typeof DEFAULT_REPO_FOLDER_ID !== "undefined") {
+    messages.push("Default repo folder: " + (String(DEFAULT_REPO_FOLDER_ID || "").trim() || "(not configured)"));
+  }
+
+  SpreadsheetApp.getUi().alert(messages.join("\n"));
+}
+
 // ✅ Web App entry — MUST use template evaluate() or your <? ?> includes will print as text
 function doGet() {
-  const t = HtmlService.createTemplateFromFile("index");
+  const t = createTemplateFromProjectFile_("Index");
   return t.evaluate()
     .setTitle("FutureScans")
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+function createTemplateFromProjectFile_(filename) {
+  return withProjectHtmlFile_(filename, function(name) {
+    return HtmlService.createTemplateFromFile(name);
+  });
+}
+
+function getProjectHtmlContent_(filename) {
+  return withProjectHtmlFile_(filename, function(name) {
+    return HtmlService.createHtmlOutputFromFile(name).getContent();
+  });
+}
+
+function withProjectHtmlFile_(filename, fn) {
+  const candidates = getProjectHtmlFileCandidates_(filename);
+  let lastMissing = null;
+
+  for (var i = 0; i < candidates.length; i++) {
+    const candidate = candidates[i];
+    try {
+      return fn(candidate);
+    } catch (err) {
+      const msg = String(err && err.message ? err.message : err || "");
+      if (msg.indexOf("No HTML file named") >= 0) {
+        lastMissing = err;
+        continue;
+      }
+      throw err;
+    }
+  }
+
+  if (lastMissing) throw lastMissing;
+  throw new Error('No HTML file name provided.');
+}
+
+function getProjectHtmlFileCandidates_(filename) {
+  const raw = String(filename || "").trim().replace(/\.html$/i, "");
+  if (!raw) return [];
+
+  const out = [];
+  const seen = {};
+  const add = function(value) {
+    const key = String(value || "").trim();
+    if (!key || seen[key]) return;
+    seen[key] = true;
+    out.push(key);
+  };
+
+  const baseName = raw.split("/").pop();
+  const lowerBase = baseName.toLowerCase();
+  const titleBase = lowerBase ? lowerBase.charAt(0).toUpperCase() + lowerBase.slice(1) : baseName;
+
+  add(raw);
+  add(baseName);
+  add(lowerBase);
+  add(titleBase);
+  add("html/" + baseName);
+  add("html/" + lowerBase);
+  add("html/" + titleBase);
+
+  return out;
 }
 
 // include helper for index.html
@@ -113,7 +225,7 @@ function include(filename) {
   const name = String(filename || "").trim();
   if (!name) return "";
   if (name === "Picks" || name === "ReportPage") return ""; // legacy partials removed
-  return HtmlService.createHtmlOutputFromFile(name).getContent();
+  return getProjectHtmlContent_(name);
 }
 
 // Web-app-safe
@@ -1798,15 +1910,36 @@ function ui_manualArchiveArticle_v1(payload) {
     // Enrich from Raw Articles if possible
     const extra = repo_enrichTopicFromRawSheet_(resolvedUrl);
 
-    // Generate PDF if REPO_FOLDER_ID is configured
+    // Generate PDF if archive saving is available
     var pdfFileId = "";
     try {
-      var folderId = PropertiesService.getScriptProperties().getProperty("REPO_FOLDER_ID") || "";
+      var folderId = "";
+      try {
+        folderId = PropertiesService.getScriptProperties().getProperty("REPO_FOLDER_ID") || "";
+      } catch (e) {}
+      if (!folderId && typeof DEFAULT_REPO_FOLDER_ID !== "undefined") {
+        folderId = String(DEFAULT_REPO_FOLDER_ID || "").trim();
+      }
+      folderId = normalizeDriveId_(folderId);
+
       if (folderId && typeof pdf_makeArticlePdf_ === "function") {
         var pdfRes = pdf_makeArticlePdf_(resolvedUrl, pdf_defaultEmailOpts_());
         if (pdfRes && pdfRes.pdfBlob) {
-          var theme = extra.theme || String(payload.theme || "").trim();
-          var saved = repo_savePdfToArchive_(pdfRes.pdfBlob, meta.title || "Article", theme, extra.publishedDate);
+          var bucketLabel = repo_pickArchiveBucketLabel_(
+            extra,
+            { poi: extra.poi || "", sectionTitle: "", theme: extra.theme || String(payload.theme || "").trim() },
+            String(payload.theme || "").trim()
+          );
+          var publicationName = String(meta.siteName || "").trim();
+          var preferredFilename = repo_buildArchivePdfName_(meta.title || "Article", publicationName, "");
+          var saved = repo_savePdfToArchive_(
+            pdfRes.pdfBlob,
+            meta.title || "Article",
+            bucketLabel,
+            extra.publishedDate,
+            preferredFilename,
+            publicationName
+          );
           pdfFileId = saved.fileId || "";
         }
       }
@@ -1867,6 +2000,8 @@ function ui_regenRepoPdf_v1(payload) {
 
     var title = String(rowData[(hmap["title"] || 1) - 1] || "Article").trim();
     var theme = String(rowData[(hmap["theme"] || 5) - 1] || "").trim();
+    var poi = String(rowData[(hmap["point of interest"] || hmap["poi"] || 6) - 1] || "").trim();
+    var source = String(rowData[(hmap["source"] || 4) - 1] || "").trim();
     var pubDate = rowData[(hmap["published date"] || 3) - 1] || "";
 
     // Resolve Google News wrappers
@@ -1881,7 +2016,16 @@ function ui_regenRepoPdf_v1(payload) {
     }
 
     // Save to Drive archive
-    var saved = repo_savePdfToArchive_(pdfRes.pdfBlob, title, theme, pubDate);
+    var bucketLabel = repo_pickArchiveBucketLabel_({ theme: theme, poi: poi }, { sectionTitle: "", theme: theme, poi: poi }, theme);
+    var preferredFilename = repo_buildArchivePdfName_(title, source || pdfRes.siteName || "", "");
+    var saved = repo_savePdfToArchive_(
+      pdfRes.pdfBlob,
+      title,
+      bucketLabel,
+      pubDate,
+      preferredFilename,
+      source || pdfRes.siteName || ""
+    );
     var pdfFileId = saved.fileId || "";
     if (!pdfFileId) return { ok: false, message: "PDF save failed — no file ID returned" };
 

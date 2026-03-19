@@ -31,9 +31,6 @@ const FS_BANNER_DATA_URI = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2
 const FS_BANNER_FILE_ID = "13g5m1yI6V5Fcjvl57aEUZcHYq1lfnk6g"; // Banner.jpg in Drive
 const FS_BANNER_FOLDER_ID = "1yuFMdayHpj9UB2qM14CORFii6LUCVJxp"; // Banner folder in Drive
 
-// CID domain for RFC 2392-compliant Content-ID headers (Outlook requires this)
-const EML_CID_DOMAIN = "futurescans.local";
-
 // Browser-ish UA for image fetch fallback
 const EMAIL_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36";
@@ -281,7 +278,7 @@ function buildEmailFromWordTemplate_v2_(topics, weekLabel, options) {
       .setName("fs_banner.jpg")
       .setContentType("image/jpeg");
 
-    const bannerCid = "fs_banner@" + EML_CID_DOMAIN;
+    const bannerCid = "fs_banner";
     const bannerMime = (bannerBlob.getContentType && bannerBlob.getContentType()) || "image/jpeg";
     const bannerFilename = buildInlineFilename_("fs_banner", bannerMime);
     inlineImages.push({
@@ -316,7 +313,7 @@ function buildEmailFromWordTemplate_v2_(topics, weekLabel, options) {
     // Topic image -> CID
     let imgCid = "";
     let imgInlineSrc = "";
-    if (opts.includeTopicImages && t.imageUrl) {
+    if (false && opts.includeTopicImages && t.imageUrl) {
       let useBlob = null;
       let useMime = "";
 
@@ -373,7 +370,7 @@ function buildEmailFromWordTemplate_v2_(topics, weekLabel, options) {
       }
 
       if (useBlob) {
-        imgCid = `fs_img_${topicNo}@${EML_CID_DOMAIN}`;
+        imgCid = `fs_img_${topicNo}`;
         inlineImages.push({ cid: imgCid, blob: useBlob, filename: buildInlineFilename_(`fs_img_${topicNo}`, useMime) });
       }
     }
@@ -383,12 +380,13 @@ function buildEmailFromWordTemplate_v2_(topics, weekLabel, options) {
     let hasPdf = false;
     let pdfError = "";
 
-    if (opts.makePdf && t.articleUrl) {
+    var cleanArticleUrl = sanitizeHttpUrl_(t.articleUrl || "");
+    if (opts.makePdf && cleanArticleUrl) {
       if (typeof pdf_makeArticlePdf_ !== "function") {
         pdfError = "pdf_makeArticlePdf_() not found (pdf.gs missing or function name mismatch).";
       } else {
         try {
-          const pdfRes = pdf_makeArticlePdf_(t.articleUrl, {
+          const pdfRes = pdf_makeArticlePdf_(cleanArticleUrl, {
             mode: opts.pdfMode,
             inlineImages: opts.pdfInlineImages,
             inlineCss: opts.pdfInlineCss,
@@ -399,7 +397,7 @@ function buildEmailFromWordTemplate_v2_(topics, weekLabel, options) {
           });
 
           if (pdfRes && pdfRes.pdfBlob) {
-            const sourceName = pdfRes.siteName || email_sourceNameFromUrl_(t.articleUrl);
+            const sourceName = pdfRes.siteName || email_sourceNameFromUrl_(cleanArticleUrl);
             const formattedPdfTitle = email_titleWithPublication_(t.title, sourceName || publicationName);
             const baseName = `Article ${topicNo} - ${formattedPdfTitle}`;
             pdfName = `${safeFilename_(baseName)}.pdf`;
@@ -424,9 +422,9 @@ function buildEmailFromWordTemplate_v2_(topics, weekLabel, options) {
     }
 
     const attachmentLabel = hasPdf ? (pdfName || `Article ${topicNo} - ${formattedTitle}.pdf`) : "";
-
-    const fallbackImgSrc = email_getImageFallbackUrl_(t.imageUrl || "");
-
+    const imgMeta = opts.includeTopicImages
+      ? resolveTopicInlineImage_(topicNo, t.imageUrl, inlineImages)
+      : logTopicImageOutcome_(topicNo, t.imageUrl, "placeholder", "Topic images disabled");
     tplTopics.push({
       topicNo,
       sectionTitle,
@@ -434,9 +432,10 @@ function buildEmailFromWordTemplate_v2_(topics, weekLabel, options) {
       title: formattedTitle,
       relevance20: t.relevance20 || "",
       summaryHtml: sanitizeHtmlBasic_(t.summaryHtml || ""),
-      articleUrl: t.articleUrl || "#",
-      imgCid,
-      imgSrc: imgInlineSrc || (imgCid ? `cid:${imgCid}` : fallbackImgSrc),
+      articleUrl: cleanArticleUrl || t.articleUrl || "#",
+      imgCid: imgMeta.cid || "",
+      imgSrc: imgMeta.src || "",
+      msoImgSrc: imgMeta.src || "",
       hasPdf,
       attachmentLabel,
       pdfError
@@ -444,7 +443,7 @@ function buildEmailFromWordTemplate_v2_(topics, weekLabel, options) {
   });
 
   // ---- Render EmailTemplateBody.html as Apps Script Template ----
-  const tpl = HtmlService.createTemplateFromFile("EmailTemplateBody");
+  const tpl = createTemplateFromProjectFile_("EmailTemplateBody");
   tpl.weekOf = weekLabel;
   tpl.bannerSrc = bannerInlineSrc;
   tpl.topics = tplTopics;
@@ -495,14 +494,14 @@ function buildFuturescansPreviewHtml_(topics, weekLabel, options) {
       relevance20: t.relevance20 || "",
       summaryHtml: sanitizeHtmlBasic_(t.summaryHtml || ""),
       articleUrl: t.articleUrl || "#",
-      imgSrc: t.imageUrl || opts.imagePlaceholderSrc,
+      imgSrc: email_getRenderableImageUrl_(t.imageUrl) || opts.imagePlaceholderSrc,
       attachmentLabel,
       extractionStatus: t.extractionStatus || "unknown",
       extractionDetail: t.extractionDetail || ""
     };
   });
 
-  const tpl = HtmlService.createTemplateFromFile("EmailTemplateBody");
+  const tpl = createTemplateFromProjectFile_("EmailTemplateBody");
   tpl.weekOf = weekLabel;
   tpl.bannerSrc = opts.bannerSrc;
   tpl.topics = tplTopics;
@@ -576,10 +575,95 @@ function buildPreviewImageDataUrl_(label) {
   return "data:image/svg+xml;base64," + Utilities.base64Encode(svg);
 }
 
-function email_getImageFallbackUrl_(url) {
+function resolveTopicInlineImage_(topicNo, imageUrl, inlineImages) {
+  const rawUrl = String(imageUrl || "").trim();
+  if (!rawUrl) {
+    return logTopicImageOutcome_(topicNo, rawUrl, "placeholder", "No detected article image");
+  }
+
+  const direct = tryFetchImageBlobSafe_(rawUrl);
+  const directMime = normalizeBlobMime_(direct);
+  if (direct && isOutlookInlineImageMime_(directMime)) {
+    return attachTopicInlineImage_(topicNo, rawUrl, direct, directMime, inlineImages, "CID embedded via direct fetch");
+  }
+
+  const proxy = tryFetchProxyImageBlob_(rawUrl);
+  const proxyMime = normalizeBlobMime_(proxy);
+  if (proxy && isOutlookInlineImageMime_(proxyMime)) {
+    return attachTopicInlineImage_(topicNo, rawUrl, proxy, proxyMime, inlineImages, "CID embedded via proxy fetch");
+  }
+
+  if (direct && directMime.indexOf("image/") === 0) {
+    const convertedDirect = transcodeBlobToJpeg_(direct);
+    if (convertedDirect) {
+      return attachTopicInlineImage_(topicNo, rawUrl, convertedDirect, "image/jpeg", inlineImages, `CID embedded via direct transcode from ${directMime}`);
+    }
+  }
+
+  if (proxy && proxyMime.indexOf("image/") === 0) {
+    const convertedProxy = transcodeBlobToJpeg_(proxy);
+    if (convertedProxy) {
+      return attachTopicInlineImage_(topicNo, rawUrl, convertedProxy, "image/jpeg", inlineImages, `CID embedded via proxy transcode from ${proxyMime}`);
+    }
+  }
+
+  let reason = "Unable to embed article image";
+  if (direct && directMime && directMime.indexOf("image/") !== 0) {
+    reason = `Direct fetch returned non-image content (${directMime})`;
+  } else if (proxy && proxyMime && proxyMime.indexOf("image/") !== 0) {
+    reason = `Proxy fetch returned non-image content (${proxyMime})`;
+  } else if (!direct && !proxy) {
+    reason = "Direct and proxy fetch failed";
+  } else if ((direct && directMime.indexOf("image/") === 0) || (proxy && proxyMime.indexOf("image/") === 0)) {
+    reason = "Image fetch succeeded but Outlook-safe embedding failed";
+  }
+
+  return logTopicImageOutcome_(topicNo, rawUrl, "placeholder", reason);
+}
+
+function attachTopicInlineImage_(topicNo, imageUrl, blob, mime, inlineImages, detail) {
+  const cid = `fs_img_${topicNo}`;
+  inlineImages.push({
+    cid: cid,
+    blob: blob,
+    filename: buildInlineFilename_(`fs_img_${topicNo}`, mime)
+  });
+  return logTopicImageOutcome_(topicNo, imageUrl, "embedded", detail, cid);
+}
+
+function transcodeBlobToJpeg_(blob) {
+  if (!blob || typeof blob.getAs !== "function") return null;
+  try {
+    return blob.getAs("image/jpeg");
+  } catch (e) {
+    return null;
+  }
+}
+
+function normalizeBlobMime_(blob) {
+  if (!blob || typeof blob.getContentType !== "function") return "";
+  return String(blob.getContentType() || "").toLowerCase().trim();
+}
+
+function logTopicImageOutcome_(topicNo, imageUrl, outcome, detail, cid) {
+  const safeDetail = String(detail || "").trim();
+  const safeUrl = String(imageUrl || "").trim();
+  Logger.log(
+    `[IMG] Topic ${topicNo} - ${outcome}${safeDetail ? " - " + safeDetail : ""}${cid ? " - " + cid : ""}${safeUrl ? " - " + safeUrl : ""}`
+  );
+  return {
+    cid: cid || "",
+    src: cid ? `cid:${cid}` : "",
+    outcome: outcome || "",
+    detail: safeDetail
+  };
+}
+
+function email_getRenderableImageUrl_(url) {
   const raw = String(url || "").trim();
   if (!raw) return "";
-  return buildImageProxyUrl_(raw);
+  const proxied = (typeof buildImageProxyUrl_ === "function") ? buildImageProxyUrl_(raw) : "";
+  return String(proxied || raw).trim();
 }
 
 /**
