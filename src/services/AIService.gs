@@ -211,6 +211,36 @@ function openaiGenerateText_(prompt, opts) {
 
   const code = res.getResponseCode();
   const body = res.getContentText();
+
+  // If schema caused a 400, retry without strict schema (use json_object instead)
+  if (code === 400 && opts.responseSchema && responseFormat && responseFormat.type === "json_schema") {
+    Logger.log("OpenAI 400 with json_schema — retrying with json_object for model: " + model);
+    const retryPayload = {
+      model,
+      input: [
+        { role: "user", content: [{ type: "text", text: String(prompt || "") }] }
+      ],
+      temperature: (opts.temperature != null) ? opts.temperature : 0.4,
+      max_output_tokens: getAiMaxOutputTokens_(opts.maxOutputTokens),
+      response_format: { type: "json_object" }
+    };
+    const res2 = UrlFetchApp.fetch("https://api.openai.com/v1/responses", {
+      method: "post",
+      contentType: "application/json",
+      headers: { "Authorization": "Bearer " + getOpenAiApiKey_() },
+      payload: JSON.stringify(retryPayload),
+      muteHttpExceptions: true
+    });
+    const code2 = res2.getResponseCode();
+    const body2 = res2.getContentText();
+    if (code2 >= 300) throw new Error(`OpenAI error ${code2}: ${body2}`);
+    const json2 = JSON.parse(body2);
+    if (json2 && typeof json2.output_text === "string") return json2.output_text;
+    const output2 = Array.isArray(json2?.output) ? json2.output : [];
+    const content2 = output2.flatMap(o => Array.isArray(o?.content) ? o.content : []);
+    return content2.map(c => c?.text || "").join("") || "";
+  }
+
   if (code >= 300) throw new Error(`OpenAI error ${code}: ${body}`);
 
   const json = JSON.parse(body);
@@ -436,7 +466,7 @@ function aiGenerateJsonBatchOpenAI_(prompts, opts, temperature, maxOutputTokens)
     });
   }
 
-  return responses.map(function (res) {
+  var results = responses.map(function (res) {
     if (res && res.__error) {
       return { ok: false, text: null, error: String(res.__error.message || res.__error) };
     }
@@ -458,6 +488,55 @@ function aiGenerateJsonBatchOpenAI_(prompts, opts, temperature, maxOutputTokens)
       return { ok: false, text: null, error: "Parse error: " + String(parseErr.message || parseErr) };
     }
   });
+
+  // If all failed with 400 and schema was used, retry entire batch without strict schema
+  if (opts.responseSchema && results.length > 0 && results.every(function (r) {
+    return !r.ok && r.error && r.error.indexOf("400") !== -1;
+  })) {
+    Logger.log("OpenAI batch: all 400 with json_schema — retrying with json_object for model: " + model);
+    var retryFormat = { type: "json_object" };
+    var retryRequests = prompts.map(function (prompt) {
+      var retryPayload = {
+        model: model,
+        input: [
+          { role: "user", content: [{ type: "text", text: String(prompt || "") }] }
+        ],
+        temperature: temperature,
+        max_output_tokens: maxOutputTokens,
+        response_format: retryFormat
+      };
+      return {
+        url: "https://api.openai.com/v1/responses",
+        method: "post",
+        contentType: "application/json",
+        headers: { "Authorization": "Bearer " + apiKey },
+        payload: JSON.stringify(retryPayload),
+        muteHttpExceptions: true
+      };
+    });
+    var retryResponses;
+    try { retryResponses = UrlFetchApp.fetchAll(retryRequests); }
+    catch (e) { return results; }  // give up, return original errors
+    return retryResponses.map(function (res) {
+      try {
+        var code = res.getResponseCode();
+        var body = res.getContentText();
+        if (code >= 300) return { ok: false, text: null, error: "OpenAI error " + code + ": " + body.slice(0, 300) };
+        var json = JSON.parse(body);
+        if (json && typeof json.output_text === "string") {
+          return { ok: true, text: json.output_text, error: null };
+        }
+        var output = Array.isArray(json.output) ? json.output : [];
+        var content = output.flatMap(function (o) { return Array.isArray(o.content) ? o.content : []; });
+        var text = content.map(function (c) { return c.text || ""; }).join("");
+        return { ok: true, text: text || "", error: null };
+      } catch (parseErr) {
+        return { ok: false, text: null, error: "Parse error: " + String(parseErr.message || parseErr) };
+      }
+    });
+  }
+
+  return results;
 }
 
 /* ---------- Utilities ---------- */
