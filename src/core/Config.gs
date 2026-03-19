@@ -111,6 +111,11 @@ function safeFilename_(name, fallback) {
   return cleaned.slice(0, 140) || fb;
 }
 
+/* ========= Demo mode check ========= */
+function isDemoMode_() {
+  return PropertiesService.getScriptProperties().getProperty("DEMO_MODE") === "true";
+}
+
 /* ========= Shared safe JSON parser ========= */
 function safeParseJsonObject_(text) {
   if (!text) return null;
