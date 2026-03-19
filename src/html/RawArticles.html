@@ -3198,6 +3198,7 @@ AI scoring: ${llm.message || llm.status || "done"}`
   }
 
   function raw_importRss(rangeOverride) {
+    if (rawState.demoMode) { raw_freshSearchDemo_(); return; }
     const range = String(rangeOverride || "7").trim();
     raw_setBusyUI(true);
 
