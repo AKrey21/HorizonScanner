@@ -693,7 +693,8 @@ function ui_getRawArticles_bootstrap_v1() {
         sheet: sheetName,
         meta: { total: 0 },
         facets: { themes: [], pois: [], sources: [], keywords: [] },
-        rows: []
+        rows: [],
+        demoMode: isDemoMode_()
       };
     }
 
@@ -871,7 +872,8 @@ function ui_getRawArticles_bootstrap_v1() {
         sources: toFacet(sourceCounts),
         keywords: toFacet(keywordCounts)
       },
-      rows
+      rows,
+      demoMode: isDemoMode_()
     };
 
   } catch (err) {
