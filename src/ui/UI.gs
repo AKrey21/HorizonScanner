@@ -251,6 +251,14 @@ function getThemeRulesSheet_() {
   return { sh, sheetName, startRow: THEME_RULES_START_ROW };
 }
 
+function normalizeThemeRuleKeywords_(value) {
+  return String(value || "")
+    .split(/[,;\n]+/g)
+    .map(s => s.trim())
+    .filter(Boolean)
+    .join(", ");
+}
+
 function ui_getThemeRules() {
   try {
     const { sh, sheetName, startRow } = getThemeRulesSheet_();
@@ -281,17 +289,26 @@ function ui_getThemeRuleDropdowns() {
   try {
     const { sh, startRow } = getThemeRulesSheet_();
     const lastRow = sh.getLastRow();
-    if (lastRow < startRow) return { ok: true, themes: [], pois: [] };
+    if (lastRow < startRow) return { ok: true, themes: [], pois: [], themePois: {} };
 
     const values = sh.getRange(startRow, 1, lastRow - startRow + 1, 3).getValues();
-    const themes = new Set(), pois = new Set();
+    const themes = new Set(), pois = new Set(), themePois = {};
     values.forEach(row => {
       const t = String(row[0] || "").trim(), p = String(row[1] || "").trim();
       if (t) themes.add(t);
       if (p) pois.add(p);
+      if (t && p) {
+        if (!themePois[t]) themePois[t] = new Set();
+        themePois[t].add(p);
+      }
     });
 
-    return { ok: true, themes: [...themes].sort(), pois: [...pois].sort() };
+    const themePoiLists = {};
+    Object.keys(themePois).forEach(theme => {
+      themePoiLists[theme] = [...themePois[theme]].sort();
+    });
+
+    return { ok: true, themes: [...themes].sort(), pois: [...pois].sort(), themePois: themePoiLists };
   } catch (err) {
     return { ok: false, message: err?.message || String(err) };
   }
@@ -310,9 +327,9 @@ function ui_saveThemeRules(payload) {
       sh.getRange(rowIndex, 1, 1, 5).setValues([[
         String(edit?.theme || "").trim(),
         String(edit?.poi || "").trim(),
-        String(edit?.keywords || "").trim(),
+        normalizeThemeRuleKeywords_(edit?.keywords),
         edit?.active === true,
-        String(edit?.excludeKeywords || "").trim()
+        normalizeThemeRuleKeywords_(edit?.excludeKeywords)
       ]]);
       sh.getRange(rowIndex, 4, 1, 1).insertCheckboxes();
       saved += 1;
@@ -340,6 +357,39 @@ function ui_addThemeRule() {
         keywords: "",
         active: false,
         excludeKeywords: ""
+      }
+    };
+  } catch (err) {
+    return { ok: false, message: err?.message || String(err) };
+  }
+}
+
+function ui_createThemeRule(payload) {
+  try {
+    const { sh, startRow } = getThemeRulesSheet_();
+
+    const theme = String(payload?.theme || "").trim();
+    const poi = String(payload?.poi || "").trim();
+    const keywords = normalizeThemeRuleKeywords_(payload?.keywords);
+    const excludeKeywords = normalizeThemeRuleKeywords_(payload?.excludeKeywords);
+    const active = payload?.active !== false;
+
+    if (!theme) return { ok: false, message: "Theme is required." };
+    if (!keywords) return { ok: false, message: "At least one include keyword is required." };
+
+    sh.insertRowBefore(startRow);
+    sh.getRange(startRow, 1, 1, 5).setValues([[theme, poi, keywords, active, excludeKeywords]]);
+    sh.getRange(startRow, 4, 1, 1).insertCheckboxes();
+
+    return {
+      ok: true,
+      row: {
+        rowIndex: startRow,
+        theme,
+        poi,
+        keywords,
+        active,
+        excludeKeywords
       }
     };
   } catch (err) {
@@ -501,6 +551,53 @@ function ui_getPromptDebug_v1() {
     prompts,
     generatedAt: new Date().toISOString()
   };
+}
+
+/** ====== Prompt Editor ====== */
+
+var PROMPT_EDITOR_KEYS_ = [
+  { key: "article-scoring",      propKey: "PROMPT_ARTICLE_SCORING",      title: "Article Scoring Guide",      defaultFn: function() { return typeof LLM_GUIDE_CORE !== "undefined" ? LLM_GUIDE_CORE : ""; } },
+  { key: "report-summary",       propKey: "PROMPT_REPORT_SUMMARY",       title: "Newsletter Summary",      defaultFn: function() { return typeof DEFAULT_REPORT_SUMMARY_PROMPT !== "undefined" ? DEFAULT_REPORT_SUMMARY_PROMPT : ""; } },
+];
+
+function ui_getPrompts_v1() {
+  var props = PropertiesService.getScriptProperties();
+  var prompts = [];
+  PROMPT_EDITOR_KEYS_.forEach(function(def) {
+    var custom = (props.getProperty(def.propKey) || "").trim();
+    var defaultText = def.defaultFn();
+    var text = custom || defaultText;
+    prompts.push({
+      key: def.key,
+      propKey: def.propKey,
+      title: def.title,
+      text: text,
+      isCustom: !!custom,
+      defaultText: defaultText,
+      chars: text.length
+    });
+  });
+  return { ok: true, prompts: prompts };
+}
+
+function ui_savePrompt_v1(payload) {
+  var propKey = String(payload && payload.propKey || "").trim();
+  var text = String(payload && payload.text || "").trim();
+  if (!propKey) return { ok: false, message: "Missing property key." };
+  var allowed = PROMPT_EDITOR_KEYS_.map(function(d) { return d.propKey; });
+  if (allowed.indexOf(propKey) === -1) return { ok: false, message: "Invalid prompt key." };
+  if (!text) return { ok: false, message: "Prompt text cannot be empty." };
+  if (text.length > 9000) return { ok: false, message: "Prompt exceeds 9KB limit (" + text.length + " chars)." };
+  PropertiesService.getScriptProperties().setProperty(propKey, text);
+  return { ok: true, message: "Saved." };
+}
+
+function ui_resetPrompt_v1(payload) {
+  var propKey = String(payload && payload.propKey || "").trim();
+  var allowed = PROMPT_EDITOR_KEYS_.map(function(d) { return d.propKey; });
+  if (!propKey || allowed.indexOf(propKey) === -1) return { ok: false, message: "Invalid prompt key." };
+  PropertiesService.getScriptProperties().deleteProperty(propKey);
+  return { ok: true, message: "Reset to default." };
 }
 
 /**
@@ -1105,6 +1202,94 @@ function rss_getFeedMaxCol_(map) {
   return cols.length ? Math.max(...cols) : 5;
 }
 
+function rss_trimFeedText_(value) {
+  return String(value || "").trim();
+}
+
+function rss_joinFeedNotes_(baseNotes, suffix) {
+  const base = rss_trimFeedText_(baseNotes);
+  const extra = rss_trimFeedText_(suffix);
+  if (!base) return extra;
+  if (!extra) return base;
+  return `${base} | ${extra}`;
+}
+
+function rss_loadExistingFeedUrlSet_(sh, startRow, columnMap) {
+  const lastRow = sh.getLastRow();
+  if (lastRow < startRow || !columnMap.url) return new Set();
+
+  const values = sh.getRange(startRow, columnMap.url, lastRow - startRow + 1, 1).getValues();
+  const set = new Set();
+  values.forEach(row => {
+    const url = rss_trimFeedText_(row[0]);
+    const normalized = url ? normalizeLink_(url) : "";
+    if (normalized) set.add(normalized);
+  });
+  return set;
+}
+
+function rss_buildFeedSheetRow_(feed, maxCol, columnMap) {
+  const row = new Array(maxCol).fill("");
+  if (columnMap.source) row[columnMap.source - 1] = rss_trimFeedText_(feed.source);
+  if (columnMap.url) row[columnMap.url - 1] = rss_trimFeedText_(feed.url);
+  if (columnMap.tags) row[columnMap.tags - 1] = rss_trimFeedText_(feed.tags);
+  if (columnMap.notes) row[columnMap.notes - 1] = rss_trimFeedText_(feed.notes);
+  if (columnMap.active) row[columnMap.active - 1] = feed.active !== false;
+  return row;
+}
+
+function rss_appendFeedObjects_(sh, feedItems) {
+  const startRow = rss_getRssFeedsStartRow_();
+  const columnMap = rss_getFeedColumnMap_(sh, startRow);
+  const maxCol = Math.max(rss_getFeedMaxCol_(columnMap) || rss_getRssFeedsCols_(), rss_getRssFeedsCols_());
+  const existing = rss_loadExistingFeedUrlSet_(sh, startRow, columnMap);
+
+  const rows = [];
+  const createdRows = [];
+  let skipped = 0;
+
+  (Array.isArray(feedItems) ? feedItems : []).forEach(item => {
+    const url = rss_trimFeedText_(item && item.url);
+    const normalized = url ? normalizeLink_(url) : "";
+    if (!normalized || existing.has(normalized)) {
+      skipped += 1;
+      return;
+    }
+
+    existing.add(normalized);
+    const source = rss_trimFeedText_((item && (item.source || item.sourceName)) || deriveSourceName_(url));
+    const tags = rss_trimFeedText_(item && item.tags);
+    const notes = rss_trimFeedText_(item && item.notes);
+    const active = !(item && item.active === false);
+
+    rows.push(rss_buildFeedSheetRow_({ source, url, tags, notes, active }, maxCol, columnMap));
+    createdRows.push({ source, url, tags, notes, active });
+  });
+
+  if (!rows.length) return { ok: true, added: 0, skipped, rows: [] };
+
+  const lastRow = Math.max(sh.getLastRow(), startRow - 1);
+  const firstNewRow = lastRow + 1;
+  if (sh.getLastRow() >= startRow) {
+    const template = sh.getRange(startRow, 1, 1, maxCol);
+    const dest = sh.getRange(firstNewRow, 1, rows.length, maxCol);
+    template.copyTo(dest, SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
+    template.copyTo(dest, SpreadsheetApp.CopyPasteType.PASTE_DATA_VALIDATION, false);
+  }
+
+  sh.getRange(firstNewRow, 1, rows.length, maxCol).setValues(rows);
+  if (columnMap.active) {
+    sh.getRange(firstNewRow, columnMap.active, rows.length, 1).insertCheckboxes();
+  }
+
+  return {
+    ok: true,
+    added: rows.length,
+    skipped,
+    rows: createdRows.map((row, idx) => Object.assign({ rowIndex: firstNewRow + idx }, row))
+  };
+}
+
 function rss_rowMatchesQuery_(vals, qLower) {
   if (!qLower) return true;
   return vals.some(v => String(v ?? "").toLowerCase().includes(qLower));
@@ -1272,26 +1457,64 @@ function ui_addRssFeed() {
 }
 
 /**
+ * CREATE a single RSS feed directly from a known feed URL.
+ * payload: { url, sourceName?, tags?, notes?, active? }
+ */
+function ui_createRssFeed(payload) {
+  try {
+    payload = payload || {};
+    const url = rss_trimFeedText_(payload.url);
+    if (!url) return { ok: false, message: "Missing RSS feed URL." };
+    try { new URL(url); } catch (e) { return { ok: false, message: "Invalid RSS feed URL." }; }
+
+    const ss = getSpreadsheet_();
+    const sheetName = rss_getRssFeedsSheetName_();
+    const sh = ss.getSheetByName(sheetName);
+    if (!sh) return { ok: false, message: `Sheet not found: "${sheetName}"` };
+
+    const appendResult = rss_appendFeedObjects_(sh, [{
+      url,
+      source: rss_trimFeedText_(payload.sourceName),
+      tags: rss_trimFeedText_(payload.tags),
+      notes: rss_trimFeedText_(payload.notes),
+      active: payload.active !== false
+    }]);
+
+    return {
+      ok: true,
+      added: appendResult.added,
+      skipped: appendResult.skipped,
+      row: appendResult.rows[0] || null
+    };
+  } catch (err) {
+    return { ok: false, message: err?.message || String(err), stack: err?.stack || "" };
+  }
+}
+
+/**
  * CREATE RSS feeds from a homepage URL
- * payload: { url: "https://site.com", sourceName?: "BBC" }
+ * payload: { url: "https://site.com", sourceName?: "BBC", tags?: "policy", notes?: "watch", active?: true }
  */
 function ui_createRssFeedFromUrl(payload) {
   try {
     payload = payload || {};
     const url = String(payload.url || "").trim();
     if (!url) return { ok: false, message: "Missing URL." };
+    try { new URL(url); } catch (e) { return { ok: false, message: "Invalid website URL." }; }
 
     const providedSource = String(payload.sourceName || "").trim();
+    const tags = rss_trimFeedText_(payload.tags);
+    const notes = rss_trimFeedText_(payload.notes);
+    const active = payload.active !== false;
 
     const ss = getSpreadsheet_();
     const sheetName = rss_getRssFeedsSheetName_();
     const feedsSh = ss.getSheetByName(sheetName);
     if (!feedsSh) return { ok: false, message: `Sheet not found: "${sheetName}"` };
 
-    const existing = loadExistingFeedUrls_(feedsSh);
-
     let html = "";
     let warning = "";
+    let usedFallback = false;
     try {
       html = fetchHtml_(url);
     } catch (e) {
@@ -1321,19 +1544,31 @@ function ui_createRssFeedFromUrl(payload) {
     }
 
     if (!finalFeeds.length) {
+      usedFallback = true;
       finalFeeds = [buildGoogleNewsSiteRss_(url)];
+      if (!warning) warning = "No RSS endpoints found. Added a Google News fallback feed instead.";
     }
 
     const sourceName = providedSource || deriveSourceName_(url);
-    const added = appendFeeds_(feedsSh, finalFeeds, existing, sourceName, "");
+    const noteSuffix = usedFallback ? "Google News fallback" : "auto-discovered";
+    const appendResult = rss_appendFeedObjects_(feedsSh, finalFeeds.map(feedUrl => ({
+      url: feedUrl,
+      source: sourceName,
+      tags,
+      notes: rss_joinFeedNotes_(notes, noteSuffix),
+      active
+    })));
 
     return {
       ok: true,
-      addedCount: added.length,
-      added,
+      addedCount: appendResult.added,
+      skippedCount: appendResult.skipped,
+      added: appendResult.rows.map(r => r.url),
+      rows: appendResult.rows,
       feeds: finalFeeds,
       sourceName,
-      warning
+      warning,
+      usedFallback
     };
   } catch (err) {
     return { ok: false, message: err?.message || String(err), stack: err?.stack || "" };
@@ -1653,35 +1888,15 @@ function ui_addBulkFeeds(payload) {
     const sh = ss.getSheetByName(sheetName);
     if (!sh) return { ok: false, message: `Sheet not found: "${sheetName}"` };
 
-    const startRow = rss_getRssFeedsStartRow_();
-    const columnMap = rss_getFeedColumnMap_(sh, startRow);
-    const maxCol = rss_getFeedMaxCol_(columnMap) || rss_getRssFeedsCols_();
-    const existing = loadExistingFeedUrls_(sh);
+    const appendResult = rss_appendFeedObjects_(sh, feeds.map(f => ({
+      url: rss_trimFeedText_(f && f.url),
+      source: rss_trimFeedText_(f && (f.source || f.sourceName)),
+      tags: rss_trimFeedText_(f && f.tags),
+      notes: rss_trimFeedText_((f && f.notes) || "auto-generated"),
+      active: !(f && f.active === false)
+    })));
 
-    const toAdd = feeds.filter(f => {
-      const url = String(f.url || "").trim();
-      return url && !existing.has(normalizeLink_(url));
-    });
-
-    if (!toAdd.length) return { ok: true, added: 0, skipped: feeds.length };
-
-    const lastRow = Math.max(sh.getLastRow(), startRow - 1);
-    const rows = toAdd.map(f => {
-      const row = new Array(maxCol).fill("");
-      if (columnMap.source) row[columnMap.source - 1] = String(f.source || "").trim();
-      if (columnMap.url)    row[columnMap.url - 1]    = String(f.url || "").trim();
-      if (columnMap.tags)   row[columnMap.tags - 1]   = String(f.tags || "").trim();
-      if (columnMap.notes)  row[columnMap.notes - 1]  = String(f.notes || "auto-generated").trim();
-      if (columnMap.active) row[columnMap.active - 1] = f.active !== false;
-      return row;
-    });
-
-    sh.getRange(lastRow + 1, 1, rows.length, maxCol).setValues(rows);
-    if (columnMap.active) {
-      sh.getRange(lastRow + 1, columnMap.active, rows.length, 1).insertCheckboxes();
-    }
-
-    return { ok: true, added: toAdd.length, skipped: feeds.length - toAdd.length };
+    return { ok: true, added: appendResult.added, skipped: appendResult.skipped, rows: appendResult.rows };
   } catch (err) {
     return { ok: false, message: err?.message || String(err) };
   }

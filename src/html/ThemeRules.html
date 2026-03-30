@@ -90,6 +90,7 @@
       display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
     }
     .groupLeft{display:flex;align-items:center;gap:10px;}
+    .groupRight{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
     .groupBtn{
       border:1px solid rgba(255,255,255,.12);
       background: rgba(255,255,255,.04);
@@ -170,7 +171,38 @@
       display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;
     }
     .hint{color:#a7afc0;font-size:11px;}
+    .helperText{color:#a7afc0;font-size:12px;line-height:1.45;max-width:720px;}
     .mono{font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;}
+    .formGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;}
+    .fieldCard{
+      display:flex;flex-direction:column;gap:8px;
+      padding:12px;border:1px solid rgba(255,255,255,.08);
+      border-radius:14px;background: rgba(255,255,255,.02);
+    }
+    .fieldCard.full{grid-column:1 / -1;}
+    .fieldLabel{font-size:12px;font-weight:600;color:#e8eaf0;display:flex;align-items:center;gap:6px;}
+    .requiredDot{color:#7aa2ff;}
+    .suggestionGroup{display:flex;flex-direction:column;gap:6px;}
+    .suggestionLabel{font-size:11px;color:#a7afc0;}
+    .suggestionChips{display:flex;flex-wrap:wrap;gap:6px;}
+    .suggestionBtn{
+      border-radius:999px;border:1px solid rgba(255,255,255,.10);
+      background: rgba(255,255,255,.04);color:#d7dbea;
+      padding:6px 10px;font-size:11px;cursor:pointer;transition:background .15s,border-color .15s;
+    }
+    .suggestionBtn:hover{background: rgba(255,255,255,.10);border-color: rgba(255,255,255,.18);}
+    .previewCard{
+      display:flex;flex-direction:column;gap:8px;
+      padding:10px 12px;border-radius:12px;
+      border:1px dashed rgba(255,255,255,.10);
+      background: rgba(255,255,255,.02);
+    }
+    .previewTitle{font-size:11px;color:#a7afc0;}
+    .modalStatus{
+      min-height:18px;font-size:12px;color:#a7afc0;
+    }
+    .modalStatus.error{color:#ffa0a0;}
+    .modalStatus.success{color:#7dd3a6;}
 
     /* Modal tabs */
     .modalTabs{display:flex;gap:0;border-bottom:1px solid rgba(255,255,255,.08);padding:0 14px;}
@@ -193,15 +225,17 @@
   <!-- dropdown suggestion lists (still typeable) -->
   <datalist id="theme-options"></datalist>
   <datalist id="poi-options"></datalist>
+  <datalist id="add-poi-options"></datalist>
 
   <div class="rules-header">
     <div>
       <h2>Theme Rules</h2>
+      <div class="helperText">Add a complete rule in one step, then use the table below to refine saved themes, topics, and keywords.</div>
       <div class="rules-meta" id="rules-meta">Loading...</div>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;">
       <button class="btn" onclick="rules_reload()">Reload</button>
-      <button class="btn" onclick="rules_add()">Add row</button>
+      <button class="btn" onclick="rules_add()">Add rule</button>
       <button class="btn primary" id="rules-saveBtn" onclick="rules_save()" disabled>Save changes</button>
     </div>
   </div>
@@ -218,7 +252,7 @@
   <!-- Search + filters -->
   <div class="rules-controls">
     <input id="rules-q" class="pill grow" type="text"
-           placeholder="Search theme / POI / keyword..."
+           placeholder="Search theme / topic / keyword..."
            oninput="rules_render()" />
 
     <select id="rules-filter-theme" class="pill" style="width:200px;" onchange="rules_render()">
@@ -226,7 +260,7 @@
     </select>
 
     <select id="rules-filter-poi" class="pill" style="width:240px;" onchange="rules_render()">
-      <option value="__all__">All POIs</option>
+      <option value="__all__">All Topics</option>
     </select>
 
     <select id="rules-filter-active" class="pill" style="width:150px;" onchange="rules_render()">
@@ -242,8 +276,8 @@
     <thead>
       <tr>
         <th style="width:180px;">Theme</th>
-        <th style="width:200px;">Point of Interest</th>
-        <th>Keywords</th>
+        <th style="width:200px;">Topic / Point of Interest</th>
+        <th>Include Keywords</th>
         <th>Exclude Keywords</th>
         <th style="width:100px;">Active</th>
       </tr>
@@ -253,11 +287,108 @@
 
   <div class="status" id="rules-status"></div>
 
+  <!-- Guided create modal -->
+  <div id="add-back" class="modalBack" onclick="rules_addBackdrop(event)">
+    <div class="modal" onclick="event.stopPropagation()">
+      <div class="modalHead">
+        <div>
+          <div class="modalTitle">Add Theme Rule</div>
+          <div class="hint">Create a full rule in one step. Theme and include keywords are required.</div>
+        </div>
+        <button class="btn tiny" onclick="rules_addClose()">Close</button>
+      </div>
+      <div class="modalBody">
+        <div class="formGrid">
+          <div class="fieldCard">
+            <label class="fieldLabel" for="add-theme">Theme <span class="requiredDot">*</span></label>
+            <input id="add-theme" type="text" list="theme-options"
+                   placeholder="e.g. Workforce"
+                   oninput="rules_addThemeChanged()" />
+            <div class="hint">Pick an existing theme or type a new one.</div>
+            <div class="suggestionGroup">
+              <div class="suggestionLabel">Existing themes</div>
+              <div class="suggestionChips" id="add-theme-suggestions"></div>
+            </div>
+          </div>
+
+          <div class="fieldCard">
+            <label class="fieldLabel" for="add-poi">Topic / Point of Interest</label>
+            <input id="add-poi" type="text" list="add-poi-options"
+                   placeholder="e.g. Jobs / Employment"
+                   oninput="rules_addRefreshCreateState()" />
+            <div class="hint" id="add-poi-hint">Optional. Suggestions update when you choose a theme.</div>
+            <div class="suggestionGroup" id="add-poi-primary-wrap">
+              <div class="suggestionLabel" id="add-poi-primary-label">Suggested topics for this theme</div>
+              <div class="suggestionChips" id="add-poi-primary"></div>
+            </div>
+            <div class="suggestionGroup" id="add-poi-secondary-wrap">
+              <div class="suggestionLabel" id="add-poi-secondary-label">Other saved topics</div>
+              <div class="suggestionChips" id="add-poi-secondary"></div>
+            </div>
+          </div>
+
+          <div class="fieldCard full">
+            <label class="fieldLabel" for="add-keywords">Include Keywords <span class="requiredDot">*</span></label>
+            <div class="hint">Separate by commas or new lines. Matching uses word boundaries; use * for wildcards such as <span class="mono">upskill*</span>.</div>
+            <div class="modalTools">
+              <button class="btn tiny" onclick="rules_addKwDedup('include')">Deduplicate</button>
+              <button class="btn tiny" onclick="rules_addKwSort('include')">Sort A-Z</button>
+              <button class="btn tiny" onclick="rules_addKwClean('include')">Trim blanks</button>
+            </div>
+            <textarea id="add-keywords" class="mono"
+                      placeholder="e.g. wage floor, minimum wage, low-wage workers"
+                      oninput="rules_addUpdateKeywords('include')"></textarea>
+            <div class="previewCard">
+              <div class="previewTitle" id="add-kw-count">0 keyword(s)</div>
+              <div class="kwChips" id="add-kw-preview"><span class="kwMeta">Add at least one include keyword.</span></div>
+            </div>
+          </div>
+
+          <div class="fieldCard full">
+            <label class="fieldLabel" for="add-excludeKeywords">Exclude Keywords</label>
+            <div class="hint">Optional. Use exclusions to avoid false positives, for example <span class="mono">sports</span> or <span class="mono">gaming</span>.</div>
+            <div class="modalTools">
+              <button class="btn tiny" onclick="rules_addKwDedup('exclude')">Deduplicate</button>
+              <button class="btn tiny" onclick="rules_addKwSort('exclude')">Sort A-Z</button>
+              <button class="btn tiny" onclick="rules_addKwClean('exclude')">Trim blanks</button>
+            </div>
+            <textarea id="add-excludeKeywords" class="mono"
+                      placeholder="e.g. sports, gaming, entertainment"
+                      oninput="rules_addUpdateKeywords('exclude')"></textarea>
+            <div class="previewCard">
+              <div class="previewTitle" id="add-exkw-count">0 exclusion(s)</div>
+              <div class="kwChips" id="add-exkw-preview"><span class="kwMeta" style="opacity:.6">No exclusions yet.</span></div>
+            </div>
+          </div>
+
+          <div class="fieldCard full">
+            <label class="fieldLabel" for="add-active">Active</label>
+            <div class="toggleRow">
+              <label class="switch">
+                <input id="add-active" type="checkbox" checked onchange="rules_addRefreshCreateState()" />
+                <span class="slider"></span>
+              </label>
+              <div class="actLabel" id="add-active-label">Active</div>
+            </div>
+            <div class="hint">New rules are active by default so they are used on the next ingestion run.</div>
+          </div>
+        </div>
+      </div>
+      <div class="modalFoot">
+        <div class="modalStatus" id="add-status"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn" onclick="rules_addClose()">Cancel</button>
+          <button class="btn primary" id="add-createBtn" onclick="rules_addCreate()" disabled>Create rule</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Keyword editor modal (with tabs for include / exclude) -->
   <div id="kw-back" class="modalBack" onclick="rules_kwBackdrop(event)">
     <div class="modal" onclick="event.stopPropagation()">
       <div class="modalHead">
-        <div class="modalTitle" id="kw-title">Edit keywords</div>
+        <div class="modalTitle" id="kw-title">Edit Rule Keywords</div>
         <button class="btn tiny" onclick="rules_kwClose()">Close</button>
       </div>
       <div class="modalTabs">
@@ -328,8 +459,12 @@
   let LAST_TOTAL = 0;
   let LAST_SHEET = "";
   let THEME_ORDER = [];
+  let DROPDOWN_THEMES = [];
+  let DROPDOWN_POIS = [];
+  let THEME_POIS = {};
   let DIST_DATA = [];  // theme distribution from Raw Articles
   let DIST_MAP = {};   // theme -> {count, pct}
+  let ADD_SAVING = false;
 
   // Distribution panel collapse
   const DIST_VIS_KEY = "fs_themeRules_distVisible_v1";
@@ -431,11 +566,16 @@
       .withSuccessHandler(res => {
         if (!res || !res.ok) { setStatus("Dropdowns failed: " + (res?.message || "Unknown")); cb && cb(); return; }
 
+        DROPDOWN_THEMES = Array.isArray(res.themes) ? res.themes.slice() : [];
+        DROPDOWN_POIS = Array.isArray(res.pois) ? res.pois.slice() : [];
+        THEME_POIS = res.themePois || {};
+
         // datalists (typeable suggestions)
         const themeDL = E("theme-options");
         const poiDL = E("poi-options");
-        themeDL.innerHTML = (res.themes || []).map(v => `<option value="${esc(v)}"></option>`).join("");
-        poiDL.innerHTML   = (res.pois || []).map(v => `<option value="${esc(v)}"></option>`).join("");
+        themeDL.innerHTML = DROPDOWN_THEMES.map(v => `<option value="${esc(v)}"></option>`).join("");
+        poiDL.innerHTML   = DROPDOWN_POIS.map(v => `<option value="${esc(v)}"></option>`).join("");
+        rules_addRefreshSuggestions();
 
         // filter selects
         const themeSel = E("rules-filter-theme");
@@ -445,10 +585,10 @@
         const poiVal = poiSel.value;
 
         themeSel.innerHTML = `<option value="__all__">All Themes</option>` +
-          (res.themes || []).map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join("");
+          DROPDOWN_THEMES.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join("");
 
-        poiSel.innerHTML = `<option value="__all__">All POIs</option>` +
-          (res.pois || []).map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join("");
+        poiSel.innerHTML = `<option value="__all__">All Topics</option>` +
+          DROPDOWN_POIS.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join("");
 
         // restore selection if still exists
         if ([...themeSel.options].some(o => o.value === themeVal)) themeSel.value = themeVal;
@@ -489,6 +629,7 @@
         LAST_TOTAL = res.totalRows || RULES.length;
         LAST_SHEET = res.sheet || "";
 
+        rules_addRefreshSuggestions();
         rules_render();
         setStatus("");
       })
@@ -565,6 +706,9 @@
         const isWarn = dist.pct >= 40;
         distBadge = `<span class="groupDist${isWarn ? ' warn' : ''}">${dist.count} articles \u2022 ${dist.pct}%</span>`;
       }
+      const addBtn = themeName === "Unassigned"
+        ? `<button class="btn tiny" onclick="rules_add()">Add rule</button>`
+        : `<button class="btn tiny" onclick="rules_add('${encodeURIComponent(themeName)}')">Add rule to this theme</button>`;
 
       html += `
         <tr class="groupRow">
@@ -577,6 +721,9 @@
                 </button>
                 <span class="groupCount">${rows.length} rule(s) \u2022 ${activeCount} active</span>
                 ${distBadge}
+              </div>
+              <div class="groupRight">
+                ${addBtn}
               </div>
             </div>
           </td>
@@ -671,7 +818,7 @@
         </td>
         <td class="cell-tight">
           <input id="r-poi-${ri}" type="text" list="poi-options"
-                 value="${esc(poiTxt)}" placeholder="e.g. Jobs/ Employment" />
+                 value="${esc(poiTxt)}" placeholder="e.g. Jobs / Employment" />
         </td>
         <td class="cell-wide">
           <div class="kwWrap">
@@ -679,7 +826,7 @@
               ${chips}
             </div>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-              <button class="btn tiny" onclick="rules_kwOpen(${ri},'include')">Edit</button>
+              <button class="btn tiny" onclick="rules_kwOpen(${ri},'include')">Edit keywords</button>
               <div class="kwMeta" id="kwmeta-${ri}">${count} keyword(s)</div>
             </div>
           </div>
@@ -690,7 +837,7 @@
               ${exChips}
             </div>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-              <button class="btn tiny danger" onclick="rules_kwOpen(${ri},'exclude')">Edit</button>
+              <button class="btn tiny danger" onclick="rules_kwOpen(${ri},'exclude')">Edit exclusions</button>
               <div class="kwMeta" id="exkwmeta-${ri}">${exCount ? exCount + ' exclusion(s)' : 'None'}</div>
             </div>
           </div>
@@ -762,28 +909,272 @@
       .ui_saveThemeRules({ edits });
   }
 
-  function rules_add(){
-    setStatus("Adding row...");
+  function uniqueStrings(values){
+    const out = [];
+    const seen = new Set();
+    (values || []).forEach(v => {
+      const text = String(v || "").trim();
+      const key = text.toLowerCase();
+      if (!text || seen.has(key)) return;
+      seen.add(key);
+      out.push(text);
+    });
+    return out;
+  }
+
+  function getKnownThemes(){
+    return uniqueStrings([].concat(THEME_ORDER || [], DROPDOWN_THEMES || []))
+      .filter(v => v !== "Unassigned");
+  }
+
+  function findExistingTheme(theme){
+    const target = String(theme || "").trim().toLowerCase();
+    if (!target) return "";
+    const themes = getKnownThemes().concat(Object.keys(THEME_POIS || {}));
+    return themes.find(v => String(v || "").trim().toLowerCase() === target) || "";
+  }
+
+  function getThemePois(theme){
+    const canonical = findExistingTheme(theme);
+    if (!canonical) return [];
+    return uniqueStrings(THEME_POIS[canonical] || []);
+  }
+
+  function suggestionButtonsHtml(values, clickFn){
+    return uniqueStrings(values).map(v =>
+      `<button type="button" class="suggestionBtn" onclick="${clickFn}('${encodeURIComponent(v)}')">${esc(v)}</button>`
+    ).join("");
+  }
+
+  function setAddStatus(msg, kind){
+    const el = E("add-status");
+    if (!el) return;
+    el.textContent = msg || "";
+    el.classList.remove("error", "success");
+    if (kind) el.classList.add(kind);
+  }
+
+  function rules_add(encodedTheme){
+    const prefillTheme = encodedTheme ? decodeURIComponent(encodedTheme) : "";
+    rules_addReset(prefillTheme === "Unassigned" ? "" : prefillTheme);
+    E("add-back").style.display = "flex";
+    setTimeout(() => {
+      const focusEl = prefillTheme ? E("add-poi") : E("add-theme");
+      if (focusEl) focusEl.focus();
+    }, 0);
+  }
+
+  function rules_addBackdrop(ev){
+    rules_addClose();
+  }
+
+  function rules_addClose(){
+    E("add-back").style.display = "none";
+    ADD_SAVING = false;
+    setAddStatus("");
+    rules_addRefreshCreateState();
+  }
+
+  function rules_addReset(prefillTheme){
+    E("add-theme").value = prefillTheme || "";
+    E("add-poi").value = "";
+    E("add-keywords").value = "";
+    E("add-excludeKeywords").value = "";
+    E("add-active").checked = true;
+    E("add-active-label").textContent = "Active";
+    ADD_SAVING = false;
+    setAddStatus("");
+    rules_addRefreshSuggestions();
+    rules_addUpdateKeywords("include");
+    rules_addUpdateKeywords("exclude");
+    rules_addRefreshCreateState();
+  }
+
+  function rules_addThemeChanged(){
+    rules_addRefreshSuggestions();
+    rules_addRefreshCreateState();
+  }
+
+  function rules_addUseTheme(encodedTheme){
+    E("add-theme").value = decodeURIComponent(encodedTheme);
+    rules_addThemeChanged();
+    E("add-poi").focus();
+  }
+
+  function rules_addUsePoi(encodedPoi){
+    E("add-poi").value = decodeURIComponent(encodedPoi);
+    rules_addRefreshCreateState();
+    E("add-poi").focus();
+  }
+
+  function rules_addRefreshSuggestions(){
+    rules_addRefreshThemeSuggestions();
+    rules_addRefreshPoiSuggestions();
+  }
+
+  function rules_addRefreshThemeSuggestions(){
+    const themes = getKnownThemes();
+    E("add-theme-suggestions").innerHTML = themes.length
+      ? suggestionButtonsHtml(themes, "rules_addUseTheme")
+      : `<span class="kwMeta">No saved themes yet. Type a new one.</span>`;
+  }
+
+  function rules_addRefreshPoiSuggestions(){
+    const themeRaw = String(E("add-theme").value || "").trim();
+    const themeMatch = findExistingTheme(themeRaw);
+    const primaryPois = themeRaw ? getThemePois(themeRaw) : uniqueStrings(DROPDOWN_POIS);
+    const secondaryPois = themeRaw
+      ? uniqueStrings((DROPDOWN_POIS || []).filter(p => !primaryPois.some(x => x.toLowerCase() === String(p || "").trim().toLowerCase())))
+      : [];
+
+    const primaryWrap = E("add-poi-primary-wrap");
+    const secondaryWrap = E("add-poi-secondary-wrap");
+    const primaryLabel = E("add-poi-primary-label");
+    const secondaryLabel = E("add-poi-secondary-label");
+    const hint = E("add-poi-hint");
+
+    E("add-poi-options").innerHTML = uniqueStrings(primaryPois.concat(secondaryPois))
+      .map(v => `<option value="${esc(v)}"></option>`)
+      .join("");
+
+    if (themeRaw) {
+      primaryWrap.style.display = "";
+      primaryLabel.textContent = themeMatch
+        ? `Used under ${themeMatch}`
+        : `Saved topics under ${themeRaw}`;
+      E("add-poi-primary").innerHTML = primaryPois.length
+        ? suggestionButtonsHtml(primaryPois, "rules_addUsePoi")
+        : `<span class="kwMeta">No saved topics under this theme yet.</span>`;
+      hint.textContent = primaryPois.length
+        ? `Optional. Suggestions are pulled from rules already saved under ${themeMatch || themeRaw}.`
+        : `Optional. No saved topics under ${themeRaw} yet, so you can type a new one.`;
+
+      if (secondaryPois.length) {
+        secondaryWrap.style.display = "";
+        secondaryLabel.textContent = "Other saved topics";
+        E("add-poi-secondary").innerHTML = suggestionButtonsHtml(secondaryPois, "rules_addUsePoi");
+      } else {
+        secondaryWrap.style.display = "none";
+        E("add-poi-secondary").innerHTML = "";
+      }
+      return;
+    }
+
+    primaryWrap.style.display = DROPDOWN_POIS.length ? "" : "none";
+    primaryLabel.textContent = "Saved topics";
+    E("add-poi-primary").innerHTML = DROPDOWN_POIS.length
+      ? suggestionButtonsHtml(DROPDOWN_POIS, "rules_addUsePoi")
+      : `<span class="kwMeta">No saved topics yet. Add one when you need it.</span>`;
+    secondaryWrap.style.display = "none";
+    E("add-poi-secondary").innerHTML = "";
+    hint.textContent = "Optional. Suggestions update when you choose a theme.";
+  }
+
+  function getAddKwTextarea(tab){
+    return tab === "exclude" ? E("add-excludeKeywords") : E("add-keywords");
+  }
+
+  function rules_addUpdateKeywords(tab){
+    const isExclude = tab === "exclude";
+    const value = getAddKwTextarea(tab).value || "";
+    const list = keywordList(value);
+    const countEl = E(isExclude ? "add-exkw-count" : "add-kw-count");
+    const previewEl = E(isExclude ? "add-exkw-preview" : "add-kw-preview");
+    countEl.textContent = isExclude ? `${list.length} exclusion(s)` : `${list.length} keyword(s)`;
+    previewEl.innerHTML = list.length
+      ? keywordChipsHtml(value, isExclude, 12)
+      : (isExclude
+          ? `<span class="kwMeta" style="opacity:.6">No exclusions yet.</span>`
+          : `<span class="kwMeta">Add at least one include keyword.</span>`);
+    rules_addRefreshCreateState();
+  }
+
+  function rules_addKwDedup(tab){
+    const el = getAddKwTextarea(tab);
+    const seen = new Set();
+    const out = [];
+    keywordList(el.value).forEach(k => {
+      const key = k.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push(k);
+    });
+    el.value = out.join(", ");
+    rules_addUpdateKeywords(tab);
+  }
+
+  function rules_addKwSort(tab){
+    const el = getAddKwTextarea(tab);
+    el.value = keywordList(el.value).sort((a, b) => a.localeCompare(b)).join(", ");
+    rules_addUpdateKeywords(tab);
+  }
+
+  function rules_addKwClean(tab){
+    const el = getAddKwTextarea(tab);
+    el.value = keywordList(el.value).join(", ");
+    rules_addUpdateKeywords(tab);
+  }
+
+  function normalizeKeywordText(value){
+    return keywordList(value).join(", ");
+  }
+
+  function rules_addCanCreate(){
+    return !!String(E("add-theme").value || "").trim() &&
+      keywordList(E("add-keywords").value || "").length > 0;
+  }
+
+  function rules_addRefreshCreateState(){
+    const active = !!E("add-active").checked;
+    E("add-active-label").textContent = active ? "Active" : "Inactive";
+    E("add-createBtn").disabled = ADD_SAVING || !rules_addCanCreate();
+  }
+
+  function rules_addCreate(){
+    const theme = String(E("add-theme").value || "").trim();
+    const poi = String(E("add-poi").value || "").trim();
+    const keywords = normalizeKeywordText(E("add-keywords").value || "");
+    const excludeKeywords = normalizeKeywordText(E("add-excludeKeywords").value || "");
+    const active = !!E("add-active").checked;
+
+    if (!theme || !keywordList(keywords).length) {
+      setAddStatus("Theme and at least one include keyword are required.", "error");
+      rules_addRefreshCreateState();
+      return;
+    }
+
+    ADD_SAVING = true;
+    rules_addRefreshCreateState();
+    setAddStatus("Creating rule...");
+
     google.script.run
       .withSuccessHandler(res => {
-        if (!res || !res.ok) { setStatus("Failed: " + (res?.message || "Unknown error")); return; }
+        ADD_SAVING = false;
+        if (!res || !res.ok) {
+          setAddStatus("Failed: " + (res?.message || "Unknown error"), "error");
+          rules_addRefreshCreateState();
+          return;
+        }
 
-        // Insert into model
-        RULES.unshift(res.row);
-        RULES_MAP.set(res.row.rowIndex, res.row);
+        const createdTheme = String((res.row && res.row.theme) || theme || "").trim();
+        if (createdTheme) {
+          COLLAPSED.delete(createdTheme);
+          saveCollapsed();
+        }
 
-        const t = (res.row.theme || "").trim() || "Unassigned";
-        if (!THEME_ORDER.includes(t)) THEME_ORDER.unshift(t);
-
-        // Mark new row dirty to encourage saving
-        DIRTY.add(res.row.rowIndex);
-        E("rules-saveBtn").disabled = false;
-
-        rules_render();
-        setStatus("Row added. Fill it in, then click Save changes.");
+        rules_addClose();
+        setStatus(`Rule added for ${createdTheme || "new theme"}. Reloading...`);
+        rules_loadDropdowns(() => {
+          rules_reload();
+          rules_loadDistribution();
+        });
       })
-      .withFailureHandler(err => setStatus("Error: " + (err?.message || JSON.stringify(err))))
-      .ui_addThemeRule();
+      .withFailureHandler(err => {
+        ADD_SAVING = false;
+        setAddStatus("Error: " + (err?.message || JSON.stringify(err)), "error");
+        rules_addRefreshCreateState();
+      })
+      .ui_createThemeRule({ theme, poi, keywords, excludeKeywords, active });
   }
 
   // ========== Keyword helpers + modal ==========
@@ -795,9 +1186,9 @@
     KW_ACTIVE_TAB = tab || "include";
     const r = RULES_MAP.get(ri);
     const theme = (r?.theme || "").trim() || "Unassigned";
-    const poi = (r?.poi || "").trim() || "(no POI)";
+    const poi = (r?.poi || "").trim() || "(no topic)";
 
-    E("kw-title").textContent = "Edit keywords";
+    E("kw-title").textContent = "Edit Rule Keywords";
     E("kw-rowhint").textContent = `Row ${ri} \u2022 ${theme} \u2192 ${poi}`;
     E("kw-text").value = r?.keywords || "";
     E("kw-excl-text").value = r?.excludeKeywords || "";
@@ -808,8 +1199,14 @@
 
     // live count update
     setTimeout(() => {
-      E("kw-text").addEventListener("input", () => rules_kwUpdateCount("include"), { once:false });
-      E("kw-excl-text").addEventListener("input", () => rules_kwUpdateCount("exclude"), { once:false });
+      if (!E("kw-text").__wired) {
+        E("kw-text").addEventListener("input", () => rules_kwUpdateCount("include"));
+        E("kw-text").__wired = true;
+      }
+      if (!E("kw-excl-text").__wired) {
+        E("kw-excl-text").addEventListener("input", () => rules_kwUpdateCount("exclude"));
+        E("kw-excl-text").__wired = true;
+      }
     }, 0);
   }
 
@@ -866,14 +1263,15 @@
 
   function keywordList(s){
     return String(s || "")
-      .split(/[\n,]+/g)
+      .split(/[\n,;]+/g)
       .map(x => x.trim())
       .filter(Boolean);
   }
 
-  function keywordChipsHtml(s, isExclude){
+  function keywordChipsHtml(s, isExclude, maxItems){
     const list = keywordList(s);
-    const show = list.slice(0, 4);
+    const limit = Number.isFinite(maxItems) ? maxItems : 4;
+    const show = list.slice(0, limit);
     const more = list.length - show.length;
 
     const cls = isExclude ? "chip exclude" : "chip";

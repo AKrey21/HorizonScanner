@@ -1610,6 +1610,22 @@
     R("raw-customModal").classList.remove("show");
   }
 
+  function raw_prepareForCustomArticleView(){
+    R("raw-q").value = "";
+    if (R("raw-qClear")) R("raw-qClear").style.display = "none";
+    R("raw-dateFrom").value = "";
+    R("raw-dateTo").value = "";
+    R("raw-sort").value = "dateDesc";
+    R("raw-kwMode").value = "any";
+    R("raw-llmRecOnly").checked = false;
+
+    rawState.selTheme.clear();
+    rawState.selPoi.clear();
+    rawState.selSource.clear();
+    rawState.selKwInc.clear();
+    rawState.selKwExc.clear();
+  }
+
   function raw_submitCustomArticle(){
     const url = (R("raw-customUrl").value || "").trim();
     if (!url) {
@@ -1639,7 +1655,8 @@
         }
         R("raw-customStatus").textContent = "Article added!";
         R("raw-customStatus").style.color = "#baf7d4";
-        raw_notice("ok", "Custom article added: " + (res.article?.title || url));
+        raw_prepareForCustomArticleView();
+        raw_notice("ok", "Custom article added and moved to the top of the list: " + (res.article?.title || url));
         setTimeout(function(){
           raw_closeCustomModal();
           raw_bootstrap();
@@ -2274,7 +2291,7 @@
 
     rawState.pageSize = raw_getSelectedPageSize();
     const q = (R("raw-q").value || "").trim().toLowerCase();
-    R("raw-qHint").textContent = q ? "Press Enter to apply faster" : "";
+    R("raw-qHint").textContent = "";
 
     const fromMs = raw_parseDateInputMs("raw-dateFrom", false);
     const toMs   = raw_parseDateInputMs("raw-dateTo", true);
@@ -2355,13 +2372,20 @@
     // sort
     const sv = (R("raw-sort").value || "dateDesc");
     const cmpStr = (a,b) => String(a||"").localeCompare(String(b||""));
-    if (sv === "dateDesc") filtered.sort((a,b)=> (b.dateMs||0) - (a.dateMs||0));
-    if (sv === "dateAsc")  filtered.sort((a,b)=> (a.dateMs||0) - (b.dateMs||0));
-    if (sv === "sourceAsc")filtered.sort((a,b)=> cmpStr(a.source,b.source));
-    if (sv === "themeAsc") filtered.sort((a,b)=> cmpStr(a.theme,b.theme));
-    if (sv === "poiAsc")   filtered.sort((a,b)=> cmpStr(a.poi,b.poi));
-    if (sv === "titleAsc") filtered.sort((a,b)=> cmpStr(a.title,b.title));
-    if (sv === "llmScoreDesc") filtered.sort((a,b)=> (Number(b.llmScore || -1) - Number(a.llmScore || -1)));
+    const customFirst = (cmp) => function(a, b) {
+      const aCustom = !!a.isCustom;
+      const bCustom = !!b.isCustom;
+      if (aCustom !== bCustom) return aCustom ? -1 : 1;
+      return cmp(a, b);
+    };
+    let comparator = customFirst((a,b)=> (b.dateMs||0) - (a.dateMs||0));
+    if (sv === "dateAsc") comparator = customFirst((a,b)=> (a.dateMs||0) - (b.dateMs||0));
+    if (sv === "sourceAsc") comparator = customFirst((a,b)=> cmpStr(a.source,b.source));
+    if (sv === "themeAsc") comparator = customFirst((a,b)=> cmpStr(a.theme,b.theme));
+    if (sv === "poiAsc") comparator = customFirst((a,b)=> cmpStr(a.poi,b.poi));
+    if (sv === "titleAsc") comparator = customFirst((a,b)=> cmpStr(a.title,b.title));
+    if (sv === "llmScoreDesc") comparator = customFirst((a,b)=> (Number(b.llmScore || -1) - Number(a.llmScore || -1)));
+    filtered.sort(comparator);
     rawState.filtered = filtered;
 
     raw_renderAllChips();
@@ -2405,6 +2429,12 @@
     const kwMode  = (R("raw-kwMode")?.value || "any");
     const llmRecOnly = !!R("raw-llmRecOnly")?.checked;
 
+    // Build Fuse match set for search query (must be local — raw_apply's var is out of scope)
+    var tabFuseMatchIds = null;
+    if (q && typeof fuseRaw !== 'undefined' && fuseRaw) {
+      tabFuseMatchIds = new Set(fuseRaw.search(q).map(function(r){ return r.item.id; }));
+    }
+
     const counts = {};  // poi → count
     let totalPass = 0;
     for (const r of rawState.allRows) {
@@ -2421,7 +2451,7 @@
         else { let ok = false; kwInc.forEach(k => { if (klist.includes(k)) ok = true; }); if (!ok) continue; }
       }
       if (kwExc.size) { let bad = false; kwExc.forEach(k => { if (klist.includes(k)) bad = true; }); if (bad) continue; }
-      if (q) { if (fuseMatchIds) { if (!fuseMatchIds.has(r.id)) continue; } else if (!r.searchText || !r.searchText.includes(q)) continue; }
+      if (q) { if (tabFuseMatchIds) { if (!tabFuseMatchIds.has(r.id)) continue; } else if (!r.searchText || !r.searchText.includes(q)) continue; }
       if (llmRecOnly && !r.llmRecommended) continue;
 
       totalPass++;

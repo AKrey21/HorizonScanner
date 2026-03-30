@@ -27,6 +27,27 @@ const FEED_DISCOVERY_SHEET = "Feed Discovery";
 // Behavior
 const MAX_HTML_CHARS_SENT_TO_AI = 12000; // keep prompts bounded
 const VERIFY_FEED_FETCH = true;              // verify candidates are real RSS/Atom
+
+/* Default prompt template — editable via Settings > Prompt Editor */
+const DEFAULT_FEED_DISCOVERY_PROMPT = [
+  "You are helping a non-technical user set up RSS feeds for a news site.",
+  "",
+  "Homepage: {HOMEPAGE}",
+  "",
+  "We already extracted these candidate URLs from the HTML (may include duplicates or non-feeds):",
+  "{CANDIDATES}",
+  "",
+  "Homepage HTML snippet (may help you find RSS/Atom <link> tags):",
+  "{HTML_SNIPPET}",
+  "",
+  "Task:",
+  "Return ONLY valid RSS or Atom feed URLs for this site, as a JSON array of strings.",
+  "- Prefer official/native feeds from this site.",
+  "- Include at most 10 feed URLs.",
+  "- If you cannot find any native RSS/Atom feeds, return ONE Google News RSS fallback of the form:",
+  "  https://news.google.com/rss/search?q=site:DOMAIN&hl=en-SG&gl=SG&ceid=SG:en",
+  "- Do not include explanations. JSON only."
+].join("\n");
 const AUTO_ACTIVATE_NEW_FEEDS = true;        // new feeds Active? default
 const CLEAR_DISCOVERY_OUTPUT_BEFORE_RUN = false; // if true, clears D:E before processing
 
@@ -408,24 +429,11 @@ function buildGoogleNewsSiteRss_(homepage) {
 function geminiSuggestFeeds_(homepage, html, extractedCandidates) {
   const snippet = (html || "").slice(0, MAX_HTML_CHARS_SENT_TO_AI);
 
-  const prompt =
-`You are helping a non-technical user set up RSS feeds for a news site.
-
-Homepage: ${homepage}
-
-We already extracted these candidate URLs from the HTML (may include duplicates or non-feeds):
-${(extractedCandidates || []).slice(0, 30).join("\n")}
-
-Homepage HTML snippet (may help you find RSS/Atom <link> tags):
-${snippet}
-
-Task:
-Return ONLY valid RSS or Atom feed URLs for this site, as a JSON array of strings.
-- Prefer official/native feeds from this site.
-- Include at most 10 feed URLs.
-- If you cannot find any native RSS/Atom feeds, return ONE Google News RSS fallback of the form:
-  https://news.google.com/rss/search?q=site:DOMAIN&hl=en-SG&gl=SG&ceid=SG:en
-- Do not include explanations. JSON only.`;
+  const template = getCustomPrompt_("PROMPT_FEED_DISCOVERY", DEFAULT_FEED_DISCOVERY_PROMPT);
+  const prompt = template
+    .replace("{HOMEPAGE}", homepage)
+    .replace("{CANDIDATES}", (extractedCandidates || []).slice(0, 30).join("\n"))
+    .replace("{HTML_SNIPPET}", snippet);
 
   const text = aiGenerateText_(prompt, {
     model: getAiModel_(getAiProvider_(), null),

@@ -265,8 +265,8 @@ function ingest_runDailyLlmScoringForNewArticles_(opts) {
     return { ok: false, message: "LLM scoring function ui_runRawArticlesLlmRank_v2 is unavailable." };
   }
 
-  var prompt = (typeof RAW_LLM_GUIDE_TEXT !== "undefined" && RAW_LLM_GUIDE_TEXT)
-    ? RAW_LLM_GUIDE_TEXT
+  var prompt = (typeof getRawLlmGuideText_ === "function")
+    ? getRawLlmGuideText_()
     : "Score each article for executive horizon-scanning relevance and set publish_recommendation to publish, maybe, or skip.";
 
   var lastRes = ui_runRawArticlesLlmRank_v2({
@@ -396,8 +396,8 @@ function ui_rereadRescoreAllRawArticles_v1(payload) {
 
   var prompt = String((payload && payload.prompt) || "").trim();
   if (!prompt) {
-    prompt = (typeof RAW_LLM_GUIDE_TEXT !== "undefined" && RAW_LLM_GUIDE_TEXT)
-      ? RAW_LLM_GUIDE_TEXT
+    prompt = (typeof getRawLlmGuideText_ === "function")
+      ? getRawLlmGuideText_()
       : "Score each article for executive horizon-scanning relevance and set publish_recommendation to publish, maybe, or skip.";
   }
 

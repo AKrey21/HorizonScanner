@@ -77,9 +77,19 @@ const LLM_SCORE_ONLY_SCHEMA = [
   "Rate using ONLY provided inputs."
 ].join("\n");
 
-// Assembled prompt
+// Assembled prompt (defaults — may be overridden via Settings > Prompt Editor)
 const RAW_LLM_GUIDE_TEXT          = LLM_GUIDE_CORE + LLM_FULL_WRITING_RULES + LLM_FULL_SCHEMA;
 const RAW_LLM_SCORE_ONLY_GUIDE_TEXT = LLM_GUIDE_CORE + LLM_SCORE_ONLY_SCHEMA;
+
+function getRawLlmGuideText_() {
+  var core = getCustomPrompt_("PROMPT_ARTICLE_SCORING", LLM_GUIDE_CORE);
+  return core + LLM_FULL_WRITING_RULES + LLM_FULL_SCHEMA;
+}
+
+function getRawLlmScoreOnlyGuideText_() {
+  var core = getCustomPrompt_("PROMPT_ARTICLE_SCORING", LLM_GUIDE_CORE);
+  return core + LLM_SCORE_ONLY_SCHEMA;
+}
 
 const RAW_LLM_MAX_TEXT_CHARS = 6000;
 const RAW_LLM_SCORE_MAX_TEXT_CHARS = 1200;
@@ -1852,7 +1862,7 @@ function raw_buildFallbackSummary_(article, row) {
 function buildLlmPrompt_(userPrompt, article, guide) {
   const clippedText = clampText_(article.text, RAW_LLM_MAX_TEXT_CHARS);
   return [
-    guide || RAW_LLM_GUIDE_TEXT,
+    guide || getRawLlmGuideText_(),
     "",
     `User prompt (sorting intent): ${userPrompt}`,
     "",

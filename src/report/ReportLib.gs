@@ -57,6 +57,57 @@ const RPT_TOPIC_RESPONSE_SCHEMA = {
 };
 
 /* =========================================================================
+ * Default prompt templates — editable via Settings > Prompt Editor
+ * Placeholders: {THEME}, {TITLE}, {URL}, {TEXT}, {OPTIONS}
+ * ========================================================================= */
+
+const DEFAULT_REPORT_SUMMARY_PROMPT = [
+  "You are writing a short FutureScans-style article write-up for a MOM Singapore weekly brief.",
+  "",
+  "Given the article:",
+  "THEME: {THEME}",
+  "TITLE: {TITLE}",
+  "URL: {URL}",
+  "TEXT (may be partial): {TEXT}",
+  "",
+  "Return STRICT JSON only with:",
+  "{",
+  '  "relevance20": "One sentence, 30\u201340 words, starting with \'This article\', stating what it covers with a workforce/manpower lens.",',
+  '  "summary80": "One paragraph, 80\u201390 words, covering what is happening, who is affected, what mechanisms or policies are involved, and the key workforce implications. No bullets.",',
+  '  "boldPhrases": ["1 key sentence from summary80 that captures the central point (must appear verbatim in summary80)"]',
+  "}",
+  "",
+  "Rules:",
+  "- Output JSON only (no markdown fences, no commentary).",
+  "- Use double quotes for JSON keys/strings.",
+  "- Do not invent statistics.",
+  "- Keep it policy/workforce focused (labour supply, participation, skills, wages, hiring, mobility, productivity, job quality, inclusion, employer constraints, training pathways).",
+  "- Use clear, neutral, professional UK English.",
+  "- No recommendations or moralising.",
+  "- Avoid partisan/political framing unless essential to the policy signal.",
+  "- Use proper terms in full on first mention (e.g., Science, Technology, Engineering, and Mathematics (STEM))."
+].join("\n");
+
+const DEFAULT_TOPIC_CLASSIFICATION_PROMPT = [
+  "You are classifying a news article for a MOM Singapore FutureScans brief.",
+  "",
+  "Choose the single best topic label from this list:",
+  "{OPTIONS}",
+  "",
+  "Article:",
+  "TITLE: {TITLE}",
+  "URL: {URL}",
+  "TEXT (may be partial): {TEXT}",
+  "",
+  "Return STRICT JSON only:",
+  '{ "topic": "one label from the list above" }',
+  "",
+  "Rules:",
+  "- Output JSON only (no markdown fences).",
+  "- Use the label exactly as written in the list."
+].join("\n");
+
+/* =========================================================================
  * Raw Articles sheet lookup — reuse cached LLM data for fallback
  * ========================================================================= */
 
@@ -832,32 +883,12 @@ function generateAiBits_(article, themeLabel) {
     return fallbackAi_(article);
   }
 
-  const prompt = `
-You are writing a short FutureScans-style article write-up for a MOM Singapore weekly brief.
-
-Given the article:
-THEME: ${theme || "Unknown"}
-TITLE: ${article.title}
-URL: ${article.url}
-TEXT (may be partial): ${sourceText}
-
-Return STRICT JSON only with:
-{
-  "relevance20": "One sentence, 30–40 words, starting with 'This article', stating what it covers with a workforce/manpower lens.",
-  "summary80": "One paragraph, 80–90 words, covering what is happening, who is affected, what mechanisms or policies are involved, and the key workforce implications. No bullets.",
-  "boldPhrases": ["1 key sentence from summary80 that captures the central point (must appear verbatim in summary80)"]
-}
-
-Rules:
-- Output JSON only (no markdown fences, no commentary).
-- Use double quotes for JSON keys/strings.
-- Do not invent statistics.
-- Keep it policy/workforce focused (labour supply, participation, skills, wages, hiring, mobility, productivity, job quality, inclusion, employer constraints, training pathways).
-- Use clear, neutral, professional UK English.
-- No recommendations or moralising.
-- Avoid partisan/political framing unless essential to the policy signal.
-- Use proper terms in full on first mention (e.g., Science, Technology, Engineering, and Mathematics (STEM)).
-`.trim();
+  const template = getCustomPrompt_("PROMPT_REPORT_SUMMARY", DEFAULT_REPORT_SUMMARY_PROMPT);
+  const prompt = template
+    .replace("{THEME}", theme || "Unknown")
+    .replace("{TITLE}", article.title)
+    .replace("{URL}", article.url)
+    .replace("{TEXT}", sourceText);
 
   let raw = "";
   try {
@@ -975,24 +1006,12 @@ function generateAiTopicHeader_(article) {
     return fallback;
   }
 
-  const prompt = `
-You are classifying a news article for a MOM Singapore FutureScans brief.
-
-Choose the single best topic label from this list:
-${options.map(o => `- ${o}`).join("\n")}
-
-Article:
-TITLE: ${title}
-URL: ${article.url}
-TEXT (may be partial): ${sourceText}
-
-Return STRICT JSON only:
-{ "topic": "one label from the list above" }
-
-Rules:
-- Output JSON only (no markdown fences).
-- Use the label exactly as written in the list.
-`.trim();
+  const template = getCustomPrompt_("PROMPT_TOPIC_CLASSIFICATION", DEFAULT_TOPIC_CLASSIFICATION_PROMPT);
+  const prompt = template
+    .replace("{OPTIONS}", options.map(o => "- " + o).join("\n"))
+    .replace("{TITLE}", title)
+    .replace("{URL}", article.url)
+    .replace("{TEXT}", sourceText);
 
   try {
     const raw = aiGenerateJson_(prompt, { model: getAiTextModel_(getAiProvider_()), responseSchema: RPT_TOPIC_RESPONSE_SCHEMA });

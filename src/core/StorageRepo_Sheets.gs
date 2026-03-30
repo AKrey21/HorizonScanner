@@ -564,7 +564,7 @@ function repo_getActiveThemeRules_() {
       const poi   = String(r[1] || "").trim();
 
       const keywords = String(r[2] || "")
-        .split(",")
+        .split(/[,;\n]+/g)
         .map(s => s.trim().toLowerCase())
         .filter(Boolean);
 

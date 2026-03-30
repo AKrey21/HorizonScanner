@@ -156,6 +156,12 @@ function isDemoMode_() {
   return PropertiesService.getScriptProperties().getProperty("DEMO_MODE") === "true";
 }
 
+/* ========= Custom prompt override ========= */
+function getCustomPrompt_(propertyKey, defaultValue) {
+  var custom = PropertiesService.getScriptProperties().getProperty(propertyKey);
+  return (custom && custom.trim()) ? custom.trim() : defaultValue;
+}
+
 /* ========= Shared safe JSON parser ========= */
 function safeParseJsonObject_(text) {
   if (!text) return null;

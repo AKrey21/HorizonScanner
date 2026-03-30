@@ -80,15 +80,19 @@ Once set up, the day-to-day workflow is:
 The **RSS Feeds** tab manages all your news sources.
 
 #### Adding feeds with AI discovery
-1. Open the **"+ Add New Feed"** panel.
-2. Paste a website URL (e.g., `https://www.straitstimes.com`).
-3. Optionally enter a source name (auto-derived from the URL if left blank).
-4. Click **"Discover & Add"**.
-5. The AI analyzes the homepage, finds RSS/Atom endpoints, and adds them to your sheet.
+1. Click **"Add feed"**.
+2. Stay on **"Discover from Website"**.
+3. Paste a website URL (e.g., `https://www.straitstimes.com`).
+4. Optionally enter a source name, tags, notes, and whether the feed should start active.
+5. Click **"Discover and Add"**.
+6. The app analyzes the homepage, finds RSS/Atom endpoints, and adds them to your sheet. If no feed is found, it can add a Google News fallback feed.
 
 #### Adding feeds manually
-- Click **"+ Add New Feed"** and leave the URL blank to create an empty row.
-- Fill in Source, Feed URL, Tags, Notes, and Active status, then save.
+1. Click **"Add feed"**.
+2. Switch to **"Add RSS URL"**.
+3. Paste the exact RSS/Atom URL.
+4. Optionally test it before saving, then add source name, tags, notes, and active status.
+5. Click **"Add Feed"**.
 
 #### MOM Keyword Feeds Builder
 A built-in tool for generating Google News RSS feeds filtered by topic:
@@ -104,7 +108,7 @@ A built-in tool for generating Google News RSS feeds filtered by topic:
 
 #### Managing feeds
 - **Search**: Filter across source, URL, tags, and notes.
-- **Group View**: Feeds are grouped by source; collapse/expand as needed.
+- **Group View**: Feeds are grouped by source; collapse/expand as needed and use **"Add another feed"** to prefill a source.
 - **Enable/Disable**: Toggle individual feeds or entire source groups.
 - **Delete**: Remove individual feeds or entire groups.
 - **Save All**: Persist all edits back to the sheet.
@@ -116,17 +120,19 @@ A built-in tool for generating Google News RSS feeds filtered by topic:
 The **Theme Rules** tab controls how articles are categorized during ingestion.
 
 #### What are theme rules?
-Each rule defines a **Theme** (broad category like "Workforce" or "Skills"), a **Point of Interest** (sub-category like "Jobs/Employment"), and **Keywords** that trigger matching. Articles whose title or description contain these keywords are tagged with the corresponding theme and POI.
+Each rule defines a **Theme** (broad category like "Workforce" or "Skills"), a **Topic / Point of Interest** (sub-category like "Jobs/Employment"), and **Keywords** that trigger matching. Articles whose title or description contain these keywords are tagged with the corresponding theme and POI.
 
 #### Adding a rule
-1. Click **"Add row"**.
-2. Fill in:
+1. Click **"Add rule"**.
+2. Complete the guided form:
+   - The UI labels POI as **Topic / Point of Interest** and starts new rules as **Active** by default.
    - **Theme** — e.g., "Workforce"
    - **POI** — e.g., "Jobs/Employment"
    - **Keywords** — comma or newline-separated terms (supports wildcards: `upskill*`)
    - **Exclude Keywords** — terms that prevent a match (e.g., `sports`)
    - **Active** — toggle on/off
-3. Click **"Save changes"**.
+3. Click **"Create rule"**.
+4. Use the table to make follow-up edits to saved rows, then click **"Save changes"** when needed.
 
 #### Keyword editor
 Click **"Edit"** next to the keyword column to open an advanced editor with tools for deduplication, sorting, trimming blanks, and converting between formats.
