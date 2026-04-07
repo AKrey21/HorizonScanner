@@ -1,0 +1,1063 @@
+{
+  "archived_at": "2026-04-07T09:11:36Z",
+  "description": "Archive of all branches before cleanup. SHAs preserved so commits can be recovered.",
+  "total": 264,
+  "branches": [
+    {
+      "branch": "1g3wb2-codex/fix-uncaught-typeerror-in-ui",
+      "sha": "6c6ebb35ceb846ccfd3bfcd94e4ac4846891628e"
+    },
+    {
+      "branch": "claude/add-demo-mode-6kXo1",
+      "sha": "afb8c010f80a74ef4b8a538ae19fe8d9c2c6f3d7"
+    },
+    {
+      "branch": "claude/add-extraction-status-indicator-r6g8D",
+      "sha": "526586b87f3f51c4f053d71f1cb2249a2a724b99"
+    },
+    {
+      "branch": "claude/add-topic-tabs-dzQhM",
+      "sha": "a4b251cdd656f592a45a58681da3a4766c053718"
+    },
+    {
+      "branch": "claude/app-walkthrough-script-ef5xR",
+      "sha": "81489a12ee4874716502ac671788603bcc536f40"
+    },
+    {
+      "branch": "claude/article-carryover-feature-z8nGY",
+      "sha": "6a0f8a6dff525ed9fd4932957b72d471f05b9883"
+    },
+    {
+      "branch": "claude/article-repository-planning-9Rjha",
+      "sha": "051688a82d1a8df09401248de866010fa1a6a8d0"
+    },
+    {
+      "branch": "claude/claude-md-mmbqk9uge2drvgiu-WuzhV",
+      "sha": "6106331a1fb8225dd3a5e2358de99c672874052b"
+    },
+    {
+      "branch": "claude/cleanup-ai-prompts-U5AOm",
+      "sha": "f377df79dde7531fcaed279fa92071ca374b581e"
+    },
+    {
+      "branch": "claude/confident-cori-be3Nw",
+      "sha": "d9f4e6e30e0fe18f7adb338c2406704ccea49ea0"
+    },
+    {
+      "branch": "claude/create-demo-slides-YaFkW",
+      "sha": "5d16131513fd14743b9abb19494d69dd477439e7"
+    },
+    {
+      "branch": "claude/csv-export-pdf-storage-u2sWm",
+      "sha": "b05fe647cc55c2675d53127460cb6483247eeb0d"
+    },
+    {
+      "branch": "claude/custom-articles-feature-r6siP",
+      "sha": "be0f784cc36854abb6ffd035d3e962176ed68d19"
+    },
+    {
+      "branch": "claude/define-success-metrics-gsMEN",
+      "sha": "fb359cf586472b609de6461e5ee85db9a136191d"
+    },
+    {
+      "branch": "claude/detect-demo-mode-Qslgt",
+      "sha": "6f83e15f40628af168266ca902fd5829c757c2ad"
+    },
+    {
+      "branch": "claude/enable-demo-mode-g08Wg",
+      "sha": "8082af8e75b8a624f7f378591beb5e4e64e19485"
+    },
+    {
+      "branch": "claude/evaluate-gemini-3-flash-UdJcX",
+      "sha": "b40e79fc6509fd1a3aff7211ae3fed16fab7963e"
+    },
+    {
+      "branch": "claude/evaluate-news-decoder-PcchK",
+      "sha": "7220a897178cb4cca61f1b1951f4300eb7909c94"
+    },
+    {
+      "branch": "claude/excel-cache-titles-nNqgg",
+      "sha": "9b7353b0d7687bbb642f3c0380b2783674eb2535"
+    },
+    {
+      "branch": "claude/fallback-article-generation-FZql4",
+      "sha": "b1e3f3516a4c977b9ed40c636bbf8bdbcb0b4928"
+    },
+    {
+      "branch": "claude/fallback-report-generation-P1njr",
+      "sha": "b2d532232694252510d851626b89e26ded7adfa5"
+    },
+    {
+      "branch": "claude/find-prompt-storage-6ymMt",
+      "sha": "184b615f40f5757788b2b3d3440edc9f2e64ce3c"
+    },
+    {
+      "branch": "claude/fix-apostrophe-encoding-XMH0W",
+      "sha": "4d169bde6b76f01d8854f66a3a9aa124689ab1f8"
+    },
+    {
+      "branch": "claude/fix-article-alignment-BVbva",
+      "sha": "f573076e7abcb524cfbc19d37f9cc72fe26b7743"
+    },
+    {
+      "branch": "claude/fix-article-ingestion-limit-prspy",
+      "sha": "41ccaedae6583fca2e220c563067ee886d54a79c"
+    },
+    {
+      "branch": "claude/fix-article-search-filtering-Y0qFI",
+      "sha": "0308201333f2a75c786fcdb004cd9fd96d80d479"
+    },
+    {
+      "branch": "claude/fix-daily-prune-ordering-voZ0m",
+      "sha": "65f573fc35afeb614053991ca0b229836a369ecc"
+    },
+    {
+      "branch": "claude/fix-distribution-splitting-fYsq1",
+      "sha": "9ea5fdee01ecf9e44f2b34e6807300f1da5ca9ed"
+    },
+    {
+      "branch": "claude/fix-duplicate-articles-T6duX",
+      "sha": "ff6e7b9e7c77f5108527810e9b8f084f1383a3ee"
+    },
+    {
+      "branch": "claude/fix-duplicate-publication-name-9lMpF",
+      "sha": "379cb5f627f51cba901337a36cb0dfa51c834c05"
+    },
+    {
+      "branch": "claude/fix-email-generation-HfyYO",
+      "sha": "49ad568ed620f930fe62e24531a583038e7965a5"
+    },
+    {
+      "branch": "claude/fix-email-images-GtYXy",
+      "sha": "192826b5173246c22e1c3a9394a33ab88d739a5c"
+    },
+    {
+      "branch": "claude/fix-email-template-margins-YenkY",
+      "sha": "47a64508eb6ee8f938804c877ea62a871e3cda54"
+    },
+    {
+      "branch": "claude/fix-google-news-7mK1X",
+      "sha": "5ee9bc2618f7c4f61f7b2c2e8c60417bee045e39"
+    },
+    {
+      "branch": "claude/fix-google-news-preview-A2OTJ",
+      "sha": "96ebe24bf4755209ca68825e2402211aecd89c60"
+    },
+    {
+      "branch": "claude/fix-google-news-redirects-Y15fc",
+      "sha": "f901cc8cea8042073ddbf636509f20b2757d420b"
+    },
+    {
+      "branch": "claude/fix-horizon-scanner-singapore-ITaLN",
+      "sha": "b3c406a39da546a6a917e8e162b791f9f5167c54"
+    },
+    {
+      "branch": "claude/fix-html-entities-3cVFx",
+      "sha": "ea0ba351810c112669cd87946b08c2a83fec42f1"
+    },
+    {
+      "branch": "claude/fix-mckinsey-article-generation-BGF1y",
+      "sha": "481be22580b7056ea39952cd50833ad1b1765af6"
+    },
+    {
+      "branch": "claude/fix-mckinsey-crawling-8Qkt3",
+      "sha": "97fc8dda0d8940c0f759860d7cede53340c43faf"
+    },
+    {
+      "branch": "claude/fix-mckinsey-report-generation-F7XXD",
+      "sha": "c8fdb469f4a04fab75e15ab06a312442dd267294"
+    },
+    {
+      "branch": "claude/fix-missing-llm-scores-A4iHA",
+      "sha": "707c9876ed3680509bf39dd004544b4cb20a66b2"
+    },
+    {
+      "branch": "claude/fix-mixed-article-reports-zHdPt",
+      "sha": "00748e40a25000daa0d87c9459e8f9ca019fcdec"
+    },
+    {
+      "branch": "claude/fix-model-switching-summaries-mnxkK",
+      "sha": "3c6af51a93cad4bcd8850d6c9fb9965a696dbfdc"
+    },
+    {
+      "branch": "claude/fix-multi-tag-filtering-576yz",
+      "sha": "7b08b708232256ad8004c760093fe0958c015236"
+    },
+    {
+      "branch": "claude/fix-non-gemini-models-2Fwa8",
+      "sha": "49ccfa0eb676597126d51b81c1867dd99d122d5d"
+    },
+    {
+      "branch": "claude/fix-outlook-image-export-uHWIA",
+      "sha": "918a7d7d0e0e7ced0951aee92f3576b8e4e612cb"
+    },
+    {
+      "branch": "claude/fix-pdf-email-generation-bK7Ed",
+      "sha": "8e5a536e80126f6b4d6f86778a3feff41af79399"
+    },
+    {
+      "branch": "claude/fix-pdf-generation-u231q",
+      "sha": "c0af8e7fd4ca8b67b2d94146ff90681b1def41b3"
+    },
+    {
+      "branch": "claude/fix-preview-button-repeat-Cz9BQ",
+      "sha": "98331d7e90cc0997f86ca4e8fde17a41e94bbaea"
+    },
+    {
+      "branch": "claude/fix-publication-names-8Z73w",
+      "sha": "7c1c823b47e371cd1a895908dcdb62bd095b7eea"
+    },
+    {
+      "branch": "claude/fix-report-email-download-bH21u",
+      "sha": "d28cb4c8a65a7a5f80ef1ea5546e51f661baef7c"
+    },
+    {
+      "branch": "claude/fix-report-preview-speed-uhSdC",
+      "sha": "3c12e9745dedeb940304c464ac09bfdc9c133911"
+    },
+    {
+      "branch": "claude/fuzzy-article-search-IiW7m",
+      "sha": "13ab28c9956d590929053627c7cdcbfc5d142991"
+    },
+    {
+      "branch": "claude/gemini-pro-text-generation-ryJ2l",
+      "sha": "ab2917a535ce51347b43f766999351f164bd75a0"
+    },
+    {
+      "branch": "claude/improve-article-distribution-RmOcO",
+      "sha": "d4839029d59088e492ef41c77ee1aa40fe7da24f"
+    },
+    {
+      "branch": "claude/improve-article-ingestion-EaZun",
+      "sha": "7c77ffde3b29647a2e19f84e2b89a6bc1040100f"
+    },
+    {
+      "branch": "claude/improve-article-ingestion-KCqYX",
+      "sha": "8d810c0dcac15b549a060fe7a2bcc43e5fbad903"
+    },
+    {
+      "branch": "claude/improve-article-ui-flow-F3xRB",
+      "sha": "622961ddd5f2288e3f6554fbe070785dbb716c61"
+    },
+    {
+      "branch": "claude/improve-recommendation-diversity-DllTO",
+      "sha": "56377a09a5903c587945b631839bfd6718c3cf26"
+    },
+    {
+      "branch": "claude/improve-rss-feeds-ui-s99Jo",
+      "sha": "cc1947ff783fcf363cc7c4152e5a7bc8c9574962"
+    },
+    {
+      "branch": "claude/optimize-token-usage-ceEbR",
+      "sha": "9e93ea7fe57f265d8274645c26465dd0c58d544f"
+    },
+    {
+      "branch": "claude/parallel-search-requests-pRJMC",
+      "sha": "324918351e2570f59bfaa2df579af84d243a1fdf"
+    },
+    {
+      "branch": "claude/plan-archive-system-Yvm6F",
+      "sha": "8764fa6099e2c0c6a1bfb1e2b01b88a330eb83af"
+    },
+    {
+      "branch": "claude/redesign-article-cards-nwRx9",
+      "sha": "cd7965c0bb6dc3174523432d7511b039cbbe330c"
+    },
+    {
+      "branch": "claude/refactor-codebase-98DzY",
+      "sha": "cd9e21a6e6a7cb5f3d8e96dca114327fff8f8294"
+    },
+    {
+      "branch": "claude/refactor-reduce-bloat-H1QOw",
+      "sha": "e7940295b9e8fd26fa0dbce8d8e0683b92479df6"
+    },
+    {
+      "branch": "claude/remove-article-padding-DPeDC",
+      "sha": "45a3682a7785842afe74b13d67e4486748667101"
+    },
+    {
+      "branch": "claude/reorganize-repo-structure-VEo8k",
+      "sha": "63af99c32c5203112f3f2e1d02daf5268b657f38"
+    },
+    {
+      "branch": "claude/reset-main-repo-EDyqP",
+      "sha": "502fb8b2d54cf2bcac507d70845bb7eed34f19f6"
+    },
+    {
+      "branch": "claude/review-pdf-extraction-fIjGF",
+      "sha": "969beecb79a1344b31eb9d57a9d56ba9b27c833a"
+    },
+    {
+      "branch": "claude/search-loading-status-updates-E3qNX",
+      "sha": "8469d7d19d1181e3d3ca39c420e023cb220aba39"
+    },
+    {
+      "branch": "claude/simplify-frontend-design-nQBQo",
+      "sha": "98473a0f6f437ea79f130c1a4e42ddaee8e75bcd"
+    },
+    {
+      "branch": "claude/understand-legacy-dimensions-rJaCN",
+      "sha": "ee0386e1451ca9dd89af5c56b15799d33257e83e"
+    },
+    {
+      "branch": "claude/update-claude-md-tgb3L",
+      "sha": "540dbf822426eb24afb97ec9ff47df9b9f3b53f6"
+    },
+    {
+      "branch": "claude/update-readme-futurescans-yhsJa",
+      "sha": "47209a29eefeca9a74d4341c5ba9ff25f4ebd534"
+    },
+    {
+      "branch": "codex/adapt-article-generation-prompt-for-email",
+      "sha": "428d1fabcf0523e6b466f629c55d05bf734579f6"
+    },
+    {
+      "branch": "codex/adapt-article-generation-prompt-for-email-0w9brj",
+      "sha": "7d513ae8b5b25d4778c8337bf9127fa08ae0cfa6"
+    },
+    {
+      "branch": "codex/adapt-article-generation-prompt-for-email-7bobki",
+      "sha": "a8f4b338ccc9f56037f0b79a9c3645aeb8f5334f"
+    },
+    {
+      "branch": "codex/adapt-article-generation-prompt-for-email-7dsngb",
+      "sha": "09a7fb708b7597c496015007ed51f9235723c5af"
+    },
+    {
+      "branch": "codex/add-ai-scoring-for-new-articles",
+      "sha": "6df884a31b0be0c03c6d52f3f67dbc244754943e"
+    },
+    {
+      "branch": "codex/add-ai-scoring-for-new-articles-6p90lf",
+      "sha": "7b95c1b264bbc0f254256a14521e9558e5553e4a"
+    },
+    {
+      "branch": "codex/add-ai-scoring-for-new-articles-btqqn0",
+      "sha": "496c2b4d0c7073abb49d730480e76ef4512bb51a"
+    },
+    {
+      "branch": "codex/add-ai-scoring-for-new-articles-hm9svd",
+      "sha": "3c3ac35b9c5036f65a83024e43d454686283140a"
+    },
+    {
+      "branch": "codex/add-ai-scoring-for-new-articles-kpu1hb",
+      "sha": "5473e699a844d1c6a3d07e744d52dec8500ba8b6"
+    },
+    {
+      "branch": "codex/add-ai-scoring-for-new-articles-rrfryp",
+      "sha": "4f8d4ba4fcdb600284fa7f64e19912bb490c97a4"
+    },
+    {
+      "branch": "codex/add-article-numbering-to-report-preview",
+      "sha": "86fe96dc30405ebea1133a8ba743facafbd44a8c"
+    },
+    {
+      "branch": "codex/add-article-numbering-to-report-preview-ah89gs",
+      "sha": "64df6e1a823289e375aeb63456b258fa21d939a2"
+    },
+    {
+      "branch": "codex/add-article-numbering-to-report-preview-mfnggu",
+      "sha": "ada275c01f6f2b3f72473f8f7d6c7f73e5a8519b"
+    },
+    {
+      "branch": "codex/add-debug-settings-page-for-prompts",
+      "sha": "c79d28ce60909bba6761f9017eedf8d9c2c487fa"
+    },
+    {
+      "branch": "codex/add-drag-and-drop-feature-for-articles",
+      "sha": "5ce37564360ca1dff21242728a9a4f8f061073df"
+    },
+    {
+      "branch": "codex/add-drag-and-drop-feature-for-articles-dnm9vm",
+      "sha": "83947d6b82c45d85fc49a478031e73369650569a"
+    },
+    {
+      "branch": "codex/add-drag-and-drop-feature-for-articles-g42vsh",
+      "sha": "ab1ebd37ec0afc1f0c8ad36328e4d9a9080b7991"
+    },
+    {
+      "branch": "codex/add-drag-and-drop-feature-for-articles-pexh40",
+      "sha": "5433a16acc899d13717b3657c146db8f6d3d6c82"
+    },
+    {
+      "branch": "codex/add-drag-and-drop-feature-for-articles-r3vhrm",
+      "sha": "9163bbbe70f38c803cba298df2a5be13a36daae5"
+    },
+    {
+      "branch": "codex/add-toggle-for-openai-and-gemini-keys",
+      "sha": "110691a70a92a92e1b89794c6a7612b79c8e9961"
+    },
+    {
+      "branch": "codex/add-toggle-for-openai-and-gemini-keys-h45p17",
+      "sha": "6b8e3062f8d72785a4893e940acd5fa76f10ed0a"
+    },
+    {
+      "branch": "codex/add-toggle-for-openai-and-gemini-models",
+      "sha": "a56a14a0eecf4e675d10c7abdf27819b10a3b7b0"
+    },
+    {
+      "branch": "codex/add-toggle-for-openai-and-gemini-models-2pih06",
+      "sha": "8ee9ba116fdc8ee4cf5abc3024bbff405afceaea"
+    },
+    {
+      "branch": "codex/adjust-email-body-formatting",
+      "sha": "019989e5734c4f486846220a15e250e6f51220fb"
+    },
+    {
+      "branch": "codex/adjust-email-body-formatting-1etmqh",
+      "sha": "7d9be420fe77fc40c830848243dca99470597c10"
+    },
+    {
+      "branch": "codex/adjust-email-body-formatting-4bx1wh",
+      "sha": "0f411211df5e12594f38e85201fe8c1fcacd1d50"
+    },
+    {
+      "branch": "codex/adjust-email-body-formatting-wn517g",
+      "sha": "8ca4abdeaf31940a3b89ffdf495336f8c8c8caa1"
+    },
+    {
+      "branch": "codex/allow-multiple-themes-for-articles",
+      "sha": "6a45f18b091745addfa56d7ddcfa29ec30808811"
+    },
+    {
+      "branch": "codex/allow-multiple-themes-for-articles-mtrv6h",
+      "sha": "53e7ac8cdd98d0295c3c9716317bb2fb741bbd0f"
+    },
+    {
+      "branch": "codex/clean-up-ui-layout",
+      "sha": "9c2f1eb89ab3b38c0e1a4df656bf6932e7fa6258"
+    },
+    {
+      "branch": "codex/display-scored-articles-in-json",
+      "sha": "12f011cb218fccfa15fcd1771471fbbe7bf81867"
+    },
+    {
+      "branch": "codex/edit-code-to-include-base64-in-email",
+      "sha": "69ede54b106c33869e0ed82f5392c6cf4bc0089a"
+    },
+    {
+      "branch": "codex/ensure-all-text-is-black",
+      "sha": "7595202e18e81a1b293be3285170e1a67fd52783"
+    },
+    {
+      "branch": "codex/ensure-all-text-is-black-6pomi3",
+      "sha": "b6ea15e06c444d3b503e5fd2221bfff7114f4d60"
+    },
+    {
+      "branch": "codex/ensure-all-text-is-black-hlcxyz",
+      "sha": "f02e1ac15dfc70d1d7a08d992b25e27c1d083b2f"
+    },
+    {
+      "branch": "codex/evaluate-combining-weekly-picks-with-raw-articles",
+      "sha": "caca31faee70177abae6a7a3918a571d6bb55dd4"
+    },
+    {
+      "branch": "codex/evaluate-combining-weekly-picks-with-raw-articles-0yc796",
+      "sha": "9ad022e54e8ba1fd2107c1a888fbef41e4ef283b"
+    },
+    {
+      "branch": "codex/evaluate-combining-weekly-picks-with-raw-articles-e9mfu0",
+      "sha": "f7e33dbd2145bb7c998b2757a70d740cf10b0547"
+    },
+    {
+      "branch": "codex/evaluate-combining-weekly-picks-with-raw-articles-k7wvol",
+      "sha": "1db692a0cc97344c344836335b891d051cccab3a"
+    },
+    {
+      "branch": "codex/evaluate-combining-weekly-picks-with-raw-articles-wyvkti",
+      "sha": "54068010ff4b31bc42e31a17eb2b9c3e42023662"
+    },
+    {
+      "branch": "codex/evaluate-third-party-libraries-for-ui/ux",
+      "sha": "6a4858ac547ee57410812b10ba7350aa7cd30f7b"
+    },
+    {
+      "branch": "codex/expand-weekly-picks-by-topic",
+      "sha": "21a26e75d83ec00a61bf3f80f2b43c93bf0286cc"
+    },
+    {
+      "branch": "codex/expand-weekly-picks-by-topic-6fr1pq",
+      "sha": "99abfdbdf0067276bb06ba46e7c0a97b4c0dc0d8"
+    },
+    {
+      "branch": "codex/expand-weekly-picks-by-topic-a0vigr",
+      "sha": "78f9a3649790c7c7d3ecd6c3713b0a48647c42d1"
+    },
+    {
+      "branch": "codex/expand-weekly-picks-by-topic-eaqmy7",
+      "sha": "0adc9b83750b498eeb52ba56e276a5f3c88c99c8"
+    },
+    {
+      "branch": "codex/expand-weekly-picks-by-topic-gyccjz",
+      "sha": "4e368b9dd9fb3852776836f4d3beb3449034205a"
+    },
+    {
+      "branch": "codex/expand-weekly-picks-by-topic-hyxi31",
+      "sha": "9fbd04c73a4b75f69982411590f9bd02198a4d7f"
+    },
+    {
+      "branch": "codex/expand-weekly-picks-by-topic-sugqr7",
+      "sha": "52809d130ebe52fa64d977900bfecf846c09f198"
+    },
+    {
+      "branch": "codex/expand-weekly-picks-by-topic-w5ouix",
+      "sha": "3c9fea640a6671fcc62ac313842fee0f07fc16c0"
+    },
+    {
+      "branch": "codex/fetch-articles-from-rawllm-cache-sheet",
+      "sha": "76b62ac73bb09bd71782fb2a96dad3aae8c52633"
+    },
+    {
+      "branch": "codex/fetch-articles-from-rawllm-cache-sheet-uqyce4",
+      "sha": "a56f4708492bc9b13c4ca2303968df4bd823f8b8"
+    },
+    {
+      "branch": "codex/find-free-alternatives-to-thum.io",
+      "sha": "0224ee5dd4fbaf1cdb5df10db8cffb6a84dfee9f"
+    },
+    {
+      "branch": "codex/find-free-alternatives-to-thum.io-ediung",
+      "sha": "2bbdce435641e732e81d74194ca401eceee2210b"
+    },
+    {
+      "branch": "codex/find-free-alternatives-to-thum.io-pkg0bt",
+      "sha": "7bfc62f926d7ff174ec42482ec2cd1a0ce67a11e"
+    },
+    {
+      "branch": "codex/find-scripts-to-merge-for-optimization",
+      "sha": "0dcd87e26f35013057c572e83d1d60ecc3fa0294"
+    },
+    {
+      "branch": "codex/find-ways-to-gather-more-relevant-articles",
+      "sha": "d779067888f442a92f302f3183da1ebc75a6dfb5"
+    },
+    {
+      "branch": "codex/find-ways-to-gather-more-relevant-articles-0v71ev",
+      "sha": "a3c5f98716f2ab064bfd1dace1dd6f539d964c80"
+    },
+    {
+      "branch": "codex/find-workaround-for-google-rss-email-issue",
+      "sha": "65c2577d99e712c0b3663458caff8a75f6164a13"
+    },
+    {
+      "branch": "codex/fix-article-image-not-showing-in-email",
+      "sha": "913a51a5a7064819a59901f554454c1a7b52d1e6"
+    },
+    {
+      "branch": "codex/fix-article-image-not-showing-in-email-0ee210",
+      "sha": "b4cbbb2271bdacfe83c053d34b6c72b739982cd4"
+    },
+    {
+      "branch": "codex/fix-article-image-not-showing-in-email-by5nrn",
+      "sha": "ec9d34908698ed641b6adf0584248aafbc48c965"
+    },
+    {
+      "branch": "codex/fix-article-image-not-showing-in-email-ivpm1b",
+      "sha": "624682eed17efaeb9d076b28279ed245df6a94da"
+    },
+    {
+      "branch": "codex/fix-article-image-not-showing-in-email-nm561k",
+      "sha": "d3902d6602bbccbadf82a56e3fd53c6b8f84f904"
+    },
+    {
+      "branch": "codex/fix-article-selection-mismatch-with-llm-scores",
+      "sha": "10c68084874bc5b4e5ef4e3e58a2ce6aaca9a727"
+    },
+    {
+      "branch": "codex/fix-article-selection-mismatch-with-llm-scores-3pj5sd",
+      "sha": "46c86963a97815ca511965b812a966b684c235d2"
+    },
+    {
+      "branch": "codex/fix-article-selection-mismatch-with-llm-scores-k3aa80",
+      "sha": "3b2bd2fd8e4183b118f331e8229a7bc515dab542"
+    },
+    {
+      "branch": "codex/fix-article-selection-mismatch-with-llm-scores-omcif9",
+      "sha": "a94fe437e332bd8f23e7f0d4716db486734d0a7e"
+    },
+    {
+      "branch": "codex/fix-article-selection-mismatch-with-llm-scores-wu1a66",
+      "sha": "e58a6437713bdb2f351f75e64ed31a325a3e1b4e"
+    },
+    {
+      "branch": "codex/fix-banner-insertion-issue",
+      "sha": "45293ab01dada62695078e965800e70e1e61078a"
+    },
+    {
+      "branch": "codex/fix-banner-insertion-issue-1rrdi5",
+      "sha": "2cec9819f243878a86aefafb154e651dd530ba59"
+    },
+    {
+      "branch": "codex/fix-banner-insertion-issue-1z9wew",
+      "sha": "8628bb5ebb77f33c1ede09c4b25972ebbafb7980"
+    },
+    {
+      "branch": "codex/fix-banner-insertion-issue-47y430",
+      "sha": "c63543af2f3decc32d1f7bd70ad7a0a3a2031503"
+    },
+    {
+      "branch": "codex/fix-banner-insertion-issue-edzxex",
+      "sha": "a783a513b1b10a18d06644bb0932a01f5eff0af8"
+    },
+    {
+      "branch": "codex/fix-banner-insertion-issue-f3no28",
+      "sha": "3af1690a7e86a627900c14abf308ae05d882c85c"
+    },
+    {
+      "branch": "codex/fix-banner-insertion-issue-mtf939",
+      "sha": "839315345078589eca81236d2963cc3594b410ba"
+    },
+    {
+      "branch": "codex/fix-daily-article-ingestion-issue",
+      "sha": "4a95f2838b5192de35d8de78df6d000b23b51486"
+    },
+    {
+      "branch": "codex/fix-daily-article-ingestion-issue-8irria",
+      "sha": "24e960a714e17774923afa5932362c514dd7cf98"
+    },
+    {
+      "branch": "codex/fix-daily-article-ingestion-issue-htq3t8",
+      "sha": "59c7a3f53d8254276d099b771d3cd02366ba996a"
+    },
+    {
+      "branch": "codex/fix-drag-and-drop-functionality-issue",
+      "sha": "c734e987ab55ccc7dd7bc89b414bd5744d3e7e0b"
+    },
+    {
+      "branch": "codex/fix-drag-and-drop-functionality-issue-a9loul",
+      "sha": "4bb60f67e43c482475d3209aec1939ad9e298881"
+    },
+    {
+      "branch": "codex/fix-duplicate-report-indicators-in-ui",
+      "sha": "8476ceeaa642f13aedc7e08d5731959f97f3c823"
+    },
+    {
+      "branch": "codex/fix-error-on-fresh-search",
+      "sha": "0cfb397e101d1107e999296b56dbcaf44a023d32"
+    },
+    {
+      "branch": "codex/fix-error-on-fresh-search-5axsk6",
+      "sha": "57271a2d90abe8ff619dddfd97b113b566095eb3"
+    },
+    {
+      "branch": "codex/fix-error-on-fresh-search-izizgs",
+      "sha": "9ec141436b7108e12690d66466f9849212d4d9f0"
+    },
+    {
+      "branch": "codex/fix-error-on-fresh-search-lwzeus",
+      "sha": "0adb5bebff83b93626f6d6909d112e638aa6735a"
+    },
+    {
+      "branch": "codex/fix-error-on-fresh-search-u41swe",
+      "sha": "e088e00690ea683fa6cb3a13640f4d713651a86f"
+    },
+    {
+      "branch": "codex/fix-image-extraction-in-report-generator",
+      "sha": "44ad56217872b5ddff7d5514822e51fb7faa3fbc"
+    },
+    {
+      "branch": "codex/fix-image-extraction-in-report-generator-pf9jk7",
+      "sha": "8fa1200f8133484b784e03cf5caff768cb61543b"
+    },
+    {
+      "branch": "codex/fix-issue-in-rawllmsearch.gs",
+      "sha": "5f5d372905adb8f41d1cdd2dde4df5af257f4cea"
+    },
+    {
+      "branch": "codex/fix-issue-in-rawllmsearch.gs-81xe2u",
+      "sha": "61a15d496100890a0e2f0ad813df19cdf2581240"
+    },
+    {
+      "branch": "codex/fix-issue-with-themerules-page",
+      "sha": "a9aa74d29c78d642df337575fbc13d28856ac517"
+    },
+    {
+      "branch": "codex/fix-issue-with-themerules-page-evlmzc",
+      "sha": "63f100f602667d34274873fd64892b05ed0535fd"
+    },
+    {
+      "branch": "codex/fix-issue-with-themerules-page-trrpuu",
+      "sha": "a1e18fe997487839eb0df6f536bcf4a0afe8f0e6"
+    },
+    {
+      "branch": "codex/fix-issue-with-themerules-page-xro2y9",
+      "sha": "0c2854d9bdf8a3e5686bf5da6e481935b73b5d1f"
+    },
+    {
+      "branch": "codex/fix-llm-ranking-failure",
+      "sha": "7f1fccbe030cea13d018b9abc50c14fbd2a594e8"
+    },
+    {
+      "branch": "codex/fix-llm-ranking-failure-rk0nom",
+      "sha": "3f1973d48f628a59246ecc5f302959de1a615001"
+    },
+    {
+      "branch": "codex/fix-llm-reader-to-scan-empty-columns-h-k",
+      "sha": "d68efbc9c010bd12146f7f9acbe29a6de2a34622"
+    },
+    {
+      "branch": "codex/fix-llm-summary-generation-issue",
+      "sha": "180a656a7c2a8e9a6b25079bfd7080509b77be71"
+    },
+    {
+      "branch": "codex/fix-llm-summary-generation-issue-k7ytb6",
+      "sha": "c5899670d63f14da332ac8fc2edb56728b245dcd"
+    },
+    {
+      "branch": "codex/fix-llm-summary-generation-issue-kfrw7d",
+      "sha": "474f43fc36a43a306c20afe6bcddf7a3633d8318"
+    },
+    {
+      "branch": "codex/fix-llm-summary-generation-issue-rik9q2",
+      "sha": "4722a74d909f2431e29381b849d26183f155e83b"
+    },
+    {
+      "branch": "codex/fix-loading-issue-on-articles-page",
+      "sha": "773f0c6c067831ec1d225e783c43a6eac3a7f1d5"
+    },
+    {
+      "branch": "codex/fix-loading-issue-on-articles-page-6swef3",
+      "sha": "c5f5e06996a181fc7c5f3447c7fc9f58479410df"
+    },
+    {
+      "branch": "codex/fix-loading-issue-on-articles-page-m2ag54",
+      "sha": "51d75c7d4d12dfce3758e5afb540af5996d3dc9f"
+    },
+    {
+      "branch": "codex/fix-loading-issue-on-articles-page-mtjl7z",
+      "sha": "d316a42eaee8ef0933700d7e3c82f6502c5cb37b"
+    },
+    {
+      "branch": "codex/fix-maximum-rpc-time-error-during-ingest",
+      "sha": "37e11dfdbfbee940928db0add8459d5f9b063186"
+    },
+    {
+      "branch": "codex/fix-raw-ingest-functionality",
+      "sha": "221b81168065c88593205bf9aec5805220046f33"
+    },
+    {
+      "branch": "codex/fix-rss-article-ingestion-bug",
+      "sha": "5e7e21c21e3859102caf9f5a62b7875ec8a7ce61"
+    },
+    {
+      "branch": "codex/fix-rss-feeds-table-loading-error",
+      "sha": "32a970792d262f2c155613721834b9353809ec2a"
+    },
+    {
+      "branch": "codex/fix-score-display-in-table",
+      "sha": "c5691e567352c8deb900a3e8745f6b97ab1afeee"
+    },
+    {
+      "branch": "codex/fix-score-display-issue",
+      "sha": "2669720e14d1fe4334f0886780314ea49d2b924e"
+    },
+    {
+      "branch": "codex/fix-score-display-issue-8xq5lm",
+      "sha": "48e9c5373babb9a912216075a422015d695595ed"
+    },
+    {
+      "branch": "codex/fix-score-display-issue-x709cy",
+      "sha": "de1cbf119f638e564021d9da9bbfd3cf6b7661ca"
+    },
+    {
+      "branch": "codex/fix-syntax-error-in-usercodeapppanel",
+      "sha": "1ce43f0b544a73f41e9d52de5c6f3dbfba50a035"
+    },
+    {
+      "branch": "codex/fix-syntax-error-in-usercodeapppanel-dz2tl3",
+      "sha": "cdf952a6ac216237b841fea8c2153d1c9282fa9b"
+    },
+    {
+      "branch": "codex/fix-syntax-error-in-usercodeapppanel-e4l93w",
+      "sha": "e2f976391ce66e2d607f812b8cc0cbc0f38ccdf5"
+    },
+    {
+      "branch": "codex/fix-uncaught-typeerror-in-ui",
+      "sha": "c8698e96976bbed2b916c26d35f30f4b3d935ebf"
+    },
+    {
+      "branch": "codex/fix-uncaught-typeerror-in-ui-fr6qjx",
+      "sha": "58d33df85cdb112642717fda8eec9207d7e7144e"
+    },
+    {
+      "branch": "codex/fix-uncaught-typeerror-in-ui-ltfbrb",
+      "sha": "90f66831564dab8702c1177c5f1f5fafe54131bf"
+    },
+    {
+      "branch": "codex/fix-uncaught-typeerror-in-ui-r5dg1a",
+      "sha": "08adfe04b9c160b554d467ff76334602ff24e3f4"
+    },
+    {
+      "branch": "codex/generate-report-header-from-article-topic",
+      "sha": "343496f91307e509825ffc20ea5015f01ff9c2dc"
+    },
+    {
+      "branch": "codex/implement-ai-based-article-rating-system",
+      "sha": "1fc2364bb5e6927019bc150caf2d54380ab079f4"
+    },
+    {
+      "branch": "codex/implement-ai-based-article-rating-system-mshcml",
+      "sha": "7422f0f58d07a432b1b38cd563777f7cb1cdcd94"
+    },
+    {
+      "branch": "codex/implement-ai-based-article-rating-system-qp5kgb",
+      "sha": "30d7674a7e8f4feb201b32a8277798a7b92bb30e"
+    },
+    {
+      "branch": "codex/improve-report-generation-workflow",
+      "sha": "c6f88b23a1f428c63539218a37e558921515aab3"
+    },
+    {
+      "branch": "codex/improve-report-generation-workflow-g6gih5",
+      "sha": "838600ae82c3b3a10a1e6cad83099c2ac64463d7"
+    },
+    {
+      "branch": "codex/improve-report-generation-workflow-isv9dm",
+      "sha": "c48446834a7a2e84bf6f99cb4935192271e62967"
+    },
+    {
+      "branch": "codex/improve-report-generation-workflow-tg318q",
+      "sha": "14427dd45a60b15330c7636401867cf0129bf5ff"
+    },
+    {
+      "branch": "codex/improve-scoring-system-for-article-selection",
+      "sha": "d6ef2aac46f27d49fbf9018ed4ba884895c2ec61"
+    },
+    {
+      "branch": "codex/improve-scoring-system-for-article-selection-a6y42c",
+      "sha": "9a958194d1bcdb8870c46dd7172a7a2840b348bc"
+    },
+    {
+      "branch": "codex/improve-scoring-system-for-article-selection-frhgj5",
+      "sha": "8a427b93953a908624bca9427288a9d6ec20fde7"
+    },
+    {
+      "branch": "codex/improve-scoring-system-for-article-selection-kh88m3",
+      "sha": "c9898e48bcbff16eedd4bf4c39cef7c2b492ad10"
+    },
+    {
+      "branch": "codex/improve-scoring-system-for-article-selection-pw6mb8",
+      "sha": "2519a906210ff9eeda094586d6acbc87ed49ecac"
+    },
+    {
+      "branch": "codex/improve-scoring-system-for-article-selection-zbku2k",
+      "sha": "774c73269ab8fb6fbbd1b89ab3c0c3cb67ca265a"
+    },
+    {
+      "branch": "codex/improve-summary-description-generation",
+      "sha": "247e50b3d1046567d90587fea116ff2d266c3cc3"
+    },
+    {
+      "branch": "codex/make-pdf-generation-functional-for-emails",
+      "sha": "dbb8bd97cb04c2011e1a405a432be945a749305c"
+    },
+    {
+      "branch": "codex/make-pdf-generation-functional-for-emails-jtgz9c",
+      "sha": "d206ea200f15eb11173d3f4169310db81af110e1"
+    },
+    {
+      "branch": "codex/optimize-article-ingestion-time",
+      "sha": "023ce6a4f5c66a098464b20035a9d661f2103a4b"
+    },
+    {
+      "branch": "codex/overhaul-ui-colors-for-index-and-articles",
+      "sha": "c9fa9db1f8cc54934958babd0d02c883d5b16c7e"
+    },
+    {
+      "branch": "codex/overhaul-ui-colors-for-index-and-articles-bh9212",
+      "sha": "aea0faceb43c01c05eb731d0344be40b1dea777d"
+    },
+    {
+      "branch": "codex/overhaul-ui-colors-for-index-and-articles-i0v82c",
+      "sha": "0f11c42d02cd4cd6f9cef6938b1da4c915de02fb"
+    },
+    {
+      "branch": "codex/overhaul-ui-colors-for-index-and-articles-kns59d",
+      "sha": "b3f3fddc297a52a304a4e3a01736f1d19ac0f9ce"
+    },
+    {
+      "branch": "codex/overhaul-ui-colors-for-index-and-articles-u0wwnq",
+      "sha": "f9d6e2abbd8e2b298acae11bb8e3dbb608b3db53"
+    },
+    {
+      "branch": "codex/redesign-rss-feeds-page-for-usability",
+      "sha": "c1467f201d9107eb06b4442b1e568c152bf33d9d"
+    },
+    {
+      "branch": "codex/redesign-rss-feeds-page-for-usability-dppk4b",
+      "sha": "9d0897b8907796d102a18e262e3cae524b73d547"
+    },
+    {
+      "branch": "codex/redesign-rss-feeds-page-for-usability-o1y0qa",
+      "sha": "c1d190efd84d26286e39dc01f2825e714b07cd21"
+    },
+    {
+      "branch": "codex/redesign-rss-feeds-page-for-usability-q2obmp",
+      "sha": "a1c5d3c5276a55c0563e02ccf7a25d6061ec9fec"
+    },
+    {
+      "branch": "codex/redesign-rss-feeds-page-for-usability-scrs3q",
+      "sha": "bd5e2ab279e6f58c3df8dfbb02aee8138ac36c7c"
+    },
+    {
+      "branch": "codex/redesign-rss-feeds-page-for-usability-ueywfs",
+      "sha": "667cd199a1fbf4b5c5234ba6b335d39eda6f234b"
+    },
+    {
+      "branch": "codex/redesign-rss-feeds-page-for-usability-vpuoce",
+      "sha": "c6df7344e67d77bbe583f6b23d94097506f8d87a"
+    },
+    {
+      "branch": "codex/refactor-and-streamline-google-scripts",
+      "sha": "009143443e4b9aafb13b6565f15fe9a85b6288a8"
+    },
+    {
+      "branch": "codex/refine-ai-prompt-guidelines",
+      "sha": "6f5dcc36a25489161b8ee8dd6dd0adc7ba344744"
+    },
+    {
+      "branch": "codex/refine-ai-prompt-guidelines-60suwh",
+      "sha": "6d592c04e33786dfddb8ed9d2214b957dbd2f671"
+    },
+    {
+      "branch": "codex/refine-ai-prompt-guidelines-ali18e",
+      "sha": "6ea3025a7b1147d1991dff264147b93e0ef57e63"
+    },
+    {
+      "branch": "codex/refine-ai-prompt-guidelines-jlxh8u",
+      "sha": "995112d8a08ad1774e05b232c1530e2d5d966275"
+    },
+    {
+      "branch": "codex/refine-ai-prompt-guidelines-o4zd13",
+      "sha": "b9a1bab357ba2250a12ede9a6925571d2076ea92"
+    },
+    {
+      "branch": "codex/refine-ai-prompt-guidelines-tsqrqg",
+      "sha": "b6075807b95dc685648c6fa6caa9b0ce4b08e396"
+    },
+    {
+      "branch": "codex/refine-ai-prompt-guidelines-xgsrjr",
+      "sha": "e95bdf0b1ffd35a98b66a0525f9fe4c2c5519e06"
+    },
+    {
+      "branch": "codex/remove-report-preview-content",
+      "sha": "d05124850177502ae0f27e5f5d8cad00336ee593"
+    },
+    {
+      "branch": "codex/remove-report-preview-content-oz7m71",
+      "sha": "fe66d12cdbb53d02a2a5108ac3b200fa30f637d5"
+    },
+    {
+      "branch": "codex/remove-weekly-picks-and-report-generator",
+      "sha": "d607638ca255a1f7e311e3ae8e457f17d9be6241"
+    },
+    {
+      "branch": "codex/remove-weekly-picks-and-report-generator-ulcpi9",
+      "sha": "31f36a911d5d6a02efa6c280f5d29080605e2bd0"
+    },
+    {
+      "branch": "codex/reorganize-articles-layout-and-rank-by-score",
+      "sha": "372815bef67a89ee3d90b8fc62a2389da3f47ba3"
+    },
+    {
+      "branch": "codex/reorganize-articles-layout-and-rank-by-score-uw1371",
+      "sha": "7fd3decc7d90daef02e582a76bf9d9f2b42ace3f"
+    },
+    {
+      "branch": "codex/reorganize-articles-layout-and-rank-by-score-zvwzix",
+      "sha": "457e333a4f8c7c5380bfe323050cfbd892d1ffc5"
+    },
+    {
+      "branch": "codex/reset-search-to-7-days",
+      "sha": "c446d6f0b8a2813eec890483d8ec759bf9d73162"
+    },
+    {
+      "branch": "codex/rework-ui-to-simplify-buttons",
+      "sha": "ddebefc8ee4d52a487c56f168422801f2c2682f8"
+    },
+    {
+      "branch": "codex/update-article-ingester-for-daily-checks",
+      "sha": "8c0a30c3cceb0c741c4ee62278281a57b24b1aba"
+    },
+    {
+      "branch": "codex/update-article-ingester-for-daily-checks-qed8c5",
+      "sha": "29f0edb5ecd85ad9a742744bf634ca8396dbde5c"
+    },
+    {
+      "branch": "codex/update-llm-scoring-to-evaluate-all-articles",
+      "sha": "e72cbb39601b0fd2d531945bbb7afa53462d6c5c"
+    },
+    {
+      "branch": "codex/update-llm-scoring-to-evaluate-all-articles-g8a7fu",
+      "sha": "e073e695c19f9f071530f4770d1549fd122bd074"
+    },
+    {
+      "branch": "codex/update-llm-scoring-to-evaluate-all-articles-sisqsm",
+      "sha": "68d7ec06031b613f9cf995737cf99d3de9537bc1"
+    },
+    {
+      "branch": "codex/update-report-generator-email-preview",
+      "sha": "d07dcebe88b1478610867858403e7b9d6ab698c7"
+    },
+    {
+      "branch": "codex/update-report-generator-email-preview-awsu6o",
+      "sha": "2ce0c023fdde09b7dcc357cc49cbee7d79f1661e"
+    },
+    {
+      "branch": "codex/update-report-generator-email-preview-fszs8p",
+      "sha": "6e4e56561a2a37e3acc1257d3817d799feb78a58"
+    },
+    {
+      "branch": "codex/update-report-generator-email-preview-rcbcf0",
+      "sha": "1fc7de1e5f42e98ba2fab5c59b140664ac3b3665"
+    },
+    {
+      "branch": "codex/update-report-generator-email-preview-sl58vk",
+      "sha": "e2a4433a9393280bde3474be3ed000e4364ed129"
+    },
+    {
+      "branch": "codex/update-report-generator-to-show-full-preview",
+      "sha": "72e888058d7aeb7590e7e1c76914996b6093957c"
+    },
+    {
+      "branch": "codex/update-report-generator-to-show-full-preview-1aauuy",
+      "sha": "abfb6b007ab28438bbc24fcc5fd7b3fb58a62dcc"
+    },
+    {
+      "branch": "codex/update-reportpage-template-for-dynamic-topic",
+      "sha": "4c079455cf5d9a2ccbc31e2b897fd2f4fc757cac"
+    },
+    {
+      "branch": "codex/update-reportpage-template-for-dynamic-topic-ompx5h",
+      "sha": "2a06e67ba4cedf0fdf1d4ddcb30aa3e93f28a517"
+    },
+    {
+      "branch": "codex/wrap-email-container-for-full-visibility",
+      "sha": "414e2cc620f2616335c3ad31f75f473b913fff46"
+    },
+    {
+      "branch": "codex/wrap-email-container-for-full-visibility-vnq4xa",
+      "sha": "819bd350370e7b98179c0122e1249351869ac1bf"
+    },
+    {
+      "branch": "codex/wrap-email-container-for-full-visibility-y0qtvj",
+      "sha": "fab2c28db29bc0c03be6d0a2f531c8dc6c7822e5"
+    },
+    {
+      "branch": "codex/wrap-email-container-for-full-visibility-ypqhp0",
+      "sha": "1d304dde771f55f9d02377f330bc4877e2905980"
+    },
+    {
+      "branch": "revert-190-claude/improve-recommendation-diversity-DllTO",
+      "sha": "2bf4d0d74c13831ab7c9c6cc4c89fc4f25f9d911"
+    },
+    {
+      "branch": "revert-234-claude/remove-article-padding-DPeDC",
+      "sha": "52980d721a5567056cc64d57ebcb9d821e4a0e57"
+    },
+    {
+      "branch": "revert-77-codex/update-reportpage-template-for-dynamic-topic",
+      "sha": "82a57bc1ac231fa7b3ff941c4e6cb0f5e928ec8c"
+    }
+  ]
+}
