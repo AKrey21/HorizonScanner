@@ -1,0 +1,872 @@
+<div id="repo-root" style="padding:12px;">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+    #repo-root{
+      --fs-bg:#071326;
+      --fs-surface:#0d2247;
+      --fs-surface-2:#132e5e;
+      --fs-card:#102652;
+      --fs-border:#2b4875;
+      --fs-border-strong:#3a5a8d;
+      --fs-shadow:0 18px 40px rgba(1,8,24,.35);
+      --fs-shadow-soft:0 14px 28px rgba(1,8,24,.28);
+      --fs-text:#f5f7ff;
+      --fs-muted:#c5d0e6;
+      --fs-muted-weak:#9aa8c8;
+      --fs-placeholder:#8ea0c4;
+      --fs-accent:#FF7300;
+      --fs-accent-soft:rgba(255,115,0,.18);
+      --fs-primary-soft:rgba(13,34,71,.85);
+      height:100%;
+      min-height:0;
+      display:flex;
+      flex-direction:column;
+      gap:10px;
+      color:var(--fs-text);
+      background: radial-gradient(circle at top left, #0b1f42, var(--fs-bg) 55%);
+      font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    }
+
+    .repo-head{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:16px;
+      padding:12px 14px;
+      border-radius:16px;
+      border:1px solid var(--fs-border);
+      background: linear-gradient(135deg, rgba(19,46,94,.95), rgba(9,24,52,.95));
+      box-shadow: var(--fs-shadow-soft);
+    }
+    .repo-title{ font-size:18px; font-weight:600; letter-spacing:.2px; }
+    .repo-sub{ font-size:12px; color:var(--fs-muted); margin-top:4px; }
+    .repo-stat{ padding:4px 10px; border-radius:999px; border:1px solid var(--fs-border); background:rgba(15,33,69,.6); font-size:12px; }
+
+    .repo-controls{
+      display:flex; gap:8px; flex-wrap:wrap; align-items:center;
+      padding:12px; border-radius:16px; border:1px solid var(--fs-border);
+      background: linear-gradient(180deg, rgba(13,34,71,.95), rgba(12,27,58,.95));
+      box-shadow: var(--fs-shadow-soft);
+    }
+    .repo-search{
+      flex:1; min-width:240px;
+      display:flex; gap:10px; align-items:center;
+      border:1px solid var(--fs-border-strong);
+      background: rgba(9,26,56,.85);
+      border-radius:999px; padding:10px 12px;
+    }
+    .repo-search input{ border:0; outline:0; background:transparent; color:var(--fs-text); width:100%; font-size:13px; }
+    .repo-search input::placeholder{ color:var(--fs-placeholder); }
+
+    .repo-btn, #repo-root select{
+      border-radius:999px; border:1px solid var(--fs-border);
+      background: rgba(19,46,94,.9); color:var(--fs-text);
+      padding:10px 12px; font-size:12px; cursor:pointer;
+      transition: background .15s, border-color .15s;
+    }
+    .repo-btn:hover, #repo-root select:hover{
+      background: rgba(25,55,110,.95); border-color:var(--fs-border-strong);
+    }
+    .repo-btn.accent{ background:var(--fs-accent); border-color:var(--fs-accent); color:#fff; font-weight:600; }
+    .repo-btn.accent:hover{ background:#e56800; }
+    .repo-btn.danger{ border-color:#c0392b; color:#e74c3c; }
+    .repo-btn.danger:hover{ background:rgba(231,76,60,.15); }
+    .repo-btn:disabled{ opacity:.5; cursor:not-allowed; }
+
+    .repo-chips{ display:flex; gap:4px; flex-wrap:wrap; }
+    .repo-chip{
+      display:inline-flex; align-items:center; gap:4px;
+      padding:4px 10px; border-radius:999px;
+      background:var(--fs-accent-soft); color:var(--fs-accent);
+      font-size:11px; font-weight:500;
+    }
+    .repo-chip .x{ cursor:pointer; font-weight:700; }
+
+    .repo-meta{
+      font-size:11px; color:var(--fs-muted-weak);
+      padding:4px 8px;
+      display:flex; gap:16px; flex-wrap:wrap; align-items:center;
+    }
+
+    .repo-cards{
+      flex:1; overflow-y:auto;
+      display:grid;
+      grid-template-columns:repeat(auto-fill, minmax(320px, 1fr));
+      gap:10px;
+      padding:4px 0;
+    }
+
+    .repo-card{
+      border-radius:14px; border:1px solid var(--fs-border);
+      background:var(--fs-card);
+      box-shadow:var(--fs-shadow-soft);
+      display:flex; flex-direction:column;
+      transition: border-color .15s, box-shadow .15s;
+      overflow:hidden;
+    }
+    .repo-card:hover{ border-color:var(--fs-border-strong); box-shadow:var(--fs-shadow); }
+
+    .repo-card-body{ padding:14px; flex:1; display:flex; flex-direction:column; gap:8px; }
+    .repo-card-title{
+      font-size:14px; font-weight:600; line-height:1.35;
+    }
+    .repo-card-title a{
+      color:var(--fs-text); text-decoration:none;
+    }
+    .repo-card-title a:hover{ text-decoration:underline; color:var(--fs-accent); }
+    .repo-card-meta{ font-size:11px; color:var(--fs-muted); line-height:1.5; }
+    .repo-card-summary{
+      font-size:12px; color:var(--fs-muted); line-height:1.5;
+      max-height:60px; overflow:hidden;
+      -webkit-mask-image: linear-gradient(180deg, #000 60%, transparent);
+      mask-image: linear-gradient(180deg, #000 60%, transparent);
+    }
+    .repo-card-tags{ display:flex; flex-wrap:wrap; gap:4px; }
+    .repo-tag{
+      padding:3px 8px; border-radius:999px;
+      font-size:10px; font-weight:500;
+      border:1px solid var(--fs-border);
+      background:rgba(19,46,94,.6);
+      cursor:pointer;
+    }
+    .repo-tag:hover{ border-color:var(--fs-accent); color:var(--fs-accent); }
+    .repo-tag--theme{ border-color:#2980b9; color:#5dade2; }
+    .repo-tag--source{ border-color:#27ae60; color:#58d68d; }
+    .repo-tag--section{ border-color:#8e44ad; color:#bb8fce; }
+    .repo-tag--week{ border-color:#d4ac0d; color:#f4d03f; }
+
+    .repo-card-footer{
+      padding:8px 14px; border-top:1px solid var(--fs-border);
+      display:flex; gap:6px; align-items:center; flex-wrap:wrap;
+      font-size:11px;
+    }
+    .repo-card-footer .repo-btn{ padding:5px 10px; font-size:11px; }
+
+    .repo-score{
+      display:inline-flex; align-items:center; gap:3px;
+      padding:3px 8px; border-radius:999px;
+      background:rgba(255,115,0,.12); color:var(--fs-accent);
+      font-size:11px; font-weight:600;
+    }
+
+    .repo-pdf-link{
+      display:inline-flex; align-items:center; gap:3px;
+      color:#5dade2; font-size:11px; text-decoration:none;
+    }
+    .repo-pdf-link:hover{ text-decoration:underline; }
+
+    .repo-pdf-badge{
+      display:inline-flex; align-items:center; gap:3px;
+      padding:3px 8px; border-radius:999px;
+      font-size:10px; font-weight:500;
+    }
+    .repo-pdf-badge.has-pdf{
+      background:rgba(39,174,96,.15); color:#58d68d; border:1px solid rgba(39,174,96,.3);
+      text-decoration:none;
+    }
+    .repo-pdf-badge.has-pdf:hover{ text-decoration:underline; }
+    .repo-pdf-badge.no-pdf{
+      background:rgba(192,57,43,.1); color:#e74c3c; border:1px solid rgba(192,57,43,.2);
+    }
+
+    .repo-editable{
+      border:1px solid transparent; border-radius:6px;
+      padding:2px 6px; font-size:11px; color:var(--fs-muted);
+      background:transparent; cursor:text; min-width:60px;
+      transition:border-color .15s;
+    }
+    .repo-editable:hover{ border-color:var(--fs-border); }
+    .repo-editable:focus{ border-color:var(--fs-accent); outline:none; background:rgba(9,26,56,.6); color:var(--fs-text); }
+
+    .repo-empty{
+      text-align:center; padding:48px 20px;
+      color:var(--fs-muted); font-size:14px;
+    }
+
+    .repo-notice{
+      padding:10px 14px; border-radius:12px; font-size:12px;
+      border:1px solid var(--fs-border); display:none;
+    }
+    .repo-notice.ok{ display:block; border-color:#27ae60; color:#58d68d; background:rgba(39,174,96,.1); }
+    .repo-notice.err{ display:block; border-color:#c0392b; color:#e74c3c; background:rgba(192,57,43,.1); }
+    .repo-notice.busy{ display:block; border-color:#d4ac0d; color:#f4d03f; background:rgba(212,172,13,.1); }
+
+    .repo-paging{
+      display:flex; align-items:center; gap:8px; justify-content:center;
+      padding:8px; font-size:12px; color:var(--fs-muted);
+    }
+
+    /* Manual add modal */
+    .repo-modal-overlay{
+      display:none; position:fixed; inset:0;
+      background:rgba(0,0,0,.6); z-index:1000;
+      align-items:center; justify-content:center;
+    }
+    .repo-modal-overlay.open{ display:flex; }
+    .repo-modal{
+      background:var(--fs-surface); border:1px solid var(--fs-border);
+      border-radius:16px; padding:24px; width:480px; max-width:90vw;
+      box-shadow:var(--fs-shadow);
+    }
+    .repo-modal h3{ margin:0 0 16px; font-size:16px; font-weight:600; }
+    .repo-modal label{ display:block; margin:8px 0 4px; font-size:12px; color:var(--fs-muted); }
+    .repo-modal input[type="text"]{
+      width:100%; box-sizing:border-box;
+      border-radius:8px; border:1px solid var(--fs-border);
+      background:rgba(9,26,56,.85); color:var(--fs-text);
+      padding:10px 12px; font-size:13px;
+    }
+    .repo-modal-actions{ display:flex; gap:8px; justify-content:flex-end; margin-top:16px; }
+
+    /* Expandable edit panel */
+    .repo-card-edit{
+      display:none; padding:12px 14px;
+      border-top:1px solid var(--fs-border);
+      background:rgba(7,19,38,.6);
+    }
+    .repo-card.expanded .repo-card-edit{ display:block; }
+    .repo-edit-grid{
+      display:grid;
+      grid-template-columns:1fr 1fr;
+      gap:8px;
+    }
+    .repo-edit-grid .full-width{ grid-column:1/-1; }
+    .repo-edit-grid label{
+      display:block; font-size:10px; color:var(--fs-muted-weak);
+      margin-bottom:2px; text-transform:uppercase; letter-spacing:.5px;
+    }
+    .repo-edit-grid input[type="text"],
+    .repo-edit-grid textarea,
+    .repo-edit-grid select{
+      width:100%; box-sizing:border-box;
+      border-radius:8px; border:1px solid var(--fs-border);
+      background:rgba(9,26,56,.85); color:var(--fs-text);
+      padding:7px 10px; font-size:12px; font-family:inherit;
+    }
+    .repo-edit-grid textarea{ resize:vertical; min-height:48px; }
+    .repo-edit-grid input:focus,
+    .repo-edit-grid textarea:focus,
+    .repo-edit-grid select:focus{ border-color:var(--fs-accent); outline:none; }
+    .repo-edit-actions{
+      display:flex; gap:6px; margin-top:10px; flex-wrap:wrap;
+    }
+    .repo-edit-actions .repo-btn{ padding:6px 12px; font-size:11px; }
+    .repo-btn.secondary{
+      border-color:var(--fs-border-strong); color:var(--fs-muted);
+    }
+    .repo-btn.secondary:hover{ color:var(--fs-text); background:rgba(25,55,110,.95); }
+  </style>
+
+  <!-- Header -->
+  <div class="repo-head">
+    <div>
+      <div class="repo-title">Article Repository</div>
+      <div class="repo-sub">Archived articles from sent reports</div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <span id="repo-totalPill" class="repo-stat">Total: 0</span>
+      <button class="repo-btn accent" onclick="repo_showAddModal()">+ Add Article</button>
+      <button class="repo-btn" onclick="repo_exportCsv()" title="Export filtered articles as CSV">&#128229; Export CSV</button>
+      <button class="repo-btn" id="repo-bulkPdfBtn" onclick="repo_bulkGeneratePdfs()" disabled title="Generate PDFs for selected articles">&#128196; Bulk PDFs</button>
+      <button class="repo-btn danger" id="repo-deleteBtn" onclick="repo_deleteSelected()" disabled>Delete Selected</button>
+    </div>
+  </div>
+
+  <!-- Notice -->
+  <div id="repo-notice" class="repo-notice"></div>
+
+  <!-- Controls -->
+  <div class="repo-controls">
+    <div class="repo-search">
+      <span style="color:var(--fs-muted);">&#128269;</span>
+      <input id="repo-q" type="text" placeholder="Smart search title, source, theme, summary..." oninput="repo_apply(true)"/>
+    </div>
+    <select id="repo-filterTheme" onchange="repo_apply(true)"><option value="">All Themes</option></select>
+    <select id="repo-filterSource" onchange="repo_apply(true)"><option value="">All Sources</option></select>
+    <select id="repo-filterSection" onchange="repo_apply(true)"><option value="">All Sections</option></select>
+    <select id="repo-filterWeek" onchange="repo_apply(true)"><option value="">All Weeks</option></select>
+    <select id="repo-filterPdf" onchange="repo_apply(true)">
+      <option value="">All PDF Status</option>
+      <option value="has">Has PDF</option>
+      <option value="none">No PDF</option>
+    </select>
+    <select id="repo-sort" onchange="repo_apply(false)">
+      <option value="sentDesc">Date Sent (newest)</option>
+      <option value="sentAsc">Date Sent (oldest)</option>
+      <option value="pubDesc">Published (newest)</option>
+      <option value="pubAsc">Published (oldest)</option>
+      <option value="scoreDesc">LLM Score (high)</option>
+      <option value="titleAsc">Title (A-Z)</option>
+      <option value="sourceAsc">Source (A-Z)</option>
+    </select>
+  </div>
+
+  <!-- Meta & Paging -->
+  <div class="repo-meta">
+    <span id="repo-meta">Loading...</span>
+    <span id="repo-showing"></span>
+    <span style="flex:1;"></span>
+    <span class="repo-paging">
+      <button class="repo-btn" id="repo-prev" onclick="repo_prevPage()" disabled>&larr;</button>
+      <span id="repo-pageInfo">Page 1</span>
+      <button class="repo-btn" id="repo-next" onclick="repo_nextPage()" disabled>&rarr;</button>
+    </span>
+  </div>
+
+  <!-- Cards -->
+  <div id="repo-cards" class="repo-cards"></div>
+  <div id="repo-empty" class="repo-empty" style="display:none;">
+    No archived articles yet. Articles are automatically saved when you generate an email report.
+  </div>
+
+  <!-- Manual Add Modal -->
+  <div id="repo-addModal" class="repo-modal-overlay">
+    <div class="repo-modal">
+      <h3>Add Article to Repository</h3>
+      <label>Article URL *</label>
+      <input type="text" id="repo-addUrl" placeholder="https://example.com/article"/>
+      <label>Theme (optional)</label>
+      <input type="text" id="repo-addTheme" placeholder="e.g. Labour Market"/>
+      <label>Tags (optional)</label>
+      <input type="text" id="repo-addTags" placeholder="comma-separated tags"/>
+      <label>Notes (optional)</label>
+      <input type="text" id="repo-addNotes" placeholder="Any notes about this article"/>
+      <div class="repo-modal-actions">
+        <button class="repo-btn" onclick="repo_hideAddModal()">Cancel</button>
+        <button class="repo-btn accent" id="repo-addSubmit" onclick="repo_submitAdd()">Add Article</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var repoState = {
+    allRows: [],
+    filtered: [],
+    selectedIds: new Set(),
+    page: 1,
+    pageSize: 24,
+    boot: null,
+    busy: false
+  };
+
+  var fuseRepo = null;
+  var fuseRepoOptions = {
+    keys: [
+      { name: 'title', weight: 10 },
+      { name: 'summary', weight: 7 },
+      { name: 'section', weight: 5 },
+      { name: 'theme', weight: 4 },
+      { name: 'source', weight: 3 },
+      { name: 'tags', weight: 3 }
+    ],
+    threshold: 0.3,
+    ignoreLocation: true
+  };
+
+  function repo_rebuildFuseIndex() {
+    if (typeof Fuse !== 'undefined' && repoState.allRows.length) {
+      fuseRepo = new Fuse(repoState.allRows, fuseRepoOptions);
+    }
+  }
+
+  var R = function(id){ return document.getElementById(id); };
+  var esc = function(s){ var d = document.createElement("div"); d.textContent = s; return d.innerHTML; };
+
+  window.repo_bootstrap = function(){
+    repo_notice("busy", "Loading repository...");
+    google.script.run
+      .withSuccessHandler(function(res){
+        repo_noticeClear();
+        if (!res || !res.ok) {
+          repo_notice("err", "Failed to load repository: " + (res?.message || "Unknown error"));
+          return;
+        }
+        repoState.boot = res;
+        repoState.allRows = (res.rows || []).map(function(r){
+          r.searchText = [
+            r.title, r.link, r.source, r.theme, r.poi,
+            r.section, r.summary, r.relevance, r.tags, r.notes, r.reportWeek
+          ].join(" ").toLowerCase();
+          r.sentMs = Date.parse(String(r.dateSent || "").replace(/\s+/g, " ").trim()) || 0;
+          r.pubMs = Date.parse(String(r.pubDate || "").replace(/\s+/g, " ").trim()) || 0;
+          return r;
+        });
+
+        repo_rebuildFuseIndex();
+        repo_populateFilters(res.facets || {});
+        R("repo-totalPill").textContent = "Total: " + (res.meta?.total || 0);
+        repo_apply(true);
+      })
+      .withFailureHandler(function(err){
+        repo_notice("err", "Failed to load repository: " + (err?.message || String(err)));
+      })
+      .ui_getRepoArticles_v1();
+  };
+
+  function repo_populateFilters(facets){
+    var fill = function(selId, items, label){
+      var sel = R(selId);
+      sel.innerHTML = '<option value="">All ' + label + '</option>';
+      (items || []).forEach(function(f){
+        sel.innerHTML += '<option value="' + esc(f.value) + '">' + esc(f.value) + ' (' + f.count + ')</option>';
+      });
+    };
+    fill("repo-filterTheme", facets.themes, "Themes");
+    fill("repo-filterSource", facets.sources, "Sources");
+    fill("repo-filterSection", facets.sections, "Sections");
+    fill("repo-filterWeek", facets.weeks, "Weeks");
+  }
+
+  window.repo_apply = function(resetPage){
+    if (resetPage) repoState.page = 1;
+
+    var q = (R("repo-q").value || "").trim().toLowerCase();
+    var theme = R("repo-filterTheme").value;
+    var source = R("repo-filterSource").value;
+    var section = R("repo-filterSection").value;
+    var week = R("repo-filterWeek").value;
+    var pdfFilter = R("repo-filterPdf").value;
+
+    var fuseMatchIds = null;
+    if (q && fuseRepo) {
+      fuseMatchIds = new Set(fuseRepo.search(q).map(function(r){ return r.item.rowNo; }));
+    }
+
+    var filtered = repoState.allRows.filter(function(r){
+      if (theme && r.theme !== theme) return false;
+      if (source && r.source !== source) return false;
+      if (section && r.section !== section) return false;
+      if (week && r.reportWeek !== week) return false;
+      if (pdfFilter === "has" && !r.pdfFileId) return false;
+      if (pdfFilter === "none" && r.pdfFileId) return false;
+      if (q) {
+        if (fuseMatchIds) { if (!fuseMatchIds.has(r.rowNo)) return false; }
+        else if (r.searchText.indexOf(q) < 0) return false;
+      }
+      return true;
+    });
+
+    // Sort
+    var sv = R("repo-sort").value || "sentDesc";
+    if (sv === "sentDesc") filtered.sort(function(a,b){ return (b.sentMs||0)-(a.sentMs||0); });
+    if (sv === "sentAsc")  filtered.sort(function(a,b){ return (a.sentMs||0)-(b.sentMs||0); });
+    if (sv === "pubDesc")  filtered.sort(function(a,b){ return (b.pubMs||0)-(a.pubMs||0); });
+    if (sv === "pubAsc")   filtered.sort(function(a,b){ return (a.pubMs||0)-(b.pubMs||0); });
+    if (sv === "scoreDesc") filtered.sort(function(a,b){ return (Number(b.llmScore)||0)-(Number(a.llmScore)||0); });
+    if (sv === "titleAsc") filtered.sort(function(a,b){ return String(a.title||"").localeCompare(String(b.title||"")); });
+    if (sv === "sourceAsc") filtered.sort(function(a,b){ return String(a.source||"").localeCompare(String(b.source||"")); });
+
+    repoState.filtered = filtered;
+    repo_renderPage();
+  };
+
+  function repo_renderPage(){
+    var total = repoState.filtered.length;
+    var pageSize = repoState.pageSize;
+    var maxPage = Math.max(1, Math.ceil(total / pageSize));
+    repoState.page = Math.min(repoState.page, maxPage);
+
+    var start = (repoState.page - 1) * pageSize;
+    var slice = repoState.filtered.slice(start, start + pageSize);
+
+    R("repo-pageInfo").textContent = "Page " + repoState.page + " / " + maxPage;
+    R("repo-prev").disabled = (repoState.page <= 1);
+    R("repo-next").disabled = (repoState.page >= maxPage);
+    R("repo-meta").textContent = "Total: " + (repoState.boot?.meta?.total || 0) + " | Filtered: " + total + " | Showing: " + slice.length;
+    R("repo-showing").textContent = "";
+
+    R("repo-empty").style.display = total ? "none" : "block";
+
+    // Pre-compute theme options for edit dropdowns (outside loop)
+    var themeOpts = (repoState.boot?.facets?.themes || []).map(function(f){ return f.value; });
+
+    var html = slice.map(function(r){
+      var title = esc(r.title || "Untitled");
+      var link = (r.link || "").trim();
+      var titleHtml = link
+        ? '<a href="' + esc(link) + '" target="_blank" rel="noopener">' + title + '</a>'
+        : title;
+
+      var score = Number(r.llmScore) ? Number(r.llmScore).toFixed(1) : "";
+      var scoreHtml = score ? '<span class="repo-score">Score: ' + score + '</span>' : '';
+
+      var pdfHtml = r.pdfUrl
+        ? '<a class="repo-pdf-badge has-pdf" href="' + esc(r.pdfUrl) + '" target="_blank" rel="noopener">&#128196; PDF</a>'
+        : '<span class="repo-pdf-badge no-pdf">No PDF</span>';
+
+      var metaParts = [];
+      if (r.source) metaParts.push(esc(r.source));
+      if (r.pubDate) metaParts.push(esc(r.pubDate));
+      if (r.dateSent) metaParts.push("Sent: " + esc(r.dateSent));
+
+      var tags = '';
+      if (r.theme) tags += '<span class="repo-tag repo-tag--theme" onclick="repo_setFilter(\'repo-filterTheme\',\'' + esc(r.theme).replace(/'/g, "\\'") + '\')">' + esc(r.theme) + '</span>';
+      if (r.source) tags += '<span class="repo-tag repo-tag--source" onclick="repo_setFilter(\'repo-filterSource\',\'' + esc(r.source).replace(/'/g, "\\'") + '\')">' + esc(r.source) + '</span>';
+      if (r.section) tags += '<span class="repo-tag repo-tag--section">' + esc(r.section) + '</span>';
+      if (r.reportWeek) tags += '<span class="repo-tag repo-tag--week" onclick="repo_setFilter(\'repo-filterWeek\',\'' + esc(r.reportWeek).replace(/'/g, "\\'") + '\')">' + esc(r.reportWeek) + '</span>';
+
+      var rowNo = r.rowNo;
+      var isSelected = repoState.selectedIds.has(rowNo);
+
+      var noPdf = !r.pdfUrl;
+      var regenLabel = noPdf ? '&#128196; Generate PDF' : '&#128196; Regen PDF';
+
+      return '<article class="repo-card" id="repo-card-' + rowNo + '">' +
+        '<div class="repo-card-body">' +
+          '<div class="repo-card-title">' + titleHtml + '</div>' +
+          '<div class="repo-card-meta">' + metaParts.join(" &bull; ") + '</div>' +
+          (r.summary ? '<div class="repo-card-summary">' + esc(r.summary) + '</div>' : '') +
+          '<div class="repo-card-tags">' + tags + '</div>' +
+        '</div>' +
+        '<div class="repo-card-footer">' +
+          '<label style="display:flex;align-items:center;gap:4px;cursor:pointer;font-size:11px;">' +
+            '<input type="checkbox" class="repo-select-cb" data-row="' + rowNo + '" ' + (isSelected ? 'checked' : '') + ' onchange="repo_toggleSelect(' + rowNo + ', this.checked)"/> Select' +
+          '</label>' +
+          scoreHtml + pdfHtml +
+          '<span style="flex:1;"></span>' +
+          '<button class="repo-btn secondary" onclick="repo_toggleEdit(' + rowNo + ')" style="padding:4px 10px;font-size:11px;">&#9998; Edit</button>' +
+        '</div>' +
+        '<div class="repo-card-edit">' +
+          '<div class="repo-edit-grid">' +
+            '<div class="full-width"><label>Title</label><input type="text" id="repo-ed-title-' + rowNo + '" value="' + esc(r.title || "") + '"/></div>' +
+            '<div><label>Source</label><input type="text" id="repo-ed-source-' + rowNo + '" value="' + esc(r.source || "") + '"/></div>' +
+            '<div><label>Theme</label>' + repo_buildSelectHtml('repo-ed-theme-' + rowNo, themeOpts, r.theme || "") + '</div>' +
+            '<div><label>Point of Interest</label><input type="text" id="repo-ed-poi-' + rowNo + '" value="' + esc(r.poi || "") + '"/></div>' +
+            '<div><label>Section Title</label><input type="text" id="repo-ed-section-' + rowNo + '" value="' + esc(r.section || "") + '"/></div>' +
+            '<div class="full-width"><label>Summary</label><textarea id="repo-ed-summary-' + rowNo + '">' + esc(r.summary || "") + '</textarea></div>' +
+            '<div><label>Tags</label><input type="text" id="repo-ed-tags-' + rowNo + '" value="' + esc(r.tags || "") + '"/></div>' +
+            '<div><label>Notes</label><input type="text" id="repo-ed-notes-' + rowNo + '" value="' + esc(r.notes || "") + '"/></div>' +
+          '</div>' +
+          '<div class="repo-edit-actions">' +
+            '<button class="repo-btn accent" onclick="repo_saveEdit(' + rowNo + ')">Save</button>' +
+            '<button class="repo-btn secondary" onclick="repo_refreshMeta(' + rowNo + ')">&#128260; Refresh from URL</button>' +
+            '<button class="repo-btn secondary" onclick="repo_regenPdf(' + rowNo + ')">' + regenLabel + '</button>' +
+            '<button class="repo-btn" onclick="repo_toggleEdit(' + rowNo + ')">Cancel</button>' +
+          '</div>' +
+        '</div>' +
+      '</article>';
+    }).join("");
+
+    R("repo-cards").innerHTML = html;
+
+    // Update selection-dependent buttons
+    var noSel = repoState.selectedIds.size === 0;
+    R("repo-deleteBtn").disabled = noSel;
+    R("repo-bulkPdfBtn").disabled = noSel;
+  }
+
+  window.repo_setFilter = function(selId, value){
+    R(selId).value = value;
+    repo_apply(true);
+  };
+
+  window.repo_toggleSelect = function(rowNo, checked){
+    if (checked) repoState.selectedIds.add(rowNo);
+    else repoState.selectedIds.delete(rowNo);
+    var noSel = repoState.selectedIds.size === 0;
+    R("repo-deleteBtn").disabled = noSel;
+    R("repo-bulkPdfBtn").disabled = noSel;
+  };
+
+  window.repo_prevPage = function(){ repoState.page = Math.max(1, repoState.page - 1); repo_renderPage(); };
+  window.repo_nextPage = function(){ repoState.page++; repo_renderPage(); };
+
+  // Helper: build a <select> with options + editable text fallback
+  window.repo_buildSelectHtml = function(id, options, currentVal){
+    var html = '<select id="' + id + '" style="width:100%;">';
+    var found = false;
+    html += '<option value="">-- select --</option>';
+    for (var i = 0; i < options.length; i++) {
+      var val = esc(options[i]);
+      var isMatch = (options[i] === currentVal);
+      var sel = isMatch ? ' selected' : '';
+      if (isMatch) found = true;
+      html += '<option value="' + val + '"' + sel + '>' + val + '</option>';
+    }
+    // If current value not in options, add it
+    if (currentVal && !found) {
+      html += '<option value="' + esc(currentVal) + '" selected>' + esc(currentVal) + '</option>';
+    }
+    html += '</select>';
+    return html;
+  };
+
+  // Toggle edit panel on a card
+  window.repo_toggleEdit = function(rowNo){
+    var card = R("repo-card-" + rowNo);
+    if (card) card.classList.toggle("expanded");
+  };
+
+  // Save all editable fields from the edit panel
+  window.repo_saveEdit = function(rowNo){
+    var payload = { rowIndex: rowNo };
+    var fields = {
+      title: R("repo-ed-title-" + rowNo),
+      source: R("repo-ed-source-" + rowNo),
+      theme: R("repo-ed-theme-" + rowNo),
+      poi: R("repo-ed-poi-" + rowNo),
+      section: R("repo-ed-section-" + rowNo),
+      summary: R("repo-ed-summary-" + rowNo),
+      tags: R("repo-ed-tags-" + rowNo),
+      notes: R("repo-ed-notes-" + rowNo)
+    };
+
+    for (var key in fields) {
+      if (fields[key]) payload[key] = (fields[key].value || "").trim();
+    }
+
+    // Update local state immediately
+    var row = repoState.allRows.find(function(r){ return r.rowNo === rowNo; });
+    if (row) {
+      for (var key in fields) {
+        if (payload[key] !== undefined) row[key] = payload[key];
+      }
+    }
+
+    repo_notice("busy", "Saving...");
+    google.script.run
+      .withSuccessHandler(function(res){
+        if (!res || !res.ok) {
+          repo_notice("err", "Save failed: " + (res?.message || ""));
+          return;
+        }
+        repo_notice("ok", "Saved successfully.");
+        repo_toggleEdit(rowNo);
+        repo_renderPage();
+      })
+      .withFailureHandler(function(err){
+        repo_notice("err", "Save failed: " + (err?.message || String(err)));
+      })
+      .ui_updateRepoArticle_v1(payload);
+  };
+
+  // Refresh metadata from the source URL
+  window.repo_refreshMeta = function(rowNo){
+    repo_notice("busy", "Fetching metadata from article URL...");
+    google.script.run
+      .withSuccessHandler(function(res){
+        if (!res || !res.ok) {
+          repo_notice("err", "Refresh failed: " + (res?.message || ""));
+          return;
+        }
+        var m = res.meta || {};
+        if (m.title) { var el = R("repo-ed-title-" + rowNo); if (el) el.value = m.title; }
+        if (m.source) { var el = R("repo-ed-source-" + rowNo); if (el) el.value = m.source; }
+        if (m.theme) { var el = R("repo-ed-theme-" + rowNo); if (el) el.value = m.theme; }
+        if (m.poi) { var el = R("repo-ed-poi-" + rowNo); if (el) el.value = m.poi; }
+        repo_notice("ok", "Metadata refreshed — review fields and click Save.");
+      })
+      .withFailureHandler(function(err){
+        repo_notice("err", "Refresh failed: " + (err?.message || String(err)));
+      })
+      .ui_refreshRepoArticleMeta_v1({ rowIndex: rowNo });
+  };
+
+  // Regenerate PDF for an article
+  window.repo_regenPdf = function(rowNo){
+    if (!confirm("Regenerate PDF for this article? This may take a moment.")) return;
+    repo_notice("busy", "Generating PDF...");
+    google.script.run
+      .withSuccessHandler(function(res){
+        if (!res || !res.ok) {
+          repo_notice("err", "PDF generation failed: " + (res?.message || ""));
+          return;
+        }
+        // Update local state
+        var row = repoState.allRows.find(function(r){ return r.rowNo === rowNo; });
+        if (row) {
+          row.pdfFileId = res.pdfFileId;
+          row.pdfUrl = res.pdfUrl;
+        }
+        repo_notice("ok", "PDF generated successfully.");
+        repo_renderPage();
+      })
+      .withFailureHandler(function(err){
+        repo_notice("err", "PDF generation failed: " + (err?.message || String(err)));
+      })
+      .ui_regenRepoPdf_v1({ rowIndex: rowNo });
+  };
+
+  // Delete selected
+  window.repo_deleteSelected = function(){
+    var indices = Array.from(repoState.selectedIds);
+    if (!indices.length) return;
+    if (!confirm("Delete " + indices.length + " article(s) from the repository?")) return;
+
+    repo_notice("busy", "Deleting " + indices.length + " article(s)...");
+    google.script.run
+      .withSuccessHandler(function(res){
+        if (!res || !res.ok) {
+          repo_notice("err", "Delete failed: " + (res?.message || ""));
+          return;
+        }
+        repoState.selectedIds.clear();
+        repo_notice("ok", "Deleted " + (res.removed || indices.length) + " article(s).");
+        repo_bootstrap();
+      })
+      .withFailureHandler(function(err){
+        repo_notice("err", "Delete failed: " + (err?.message || String(err)));
+      })
+      .ui_deleteRepoArticles_v1({ rowIndices: indices });
+  };
+
+  // Manual add modal
+  window.repo_showAddModal = function(){ R("repo-addModal").classList.add("open"); };
+  window.repo_hideAddModal = function(){
+    R("repo-addModal").classList.remove("open");
+    R("repo-addUrl").value = "";
+    R("repo-addTheme").value = "";
+    R("repo-addTags").value = "";
+    R("repo-addNotes").value = "";
+  };
+
+  window.repo_submitAdd = function(){
+    var url = (R("repo-addUrl").value || "").trim();
+    if (!url) { alert("Please enter a URL."); return; }
+
+    R("repo-addSubmit").disabled = true;
+    R("repo-addSubmit").textContent = "Adding...";
+    repo_notice("busy", "Adding article to repository...");
+
+    google.script.run
+      .withSuccessHandler(function(res){
+        R("repo-addSubmit").disabled = false;
+        R("repo-addSubmit").textContent = "Add Article";
+        if (!res || !res.ok) {
+          repo_notice("err", "Add failed: " + (res?.message || ""));
+          return;
+        }
+        repo_hideAddModal();
+        repo_notice("ok", "Article added to repository.");
+        repo_bootstrap();
+      })
+      .withFailureHandler(function(err){
+        R("repo-addSubmit").disabled = false;
+        R("repo-addSubmit").textContent = "Add Article";
+        repo_notice("err", "Add failed: " + (err?.message || String(err)));
+      })
+      .ui_manualArchiveArticle_v1({
+        url: url,
+        theme: (R("repo-addTheme").value || "").trim(),
+        tags: (R("repo-addTags").value || "").trim(),
+        notes: (R("repo-addNotes").value || "").trim()
+      });
+  };
+
+  // ─── CSV Export ───
+  window.repo_exportCsv = function(){
+    var rows = repoState.filtered;
+    if (!rows.length) {
+      repo_notice("err", "No articles to export (current filter shows 0 results).");
+      return;
+    }
+
+    var csvEsc = function(val){
+      var s = String(val == null ? "" : val);
+      if (/[",\n\r]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+      return s;
+    };
+
+    var headers = ["Title","Link","Published Date","Source","Theme","Point of Interest",
+      "Section Title","LLM Summary","Relevance","LLM Score","Report Week","Date Sent",
+      "Tags","Notes","PDF URL"];
+    var keys = ["title","link","pubDate","source","theme","poi",
+      "section","summary","relevance","llmScore","reportWeek","dateSent",
+      "tags","notes","pdfUrl"];
+
+    var lines = [headers.map(csvEsc).join(",")];
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      var vals = keys.map(function(k){ return csvEsc(r[k]); });
+      lines.push(vals.join(","));
+    }
+
+    var csvString = "\uFEFF" + lines.join("\r\n");
+    var blob = new Blob([csvString], { type: "text/csv;charset=utf-8" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = "ArticleRepository_" + new Date().toISOString().slice(0, 10) + ".csv";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    repo_notice("ok", "Exported " + rows.length + " article(s) to CSV.");
+  };
+
+  // ─── Bulk PDF Generation ───
+  window.repo_bulkGeneratePdfs = function(){
+    var indices = Array.from(repoState.selectedIds);
+    if (!indices.length) return;
+
+    // Find rows for selected indices
+    var selected = repoState.allRows.filter(function(r){ return repoState.selectedIds.has(r.rowNo); });
+    var needPdf = selected.filter(function(r){ return !r.pdfFileId; });
+
+    var targets = needPdf;
+    if (!needPdf.length) {
+      if (!confirm("All " + selected.length + " selected article(s) already have PDFs. Regenerate them?")) return;
+      targets = selected;
+    } else {
+      if (!confirm("Generate PDFs for " + needPdf.length + " of " + selected.length + " selected article(s)? (Skipping " + (selected.length - needPdf.length) + " that already have PDFs.)")) return;
+    }
+
+    var total = targets.length;
+    var done = 0;
+    var errors = 0;
+
+    function processNext(){
+      if (done + errors >= total) {
+        var msg = "Bulk PDF complete: " + done + "/" + total + " succeeded";
+        if (errors) msg += ", " + errors + " failed";
+        repo_notice(errors ? "err" : "ok", msg + ".");
+        repoState.busy = false;
+        repo_renderPage();
+        return;
+      }
+
+      var row = targets[done + errors];
+      repo_notice("busy", "Generating PDFs... " + (done + errors + 1) + "/" + total + " — " + (row.title || "").substring(0, 40));
+
+      google.script.run
+        .withSuccessHandler(function(res){
+          if (res && res.ok) {
+            row.pdfFileId = res.pdfFileId;
+            row.pdfUrl = res.pdfUrl;
+            done++;
+          } else {
+            errors++;
+          }
+          processNext();
+        })
+        .withFailureHandler(function(){
+          errors++;
+          processNext();
+        })
+        .ui_regenRepoPdf_v1({ rowIndex: row.rowNo });
+    }
+
+    repoState.busy = true;
+    processNext();
+  };
+
+  // Notices
+  function repo_notice(type, msg){
+    var el = R("repo-notice");
+    el.className = "repo-notice " + type;
+    el.textContent = msg;
+  }
+  function repo_noticeClear(){
+    var el = R("repo-notice");
+    el.className = "repo-notice";
+    el.textContent = "";
+  }
+
+})();
+</script>

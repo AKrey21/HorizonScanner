@@ -1,0 +1,148 @@
+<!-- EmailTemplateBody.html -->
+<!DOCTYPE html>
+<html xmlns:v="urn:schemas-microsoft-com:vml"
+      xmlns:o="urn:schemas-microsoft-com:office:office"
+      xmlns:w="urn:schemas-microsoft-com:office:word"
+      xmlns:m="http://schemas.microsoft.com/office/2004/12/omml"
+      xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+  <meta name="ProgId" content="Word.Document">
+  <meta name="Generator" content="Microsoft Word 15">
+  <meta name="Originator" content="Microsoft Word 15">
+  <style>
+    body, table, td, div, p, span, li, a {
+      font-family: "Aptos","Aptos Display","Segoe UI",Arial,sans-serif;
+      font-size: 11pt;
+      color: #000;
+    }
+    /* Word/Outlook margin reset — prevents Word-default paragraph spacing */
+    p, p.MsoNormal, p.MsoListParagraph, li.MsoNormal {
+      margin: 0 !important;
+      padding: 0 !important;
+      mso-para-margin: 0 !important;
+      mso-para-margin-bottom: 0 !important;
+      mso-para-margin-top: 0 !important;
+    }
+    table.MsoNormalTable {
+      mso-cellspacing: 0;
+      mso-padding-alt: 0 0 0 0;
+    }
+    a { color: #467886; text-decoration: underline; }
+    .fs-section { font-size: 12pt; font-weight: 700; color: #fff; }
+    .fs-meta-row {
+      margin-left:165.0pt;
+      text-indent:-165.0pt;
+      tab-stops:165.0pt;
+      mso-layout-grid-align:none;
+      text-autospace:none;
+    }
+  </style>
+</head>
+
+<body lang="EN-SG" link="#467886" vlink="#96607D" style="tab-interval:36.0pt;word-wrap:break-word">
+  <div class="WordSection1">
+
+    <div align="center">
+      <table class="MsoNormalTable" border="0" cellspacing="0" cellpadding="0" width="966"
+             style="width:724.8pt;border-collapse:collapse;">
+        <tr>
+          <td width="966" colspan="4" valign="top" style="padding:0;">
+            <p class="MsoNormal" align="center" style="text-align:center;margin:0;">
+              <img width="966" height="278"
+                   src="<?!= bannerSrc ?>"
+                   style="height:2.895in;width:10.062in;display:block;border:0;"
+                   alt="FutureScans@MOM">
+            </p>
+          </td>
+        </tr>
+        <tr>
+          <td width="114"></td>
+          <td width="852" colspan="3" valign="top" style="padding:0;">
+            <p class="MsoNormal" align="right" style="text-align:right;margin:0;">
+              <b><i><span style="font-size:12.0pt;">Week of <span style="background:yellow;"><?= weekOf ?></span></span></i></b>
+            </p>
+          </td>
+        </tr>
+        <tr>
+          <td width="966" colspan="4" valign="top" style="background:#E5EEFB;padding:0;">
+            <p class="MsoNormal" style="margin:0 0 2px 0;padding:6px 10px;"><i>FutureScans@MOM is a weekly collection of articles covering topics relevant to MOM's work, curated by the Strategic Planning and Transformation Department (SPTD). The summaries are AI-generated and reviewed by the editorial team.</i></p>
+            <p class="MsoNormal" style="margin:0;padding:0;"><i>&nbsp;</i></p>
+          </td>
+        </tr>
+
+        <? for (var i = 0; i < topics.length; i++) { var t = topics[i]; ?>
+          <tr>
+            <td width="966" colspan="4" valign="top" style="background:<?= t.barColor ?>;padding:0;">
+              <p class="MsoNormal" style="margin:0;padding:6px 10px;"><span class="fs-section"><?= t.sectionTitle ?></span></p>
+            </td>
+          </tr>
+          <tr>
+            <td width="482" colspan="2" valign="top" style="width:361.5pt;padding:0;">
+              <p class="MsoNormal" style="margin:0;padding:0 10px 6px 10px;text-align:justify;"><b><?= t.title ?></b></p>
+              <? if (!(typeof showExtractionStatus !== "undefined" && showExtractionStatus && t.extractionStatus)) { ?>
+              <p class="MsoNormal" style="margin:0;padding:0 10px;">&nbsp;</p>
+              <? } ?>
+              <? if (typeof showExtractionStatus !== "undefined" && showExtractionStatus && t.extractionStatus) {
+                   var _bgColor = t.extractionStatus === "full-text" ? "#d4edda"
+                                : t.extractionStatus === "cached"    ? "#fff3cd"
+                                : "#f8d7da";
+                   var _txtColor = t.extractionStatus === "full-text" ? "#155724"
+                                 : t.extractionStatus === "cached"    ? "#856404"
+                                 : "#721c24";
+                   var _label = t.extractionStatus === "full-text" ? "Full text extracted"
+                              : t.extractionStatus === "cached"    ? "Cached summary from sheet"
+                              : "No article text — generic summary";
+                   var _detail = t.extractionDetail ? " (" + t.extractionDetail + ")" : "";
+              ?>
+              <p class="MsoNormal" style="margin:0;padding:2px 10px 2px 10px;">
+                <span style="font-size:8pt;background:<?= _bgColor ?>;color:<?= _txtColor ?>;padding:2px 6px;border-radius:3px;display:inline-block;"><?= _label + _detail ?></span>
+              </p>
+              <? } ?>
+              <p class="MsoNormal" style="margin:0;padding:0 10px 6px 10px;text-align:justify;"><?= t.relevance20 ?></p>
+              <p class="MsoNormal" style="margin:0;padding:0 10px;">&nbsp;</p>
+              <p class="MsoNormal" style="margin:0;padding:0 10px;text-align:justify;"><?!= t.summaryHtml ?></p>
+              <p class="MsoNormal" style="margin:0;padding:0 10px;">&nbsp;</p>
+              <p class="MsoNormal" style="margin:0;padding:0 10px;">Click <u><span style="color:#467886"><a href="<?= t.articleUrl ?>" target="_blank" rel="noopener">here</a></span></u> to read more.</p>
+              <p class="MsoNormal" style="margin:0;padding:0 10px 6px 10px;">&nbsp;</p>
+            </td>
+            <td width="287" style="width:215.55pt;padding:6px 10px;">
+              <p class="MsoNormal" align="center" style="text-align:center;margin:0;">
+                <? if (t.imgSrc || t.msoImgSrc) { ?>
+                  <img width="246" src="<?!= t.msoImgSrc || t.imgSrc ?>" alt="" style="width:246px;height:auto;display:block;border:0;" />
+                <? } else { ?>
+                  <span>Article image unavailable</span>
+                <? } ?>
+              </p>
+            </td>
+            <td width="197" style="width:147.75pt;padding:6px 8px;">
+              <p class="MsoNormal" align="center" style="text-align:center;margin:0;">
+                <?= t.attachmentLabel ?>
+              </p>
+            </td>
+          </tr>
+        <? } ?>
+
+        <tr>
+          <td width="966" colspan="4" valign="top" style="border-top:double #000 1.5pt;border-bottom:double #000 4.5pt;padding:0;">
+            <p class="MsoNormal" align="center" style="text-align:center;margin:0;"><i>&nbsp;</i></p>
+            <p class="MsoNormal" align="center" style="text-align:center;margin:0 0 4px 0;">Have a futures-related article on work that you want the community to know about?</p>
+            <p class="MsoNormal" align="center" style="text-align:center;margin:0 0 4px 0;">Reach out to us at <i><a href="mailto:MOM_SPTD@mom.gov.sg">MOM_SPTD@mom.gov.sg</a>!</i></p>
+            <p class="MsoNormal" align="center" style="text-align:center;margin:0;"><i>&nbsp;</i></p>
+          </td>
+        </tr>
+        <tr>
+          <td width="114"></td>
+          <td width="368"></td>
+          <td width="287"></td>
+          <td width="197"></td>
+        </tr>
+      </table>
+    </div>
+
+    <p class="MsoNormal" style="margin:0;">&nbsp;</p>
+    <p class="MsoNormal" style="margin:0 0 2px 0;">Best regards,</p>
+    <p class="MsoNormal" style="margin:0;">FutureScans@MOM Team</p>
+  </div>
+</body>
+</html>

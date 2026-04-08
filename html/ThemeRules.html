@@ -1,0 +1,1328 @@
+<div id="rules-root" style="padding:12px;">
+  <style>
+    .rules-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:10px;}
+    .rules-header h2{margin:0;font-size:14px;}
+    .rules-meta{color:#a7afc0;font-size:12px;}
+    .btn{border-radius:999px;border:1px solid rgba(255,255,255,.10);background: rgba(255,255,255,.05);color:#e8eaf0;padding:10px 12px;font-size:12px;cursor:pointer;transition:background .15s,border-color .15s;}
+    .btn:hover{background: rgba(255,255,255,.10);border-color: rgba(255,255,255,.18);}
+    .btn.primary{border-color: rgba(122,162,255,.45);background: rgba(122,162,255,.16);}
+    .btn.primary:hover{background: rgba(122,162,255,.28);}
+    .btn.danger{border-color: rgba(255,100,100,.35);background: rgba(255,100,100,.10);color:#ffa0a0;}
+    .btn.danger:hover{background: rgba(255,100,100,.22);}
+    .btn.tiny{padding:7px 10px;font-size:11px;}
+    .btn:disabled{opacity:.5;cursor:not-allowed;}
+
+    .rules-controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin: 6px 0 12px;}
+    .rules-controls .grow{flex:1;min-width:240px;}
+    .pill{
+      border-radius:999px;border:1px solid rgba(255,255,255,.10);
+      background: rgba(255,255,255,.04);color:#e8eaf0;
+      padding:8px 10px;font-size:12px;outline:none;
+      transition:border-color .15s;
+    }
+    .pill:focus{border-color: rgba(122,162,255,.45);}
+
+    /* Distribution panel */
+    .dist-panel{
+      margin:0 0 16px;padding:14px 16px;
+      border:1px solid rgba(255,255,255,.08);
+      border-radius:14px;
+      background: rgba(255,255,255,.02);
+    }
+    .dist-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;}
+    .dist-header h3{margin:0;font-size:13px;color:#e8eaf0;font-weight:600;}
+    .dist-toggle{font-size:11px;color:#7aa2ff;cursor:pointer;border:none;background:none;padding:0;}
+    .dist-toggle:hover{text-decoration:underline;}
+    .dist-grid{display:flex;flex-wrap:wrap;gap:8px;}
+    .dist-item{
+      display:flex;flex-direction:column;gap:4px;
+      padding:8px 12px;border-radius:10px;
+      border:1px solid rgba(255,255,255,.06);
+      background: rgba(255,255,255,.02);
+      min-width:130px;flex:1;max-width:220px;
+      transition:border-color .15s;
+    }
+    .dist-item:hover{border-color: rgba(255,255,255,.14);}
+    .dist-item.dominant{border-color: rgba(255,170,80,.35);background: rgba(255,170,80,.06);}
+    .dist-theme{font-size:12px;color:#e8eaf0;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    .dist-stats{display:flex;align-items:center;gap:6px;}
+    .dist-count{font-size:11px;color:#a7afc0;}
+    .dist-barOuter{flex:1;height:6px;border-radius:3px;background: rgba(255,255,255,.08);overflow:hidden;min-width:40px;}
+    .dist-barInner{height:100%;border-radius:3px;transition:width .3s;}
+    .dist-pct{font-size:11px;color:#a7afc0;min-width:32px;text-align:right;}
+    .dist-warn{font-size:11px;color:#ffaa50;margin-top:8px;padding:6px 10px;border-radius:8px;background: rgba(255,170,80,.06);border:1px solid rgba(255,170,80,.15);}
+
+    .rules-table{width:100%;border-collapse:collapse;font-size:12px;border:1px solid rgba(255,255,255,.08);border-radius:14px;overflow:hidden;}
+    .rules-table th{background: rgba(17,21,34,.90);color:#a7afc0;text-align:left;padding:10px;border-bottom:1px solid rgba(255,255,255,.10);font-weight:600;position:sticky;top:0;white-space:nowrap;z-index:2;}
+    .rules-table td{padding:10px;border-bottom:1px solid rgba(255,255,255,.06);vertical-align:top;}
+    .rules-table tr:nth-child(2n) td{background: rgba(255,255,255,.02);}
+    .rules-table tr.dirty td{outline: 1px solid rgba(122,162,255,.15);}
+    .rules-table tr.inactive td{opacity:.55;}
+
+    input[type="text"], textarea, select{
+      width:100%;
+      border:1px solid rgba(255,255,255,.12);
+      background: rgba(255,255,255,.04);
+      color:#e8eaf0;
+      border-radius:10px;
+      padding:8px 10px;
+      font-size:12px;
+      outline:none;
+      box-sizing:border-box;
+      transition:border-color .15s;
+    }
+    input[type="text"]:focus, textarea:focus, select:focus{border-color: rgba(122,162,255,.45);}
+    textarea{resize:vertical;min-height:120px;line-height:1.35;}
+    select{cursor:pointer;}
+    .cell-tight{min-width:180px;}
+    .cell-wide{min-width:260px;max-width:400px;}
+    .cell-excl{min-width:180px;max-width:300px;}
+    .status{margin-top:10px;color:#a7afc0;font-size:12px;white-space:pre-wrap;}
+    .dirtyMark{color:#7aa2ff;font-size:11px;margin-left:6px;display:none;}
+
+    /* Group header row */
+    .groupRow td{
+      background: rgba(255,255,255,.03) !important;
+      border-bottom:1px solid rgba(255,255,255,.08);
+      padding:10px;
+    }
+    .groupHead{
+      display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+    }
+    .groupLeft{display:flex;align-items:center;gap:10px;}
+    .groupRight{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+    .groupBtn{
+      border:1px solid rgba(255,255,255,.12);
+      background: rgba(255,255,255,.04);
+      color:#e8eaf0;
+      border-radius:12px;
+      padding:7px 10px;
+      font-size:12px;
+      cursor:pointer;
+      display:flex;align-items:center;gap:8px;
+      transition:background .15s;
+    }
+    .groupBtn:hover{background: rgba(255,255,255,.08);}
+    .groupCount{color:#a7afc0;font-size:12px;}
+    .groupDist{font-size:11px;padding:3px 8px;border-radius:999px;background: rgba(122,162,255,.10);color:#7aa2ff;white-space:nowrap;}
+    .groupDist.warn{background: rgba(255,170,80,.10);color:#ffaa50;}
+
+    /* Keyword chips */
+    .kwWrap{display:flex;flex-direction:column;gap:6px;}
+    .kwChips{display:flex;flex-wrap:wrap;gap:4px;align-items:center;}
+    .chip{
+      padding:3px 8px;border-radius:999px;
+      border:1px solid rgba(255,255,255,.10);
+      background: rgba(255,255,255,.03);
+      color:#d7dbea;font-size:11px;
+      max-width:160px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    }
+    .chip.exclude{
+      border-color: rgba(255,100,100,.25);
+      background: rgba(255,100,100,.06);
+      color:#ffa0a0;
+    }
+    .kwMeta{color:#a7afc0;font-size:11px;}
+
+    /* Toggle */
+    .toggleRow{display:flex;align-items:center;gap:10px;}
+    .switch{position:relative;display:inline-block;width:42px;height:22px;}
+    .switch input{opacity:0;width:0;height:0;}
+    .slider{
+      position:absolute;cursor:pointer;top:0;left:0;right:0;bottom:0;
+      background: rgba(255,255,255,.12);
+      transition:.2s;border-radius:999px;
+      border:1px solid rgba(255,255,255,.10);
+    }
+    .slider:before{
+      position:absolute;content:"";height:16px;width:16px;left:3px;top:2px;
+      background:#e8eaf0;transition:.2s;border-radius:999px;opacity:.9;
+    }
+    input:checked + .slider{
+      background: rgba(122,162,255,.25);
+      border-color: rgba(122,162,255,.35);
+    }
+    input:checked + .slider:before{transform: translateX(20px);}
+    .actLabel{font-size:11px;color:#a7afc0;}
+
+    /* Modal */
+    .modalBack{
+      position:fixed;inset:0;background: rgba(0,0,0,.55);
+      display:none;align-items:center;justify-content:center;z-index:9999;
+      padding:16px;
+    }
+    .modal{
+      width:min(720px, 96vw);
+      background: rgba(17,21,34,.96);
+      border:1px solid rgba(255,255,255,.12);
+      border-radius:16px;
+      box-shadow: 0 18px 60px rgba(0,0,0,.45);
+      overflow:hidden;
+    }
+    .modalHead{
+      display:flex;align-items:center;justify-content:space-between;gap:10px;
+      padding:12px 14px;border-bottom:1px solid rgba(255,255,255,.08);
+    }
+    .modalTitle{font-size:13px;color:#e8eaf0;}
+    .modalBody{padding:14px;display:flex;flex-direction:column;gap:10px;}
+    .modalTools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
+    .modalFoot{
+      padding:12px 14px;border-top:1px solid rgba(255,255,255,.08);
+      display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;
+    }
+    .hint{color:#a7afc0;font-size:11px;}
+    .helperText{color:#a7afc0;font-size:12px;line-height:1.45;max-width:720px;}
+    .mono{font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;}
+    .formGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;}
+    .fieldCard{
+      display:flex;flex-direction:column;gap:8px;
+      padding:12px;border:1px solid rgba(255,255,255,.08);
+      border-radius:14px;background: rgba(255,255,255,.02);
+    }
+    .fieldCard.full{grid-column:1 / -1;}
+    .fieldLabel{font-size:12px;font-weight:600;color:#e8eaf0;display:flex;align-items:center;gap:6px;}
+    .requiredDot{color:#7aa2ff;}
+    .suggestionGroup{display:flex;flex-direction:column;gap:6px;}
+    .suggestionLabel{font-size:11px;color:#a7afc0;}
+    .suggestionChips{display:flex;flex-wrap:wrap;gap:6px;}
+    .suggestionBtn{
+      border-radius:999px;border:1px solid rgba(255,255,255,.10);
+      background: rgba(255,255,255,.04);color:#d7dbea;
+      padding:6px 10px;font-size:11px;cursor:pointer;transition:background .15s,border-color .15s;
+    }
+    .suggestionBtn:hover{background: rgba(255,255,255,.10);border-color: rgba(255,255,255,.18);}
+    .previewCard{
+      display:flex;flex-direction:column;gap:8px;
+      padding:10px 12px;border-radius:12px;
+      border:1px dashed rgba(255,255,255,.10);
+      background: rgba(255,255,255,.02);
+    }
+    .previewTitle{font-size:11px;color:#a7afc0;}
+    .modalStatus{
+      min-height:18px;font-size:12px;color:#a7afc0;
+    }
+    .modalStatus.error{color:#ffa0a0;}
+    .modalStatus.success{color:#7dd3a6;}
+
+    /* Modal tabs */
+    .modalTabs{display:flex;gap:0;border-bottom:1px solid rgba(255,255,255,.08);padding:0 14px;}
+    .modalTab{
+      padding:10px 14px;font-size:12px;color:#a7afc0;cursor:pointer;
+      border-bottom:2px solid transparent;transition:color .15s,border-color .15s;
+      background:none;border-top:none;border-left:none;border-right:none;
+    }
+    .modalTab:hover{color:#e8eaf0;}
+    .modalTab.active{color:#7aa2ff;border-bottom-color:#7aa2ff;}
+    .modalTabContent{display:none;}
+    .modalTabContent.active{display:flex;flex-direction:column;gap:10px;}
+    .excl-hint{
+      font-size:11px;color:#ffaa50;padding:8px 10px;border-radius:8px;
+      background: rgba(255,170,80,.06);border:1px solid rgba(255,170,80,.15);
+      line-height:1.45;
+    }
+  </style>
+
+  <!-- dropdown suggestion lists (still typeable) -->
+  <datalist id="theme-options"></datalist>
+  <datalist id="poi-options"></datalist>
+  <datalist id="add-poi-options"></datalist>
+
+  <div class="rules-header">
+    <div>
+      <h2>Theme Rules</h2>
+      <div class="helperText">Add a complete rule in one step, then use the table below to refine saved themes, topics, and keywords.</div>
+      <div class="rules-meta" id="rules-meta">Loading...</div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button class="btn" onclick="rules_reload()">Reload</button>
+      <button class="btn" onclick="rules_add()">Add rule</button>
+      <button class="btn primary" id="rules-saveBtn" onclick="rules_save()" disabled>Save changes</button>
+    </div>
+  </div>
+
+  <!-- Theme Distribution Panel -->
+  <div class="dist-panel" id="dist-panel" style="display:none;">
+    <div class="dist-header">
+      <h3>Article Distribution by Theme</h3>
+      <button class="dist-toggle" id="dist-toggle" onclick="rules_toggleDist()">Hide</button>
+    </div>
+    <div id="dist-body"></div>
+  </div>
+
+  <!-- Search + filters -->
+  <div class="rules-controls">
+    <input id="rules-q" class="pill grow" type="text"
+           placeholder="Search theme / topic / keyword..."
+           oninput="rules_render()" />
+
+    <select id="rules-filter-theme" class="pill" style="width:200px;" onchange="rules_render()">
+      <option value="__all__">All Themes</option>
+    </select>
+
+    <select id="rules-filter-poi" class="pill" style="width:240px;" onchange="rules_render()">
+      <option value="__all__">All Topics</option>
+    </select>
+
+    <select id="rules-filter-active" class="pill" style="width:150px;" onchange="rules_render()">
+      <option value="__all__">All</option>
+      <option value="active">Active only</option>
+      <option value="inactive">Inactive only</option>
+    </select>
+
+    <button class="btn" onclick="rules_clearFilters()">Clear</button>
+  </div>
+
+  <table class="rules-table">
+    <thead>
+      <tr>
+        <th style="width:180px;">Theme</th>
+        <th style="width:200px;">Topic / Point of Interest</th>
+        <th>Include Keywords</th>
+        <th>Exclude Keywords</th>
+        <th style="width:100px;">Active</th>
+      </tr>
+    </thead>
+    <tbody id="rules-body"></tbody>
+  </table>
+
+  <div class="status" id="rules-status"></div>
+
+  <!-- Guided create modal -->
+  <div id="add-back" class="modalBack" onclick="rules_addBackdrop(event)">
+    <div class="modal" onclick="event.stopPropagation()">
+      <div class="modalHead">
+        <div>
+          <div class="modalTitle">Add Theme Rule</div>
+          <div class="hint">Create a full rule in one step. Theme and include keywords are required.</div>
+        </div>
+        <button class="btn tiny" onclick="rules_addClose()">Close</button>
+      </div>
+      <div class="modalBody">
+        <div class="formGrid">
+          <div class="fieldCard">
+            <label class="fieldLabel" for="add-theme">Theme <span class="requiredDot">*</span></label>
+            <input id="add-theme" type="text" list="theme-options"
+                   placeholder="e.g. Workforce"
+                   oninput="rules_addThemeChanged()" />
+            <div class="hint">Pick an existing theme or type a new one.</div>
+            <div class="suggestionGroup">
+              <div class="suggestionLabel">Existing themes</div>
+              <div class="suggestionChips" id="add-theme-suggestions"></div>
+            </div>
+          </div>
+
+          <div class="fieldCard">
+            <label class="fieldLabel" for="add-poi">Topic / Point of Interest</label>
+            <input id="add-poi" type="text" list="add-poi-options"
+                   placeholder="e.g. Jobs / Employment"
+                   oninput="rules_addRefreshCreateState()" />
+            <div class="hint" id="add-poi-hint">Optional. Suggestions update when you choose a theme.</div>
+            <div class="suggestionGroup" id="add-poi-primary-wrap">
+              <div class="suggestionLabel" id="add-poi-primary-label">Suggested topics for this theme</div>
+              <div class="suggestionChips" id="add-poi-primary"></div>
+            </div>
+            <div class="suggestionGroup" id="add-poi-secondary-wrap">
+              <div class="suggestionLabel" id="add-poi-secondary-label">Other saved topics</div>
+              <div class="suggestionChips" id="add-poi-secondary"></div>
+            </div>
+          </div>
+
+          <div class="fieldCard full">
+            <label class="fieldLabel" for="add-keywords">Include Keywords <span class="requiredDot">*</span></label>
+            <div class="hint">Separate by commas or new lines. Matching uses word boundaries; use * for wildcards such as <span class="mono">upskill*</span>.</div>
+            <div class="modalTools">
+              <button class="btn tiny" onclick="rules_addKwDedup('include')">Deduplicate</button>
+              <button class="btn tiny" onclick="rules_addKwSort('include')">Sort A-Z</button>
+              <button class="btn tiny" onclick="rules_addKwClean('include')">Trim blanks</button>
+            </div>
+            <textarea id="add-keywords" class="mono"
+                      placeholder="e.g. wage floor, minimum wage, low-wage workers"
+                      oninput="rules_addUpdateKeywords('include')"></textarea>
+            <div class="previewCard">
+              <div class="previewTitle" id="add-kw-count">0 keyword(s)</div>
+              <div class="kwChips" id="add-kw-preview"><span class="kwMeta">Add at least one include keyword.</span></div>
+            </div>
+          </div>
+
+          <div class="fieldCard full">
+            <label class="fieldLabel" for="add-excludeKeywords">Exclude Keywords</label>
+            <div class="hint">Optional. Use exclusions to avoid false positives, for example <span class="mono">sports</span> or <span class="mono">gaming</span>.</div>
+            <div class="modalTools">
+              <button class="btn tiny" onclick="rules_addKwDedup('exclude')">Deduplicate</button>
+              <button class="btn tiny" onclick="rules_addKwSort('exclude')">Sort A-Z</button>
+              <button class="btn tiny" onclick="rules_addKwClean('exclude')">Trim blanks</button>
+            </div>
+            <textarea id="add-excludeKeywords" class="mono"
+                      placeholder="e.g. sports, gaming, entertainment"
+                      oninput="rules_addUpdateKeywords('exclude')"></textarea>
+            <div class="previewCard">
+              <div class="previewTitle" id="add-exkw-count">0 exclusion(s)</div>
+              <div class="kwChips" id="add-exkw-preview"><span class="kwMeta" style="opacity:.6">No exclusions yet.</span></div>
+            </div>
+          </div>
+
+          <div class="fieldCard full">
+            <label class="fieldLabel" for="add-active">Active</label>
+            <div class="toggleRow">
+              <label class="switch">
+                <input id="add-active" type="checkbox" checked onchange="rules_addRefreshCreateState()" />
+                <span class="slider"></span>
+              </label>
+              <div class="actLabel" id="add-active-label">Active</div>
+            </div>
+            <div class="hint">New rules are active by default so they are used on the next ingestion run.</div>
+          </div>
+        </div>
+      </div>
+      <div class="modalFoot">
+        <div class="modalStatus" id="add-status"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn" onclick="rules_addClose()">Cancel</button>
+          <button class="btn primary" id="add-createBtn" onclick="rules_addCreate()" disabled>Create rule</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Keyword editor modal (with tabs for include / exclude) -->
+  <div id="kw-back" class="modalBack" onclick="rules_kwBackdrop(event)">
+    <div class="modal" onclick="event.stopPropagation()">
+      <div class="modalHead">
+        <div class="modalTitle" id="kw-title">Edit Rule Keywords</div>
+        <button class="btn tiny" onclick="rules_kwClose()">Close</button>
+      </div>
+      <div class="modalTabs">
+        <button class="modalTab active" id="kw-tab-include" onclick="rules_kwSwitchTab('include')">Include Keywords</button>
+        <button class="modalTab" id="kw-tab-exclude" onclick="rules_kwSwitchTab('exclude')">Exclude Keywords</button>
+      </div>
+      <div class="modalBody">
+        <!-- Include tab -->
+        <div class="modalTabContent active" id="kw-tabcontent-include">
+          <div class="hint">
+            Separate by commas or new lines. Matching uses word boundaries; use * for wildcards (e.g. upskill*).
+            <span id="kw-count" style="margin-left:8px;"></span>
+          </div>
+          <div class="modalTools">
+            <button class="btn tiny" onclick="rules_kwDedup('include')">Deduplicate</button>
+            <button class="btn tiny" onclick="rules_kwSort('include')">Sort A-Z</button>
+            <button class="btn tiny" onclick="rules_kwClean('include')">Trim blanks</button>
+            <button class="btn tiny" onclick="rules_kwNewlinesToCommas('include')">Newlines to commas</button>
+          </div>
+          <textarea id="kw-text" class="mono" placeholder="e.g. wage floor, minimum wage, low-wage workers"></textarea>
+        </div>
+        <!-- Exclude tab -->
+        <div class="modalTabContent" id="kw-tabcontent-exclude">
+          <div class="excl-hint">
+            Exclude keywords prevent this rule from matching articles that contain these terms.
+            Use this to reduce false positives - e.g. add "sports" to exclude sports training articles from a workforce training rule.
+          </div>
+          <div class="hint">
+            Separate by commas or new lines. Same wildcard syntax as include keywords.
+            <span id="kw-excl-count" style="margin-left:8px;"></span>
+          </div>
+          <div class="modalTools">
+            <button class="btn tiny" onclick="rules_kwDedup('exclude')">Deduplicate</button>
+            <button class="btn tiny" onclick="rules_kwSort('exclude')">Sort A-Z</button>
+            <button class="btn tiny" onclick="rules_kwClean('exclude')">Trim blanks</button>
+            <button class="btn tiny" onclick="rules_kwNewlinesToCommas('exclude')">Newlines to commas</button>
+          </div>
+          <textarea id="kw-excl-text" class="mono" placeholder="e.g. sports, gaming, entertainment"></textarea>
+        </div>
+        <div class="hint">Changes are staged. Click "Save changes" on the main page to commit to the sheet.</div>
+      </div>
+      <div class="modalFoot">
+        <div class="hint" id="kw-rowhint"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn" onclick="rules_kwClose()">Cancel</button>
+          <button class="btn primary" onclick="rules_kwApply()">Apply</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  window.__init_rules = function(){
+    rules_loadDropdowns(() => {
+      rules_reload();
+      rules_loadDistribution();
+    });
+  };
+
+  const E = (id) => document.getElementById(id);
+  const setStatus = (msg) => E("rules-status").textContent = msg || "";
+
+  let RULES = [];
+  let RULES_MAP = new Map();  // rowIndex -> row
+  let DIRTY = new Set();      // rowIndex
+
+  let LAST_TOTAL = 0;
+  let LAST_SHEET = "";
+  let THEME_ORDER = [];
+  let DROPDOWN_THEMES = [];
+  let DROPDOWN_POIS = [];
+  let THEME_POIS = {};
+  let DIST_DATA = [];  // theme distribution from Raw Articles
+  let DIST_MAP = {};   // theme -> {count, pct}
+  let ADD_SAVING = false;
+
+  // Distribution panel collapse
+  const DIST_VIS_KEY = "fs_themeRules_distVisible_v1";
+  let DIST_VISIBLE = true;
+  try { DIST_VISIBLE = localStorage.getItem(DIST_VIS_KEY) !== "false"; } catch(e){}
+
+  // Collapsed themes persisted
+  const COLLAPSE_KEY = "fs_themeRules_collapsed_v1";
+  let COLLAPSED = new Set();
+  try {
+    COLLAPSED = new Set(JSON.parse(localStorage.getItem(COLLAPSE_KEY) || "[]"));
+  } catch (e) {}
+
+  function saveCollapsed(){
+    try { localStorage.setItem(COLLAPSE_KEY, JSON.stringify(Array.from(COLLAPSED))); } catch(e){}
+  }
+
+  // ========== Distribution Panel ==========
+
+  const DIST_COLORS = [
+    "#7aa2ff","#a78bfa","#f472b6","#fb923c","#34d399",
+    "#fbbf24","#60a5fa","#c084fc","#f87171","#2dd4bf",
+    "#a3e635","#e879f9"
+  ];
+
+  function rules_loadDistribution(){
+    google.script.run
+      .withSuccessHandler(res => {
+        if (!res || !res.ok) return;
+        DIST_DATA = res.distribution || [];
+        DIST_MAP = {};
+        DIST_DATA.forEach(d => { DIST_MAP[d.theme] = d; });
+        renderDistribution(res.total || 0);
+      })
+      .withFailureHandler(() => {})
+      .ui_getThemeDistribution();
+  }
+
+  function renderDistribution(total){
+    const panel = E("dist-panel");
+    if (!DIST_DATA.length) { panel.style.display = "none"; return; }
+    panel.style.display = "";
+
+    const body = E("dist-body");
+    const toggle = E("dist-toggle");
+
+    if (!DIST_VISIBLE) {
+      body.style.display = "none";
+      toggle.textContent = "Show";
+      return;
+    }
+    body.style.display = "";
+    toggle.textContent = "Hide";
+
+    const maxPct = DIST_DATA.length ? DIST_DATA[0].pct : 0;
+    const dominant = DIST_DATA.filter(d => d.pct >= 40);
+
+    let html = '<div class="dist-grid">';
+    DIST_DATA.forEach((d, i) => {
+      const color = DIST_COLORS[i % DIST_COLORS.length];
+      const isDom = d.pct >= 40;
+      html += `
+        <div class="dist-item${isDom ? ' dominant' : ''}">
+          <div class="dist-theme" title="${esc(d.theme)}">${esc(d.theme)}</div>
+          <div class="dist-stats">
+            <div class="dist-count">${d.count}</div>
+            <div class="dist-barOuter">
+              <div class="dist-barInner" style="width:${Math.max(d.pct, 2)}%;background:${color};"></div>
+            </div>
+            <div class="dist-pct">${d.pct}%</div>
+          </div>
+        </div>
+      `;
+    });
+    html += '</div>';
+
+    if (dominant.length) {
+      const names = dominant.map(d => d.theme).join(", ");
+      html += `<div class="dist-warn">
+        <strong>${esc(names)}</strong> accounts for ${dominant.map(d => d.pct + "%").join(", ")} of all articles.
+        Consider adding exclude keywords to this theme's rules to reduce over-matching, or add more specific keywords to other themes.
+      </div>`;
+    }
+
+    html += `<div class="hint" style="margin-top:6px;">${total} total articles in Raw Articles sheet</div>`;
+    body.innerHTML = html;
+  }
+
+  function rules_toggleDist(){
+    DIST_VISIBLE = !DIST_VISIBLE;
+    try { localStorage.setItem(DIST_VIS_KEY, DIST_VISIBLE ? "true" : "false"); } catch(e){}
+    renderDistribution(DIST_DATA.reduce((s,d) => s + d.count, 0));
+  }
+
+  // ========== Dropdowns ==========
+
+  function rules_loadDropdowns(cb){
+    google.script.run
+      .withSuccessHandler(res => {
+        if (!res || !res.ok) { setStatus("Dropdowns failed: " + (res?.message || "Unknown")); cb && cb(); return; }
+
+        DROPDOWN_THEMES = Array.isArray(res.themes) ? res.themes.slice() : [];
+        DROPDOWN_POIS = Array.isArray(res.pois) ? res.pois.slice() : [];
+        THEME_POIS = res.themePois || {};
+
+        // datalists (typeable suggestions)
+        const themeDL = E("theme-options");
+        const poiDL = E("poi-options");
+        themeDL.innerHTML = DROPDOWN_THEMES.map(v => `<option value="${esc(v)}"></option>`).join("");
+        poiDL.innerHTML   = DROPDOWN_POIS.map(v => `<option value="${esc(v)}"></option>`).join("");
+        rules_addRefreshSuggestions();
+
+        // filter selects
+        const themeSel = E("rules-filter-theme");
+        const poiSel = E("rules-filter-poi");
+
+        const themeVal = themeSel.value;
+        const poiVal = poiSel.value;
+
+        themeSel.innerHTML = `<option value="__all__">All Themes</option>` +
+          DROPDOWN_THEMES.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join("");
+
+        poiSel.innerHTML = `<option value="__all__">All Topics</option>` +
+          DROPDOWN_POIS.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join("");
+
+        // restore selection if still exists
+        if ([...themeSel.options].some(o => o.value === themeVal)) themeSel.value = themeVal;
+        if ([...poiSel.options].some(o => o.value === poiVal)) poiSel.value = poiVal;
+
+        cb && cb();
+      })
+      .withFailureHandler(err => { setStatus("Dropdown error: " + (err?.message || JSON.stringify(err))); cb && cb(); })
+      .ui_getThemeRuleDropdowns();
+  }
+
+  // ========== Core data + render ==========
+
+  function rules_reload(){
+    setStatus("Loading...");
+    E("rules-saveBtn").disabled = true;
+
+    google.script.run
+      .withSuccessHandler(res => {
+        if (!res || !res.ok) {
+          setStatus("Failed: " + (res?.message || "Unknown error"));
+          E("rules-meta").textContent = "Error";
+          return;
+        }
+
+        RULES = res.rows || [];
+        RULES_MAP = new Map();
+        THEME_ORDER = [];
+        const seenThemes = new Set();
+
+        RULES.forEach(r => {
+          RULES_MAP.set(r.rowIndex, r);
+          const t = (r.theme || "").trim() || "Unassigned";
+          if (!seenThemes.has(t)) { seenThemes.add(t); THEME_ORDER.push(t); }
+        });
+
+        DIRTY = new Set();
+        LAST_TOTAL = res.totalRows || RULES.length;
+        LAST_SHEET = res.sheet || "";
+
+        rules_addRefreshSuggestions();
+        rules_render();
+        setStatus("");
+      })
+      .withFailureHandler(err => {
+        setStatus("Error: " + (err?.message || JSON.stringify(err)));
+        E("rules-meta").textContent = "Error";
+      })
+      .ui_getThemeRules();
+  }
+
+  function rules_clearFilters(){
+    E("rules-q").value = "";
+    E("rules-filter-theme").value = "__all__";
+    E("rules-filter-poi").value = "__all__";
+    E("rules-filter-active").value = "__all__";
+    rules_render();
+  }
+
+  function rules_render(){
+    const tbody = E("rules-body");
+
+    const q = (E("rules-q").value || "").trim().toLowerCase();
+    const themeF = E("rules-filter-theme").value;
+    const poiF = E("rules-filter-poi").value;
+    const actF = E("rules-filter-active").value;
+
+    // Filter rows
+    const filtered = RULES.filter(r => {
+      const theme = (r.theme || "").trim();
+      const poi = (r.poi || "").trim();
+      const keywords = (r.keywords || "").trim();
+      const excludeKw = (r.excludeKeywords || "").trim();
+      const active = !!r.active;
+
+      if (themeF !== "__all__" && theme !== themeF) return false;
+      if (poiF !== "__all__" && poi !== poiF) return false;
+      if (actF === "active" && !active) return false;
+      if (actF === "inactive" && active) return false;
+
+      if (!q) return true;
+      const hay = `${theme} ${poi} ${keywords} ${excludeKw}`.toLowerCase();
+      return hay.includes(q);
+    });
+
+    // Group by theme (preserve order)
+    const groups = new Map(); // themeName -> rows
+    filtered.forEach(r => {
+      const t = (r.theme || "").trim() || "Unassigned";
+      if (!groups.has(t)) groups.set(t, []);
+      groups.get(t).push(r);
+    });
+
+    const orderedThemes = THEME_ORDER.filter(t => groups.has(t));
+    // also include any themes that appeared after edits/adds but not in order list
+    Array.from(groups.keys()).forEach(t => { if (!orderedThemes.includes(t)) orderedThemes.push(t); });
+
+    // meta
+    E("rules-meta").textContent =
+      `${LAST_TOTAL || RULES.length} rules loaded \u2022 ${filtered.length} shown \u2022 Sheet: ${LAST_SHEET || "ThemeRules"}`;
+
+    // Render
+    let html = "";
+    orderedThemes.forEach(themeName => {
+      const rows = groups.get(themeName) || [];
+      const collapsed = COLLAPSED.has(themeName);
+
+      const activeCount = rows.reduce((n, r) => n + (r.active ? 1 : 0), 0);
+      const caret = collapsed ? "\u25B6" : "\u25BC";
+
+      // distribution badge
+      const dist = DIST_MAP[themeName];
+      let distBadge = "";
+      if (dist) {
+        const isWarn = dist.pct >= 40;
+        distBadge = `<span class="groupDist${isWarn ? ' warn' : ''}">${dist.count} articles \u2022 ${dist.pct}%</span>`;
+      }
+      const addBtn = themeName === "Unassigned"
+        ? `<button class="btn tiny" onclick="rules_add()">Add rule</button>`
+        : `<button class="btn tiny" onclick="rules_add('${encodeURIComponent(themeName)}')">Add rule to this theme</button>`;
+
+      html += `
+        <tr class="groupRow">
+          <td colspan="5">
+            <div class="groupHead">
+              <div class="groupLeft">
+                <button class="groupBtn" onclick="rules_toggleTheme('${encodeURIComponent(themeName)}')">
+                  <span style="width:14px;display:inline-block;">${caret}</span>
+                  <span>${esc(themeName)}</span>
+                </button>
+                <span class="groupCount">${rows.length} rule(s) \u2022 ${activeCount} active</span>
+                ${distBadge}
+              </div>
+              <div class="groupRight">
+                ${addBtn}
+              </div>
+            </div>
+          </td>
+        </tr>
+      `;
+
+      if (!collapsed) {
+        html += rows.map(r => rowHtml(r)).join("");
+      }
+    });
+
+    tbody.innerHTML = html;
+
+    // Wire listeners for rendered rows
+    filtered.forEach(r => attachRowListeners(r.rowIndex));
+    // Restore dirty visuals
+    DIRTY.forEach(ri => {
+      E(`dirty-${ri}`)?.style && (E(`dirty-${ri}`).style.display = "inline");
+      E(`row-${ri}`)?.classList.add("dirty");
+    });
+  }
+
+  function rules_toggleTheme(encodedTheme){
+    const theme = decodeURIComponent(encodedTheme);
+    if (COLLAPSED.has(theme)) COLLAPSED.delete(theme);
+    else COLLAPSED.add(theme);
+    saveCollapsed();
+    rules_render();
+  }
+
+  function attachRowListeners(ri){
+    const theme = E(`r-theme-${ri}`);
+    const poi = E(`r-poi-${ri}`);
+    const active = E(`r-act-${ri}`);
+
+    if (!theme || theme.__wired) return; // prevent double wiring
+    theme.__wired = true;
+
+    const onChange = () => {
+      syncRowFromDom(ri);
+      markDirty(ri);
+    };
+
+    theme.addEventListener("input", onChange);
+    poi.addEventListener("input", onChange);
+    active.addEventListener("change", () => {
+      syncRowFromDom(ri);
+      // update UI label + inactive styling immediately
+      const r = RULES_MAP.get(ri);
+      E(`actlbl-${ri}`).textContent = r?.active ? "Active" : "Inactive";
+      const tr = E(`row-${ri}`);
+      if (tr) {
+        if (r?.active) tr.classList.remove("inactive");
+        else tr.classList.add("inactive");
+      }
+      markDirty(ri);
+    });
+  }
+
+  function syncRowFromDom(ri){
+    const r = RULES_MAP.get(ri);
+    if (!r) return;
+    const t = E(`r-theme-${ri}`); if (t) r.theme = t.value;
+    const p = E(`r-poi-${ri}`);   if (p) r.poi = p.value;
+    const a = E(`r-act-${ri}`);   if (a) r.active = !!a.checked;
+  }
+
+  function rowHtml(r){
+    const ri = r.rowIndex;
+    const themeTxt = (r.theme || "");
+    const poiTxt = (r.poi || "");
+    const kw = (r.keywords || "");
+    const exkw = (r.excludeKeywords || "");
+    const chips = keywordChipsHtml(kw, false);
+    const exChips = keywordChipsHtml(exkw, true);
+    const count = keywordList(kw).length;
+    const exCount = keywordList(exkw).length;
+
+    const isDirty = DIRTY.has(ri);
+    const dirtyStyle = isDirty ? 'style="display:inline"' : "";
+    const rowClass = [
+      (!r.active ? "inactive" : ""),
+      (isDirty ? "dirty" : "")
+    ].join(" ").trim();
+
+    return `
+      <tr id="row-${ri}" data-rowindex="${ri}" class="${rowClass}">
+        <td class="cell-tight">
+          <input id="r-theme-${ri}" type="text" list="theme-options"
+                 value="${esc(themeTxt)}" placeholder="e.g. Workforce" />
+          <span class="dirtyMark" id="dirty-${ri}" ${dirtyStyle}>\u2022 edited</span>
+        </td>
+        <td class="cell-tight">
+          <input id="r-poi-${ri}" type="text" list="poi-options"
+                 value="${esc(poiTxt)}" placeholder="e.g. Jobs / Employment" />
+        </td>
+        <td class="cell-wide">
+          <div class="kwWrap">
+            <div class="kwChips" id="kwchips-${ri}">
+              ${chips}
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <button class="btn tiny" onclick="rules_kwOpen(${ri},'include')">Edit keywords</button>
+              <div class="kwMeta" id="kwmeta-${ri}">${count} keyword(s)</div>
+            </div>
+          </div>
+        </td>
+        <td class="cell-excl">
+          <div class="kwWrap">
+            <div class="kwChips" id="exkwchips-${ri}">
+              ${exChips}
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <button class="btn tiny danger" onclick="rules_kwOpen(${ri},'exclude')">Edit exclusions</button>
+              <div class="kwMeta" id="exkwmeta-${ri}">${exCount ? exCount + ' exclusion(s)' : 'None'}</div>
+            </div>
+          </div>
+        </td>
+        <td>
+          <div class="toggleRow">
+            <label class="switch">
+              <input id="r-act-${ri}" type="checkbox" ${r.active ? "checked" : ""} />
+              <span class="slider"></span>
+            </label>
+            <div class="actLabel" id="actlbl-${ri}">${r.active ? "Active" : "Inactive"}</div>
+          </div>
+        </td>
+      </tr>
+    `;
+  }
+
+  function markDirty(rowIndex){
+    if (!DIRTY.has(rowIndex)) DIRTY.add(rowIndex);
+    E("rules-saveBtn").disabled = DIRTY.size === 0;
+
+    const dm = E(`dirty-${rowIndex}`);
+    if (dm) dm.style.display = "inline";
+    const tr = E(`row-${rowIndex}`);
+    if (tr) tr.classList.add("dirty");
+  }
+
+  function rules_collectEdits(){
+    const edits = [];
+    DIRTY.forEach(ri => {
+      const r = RULES_MAP.get(ri);
+      if (!r) return;
+      edits.push({
+        rowIndex: ri,
+        theme: r.theme || "",
+        poi: r.poi || "",
+        keywords: r.keywords || "",
+        active: !!r.active,
+        excludeKeywords: r.excludeKeywords || ""
+      });
+    });
+    return edits;
+  }
+
+  function rules_save(){
+    const edits = rules_collectEdits();
+    if (!edits.length) return;
+
+    setStatus("Saving...");
+    E("rules-saveBtn").disabled = true;
+
+    google.script.run
+      .withSuccessHandler(res => {
+        if (!res || !res.ok) {
+          setStatus("Failed: " + (res?.message || "Unknown error"));
+          E("rules-saveBtn").disabled = false;
+          return;
+        }
+        setStatus(`Saved ${res.saved} row(s). Reloading...`);
+        rules_loadDropdowns(() => {
+          rules_reload();
+          rules_loadDistribution();
+        });
+      })
+      .withFailureHandler(err => {
+        setStatus("Error: " + (err?.message || JSON.stringify(err)));
+        E("rules-saveBtn").disabled = false;
+      })
+      .ui_saveThemeRules({ edits });
+  }
+
+  function uniqueStrings(values){
+    const out = [];
+    const seen = new Set();
+    (values || []).forEach(v => {
+      const text = String(v || "").trim();
+      const key = text.toLowerCase();
+      if (!text || seen.has(key)) return;
+      seen.add(key);
+      out.push(text);
+    });
+    return out;
+  }
+
+  function getKnownThemes(){
+    return uniqueStrings([].concat(THEME_ORDER || [], DROPDOWN_THEMES || []))
+      .filter(v => v !== "Unassigned");
+  }
+
+  function findExistingTheme(theme){
+    const target = String(theme || "").trim().toLowerCase();
+    if (!target) return "";
+    const themes = getKnownThemes().concat(Object.keys(THEME_POIS || {}));
+    return themes.find(v => String(v || "").trim().toLowerCase() === target) || "";
+  }
+
+  function getThemePois(theme){
+    const canonical = findExistingTheme(theme);
+    if (!canonical) return [];
+    return uniqueStrings(THEME_POIS[canonical] || []);
+  }
+
+  function suggestionButtonsHtml(values, clickFn){
+    return uniqueStrings(values).map(v =>
+      `<button type="button" class="suggestionBtn" onclick="${clickFn}('${encodeURIComponent(v)}')">${esc(v)}</button>`
+    ).join("");
+  }
+
+  function setAddStatus(msg, kind){
+    const el = E("add-status");
+    if (!el) return;
+    el.textContent = msg || "";
+    el.classList.remove("error", "success");
+    if (kind) el.classList.add(kind);
+  }
+
+  function rules_add(encodedTheme){
+    const prefillTheme = encodedTheme ? decodeURIComponent(encodedTheme) : "";
+    rules_addReset(prefillTheme === "Unassigned" ? "" : prefillTheme);
+    E("add-back").style.display = "flex";
+    setTimeout(() => {
+      const focusEl = prefillTheme ? E("add-poi") : E("add-theme");
+      if (focusEl) focusEl.focus();
+    }, 0);
+  }
+
+  function rules_addBackdrop(ev){
+    rules_addClose();
+  }
+
+  function rules_addClose(){
+    E("add-back").style.display = "none";
+    ADD_SAVING = false;
+    setAddStatus("");
+    rules_addRefreshCreateState();
+  }
+
+  function rules_addReset(prefillTheme){
+    E("add-theme").value = prefillTheme || "";
+    E("add-poi").value = "";
+    E("add-keywords").value = "";
+    E("add-excludeKeywords").value = "";
+    E("add-active").checked = true;
+    E("add-active-label").textContent = "Active";
+    ADD_SAVING = false;
+    setAddStatus("");
+    rules_addRefreshSuggestions();
+    rules_addUpdateKeywords("include");
+    rules_addUpdateKeywords("exclude");
+    rules_addRefreshCreateState();
+  }
+
+  function rules_addThemeChanged(){
+    rules_addRefreshSuggestions();
+    rules_addRefreshCreateState();
+  }
+
+  function rules_addUseTheme(encodedTheme){
+    E("add-theme").value = decodeURIComponent(encodedTheme);
+    rules_addThemeChanged();
+    E("add-poi").focus();
+  }
+
+  function rules_addUsePoi(encodedPoi){
+    E("add-poi").value = decodeURIComponent(encodedPoi);
+    rules_addRefreshCreateState();
+    E("add-poi").focus();
+  }
+
+  function rules_addRefreshSuggestions(){
+    rules_addRefreshThemeSuggestions();
+    rules_addRefreshPoiSuggestions();
+  }
+
+  function rules_addRefreshThemeSuggestions(){
+    const themes = getKnownThemes();
+    E("add-theme-suggestions").innerHTML = themes.length
+      ? suggestionButtonsHtml(themes, "rules_addUseTheme")
+      : `<span class="kwMeta">No saved themes yet. Type a new one.</span>`;
+  }
+
+  function rules_addRefreshPoiSuggestions(){
+    const themeRaw = String(E("add-theme").value || "").trim();
+    const themeMatch = findExistingTheme(themeRaw);
+    const primaryPois = themeRaw ? getThemePois(themeRaw) : uniqueStrings(DROPDOWN_POIS);
+    const secondaryPois = themeRaw
+      ? uniqueStrings((DROPDOWN_POIS || []).filter(p => !primaryPois.some(x => x.toLowerCase() === String(p || "").trim().toLowerCase())))
+      : [];
+
+    const primaryWrap = E("add-poi-primary-wrap");
+    const secondaryWrap = E("add-poi-secondary-wrap");
+    const primaryLabel = E("add-poi-primary-label");
+    const secondaryLabel = E("add-poi-secondary-label");
+    const hint = E("add-poi-hint");
+
+    E("add-poi-options").innerHTML = uniqueStrings(primaryPois.concat(secondaryPois))
+      .map(v => `<option value="${esc(v)}"></option>`)
+      .join("");
+
+    if (themeRaw) {
+      primaryWrap.style.display = "";
+      primaryLabel.textContent = themeMatch
+        ? `Used under ${themeMatch}`
+        : `Saved topics under ${themeRaw}`;
+      E("add-poi-primary").innerHTML = primaryPois.length
+        ? suggestionButtonsHtml(primaryPois, "rules_addUsePoi")
+        : `<span class="kwMeta">No saved topics under this theme yet.</span>`;
+      hint.textContent = primaryPois.length
+        ? `Optional. Suggestions are pulled from rules already saved under ${themeMatch || themeRaw}.`
+        : `Optional. No saved topics under ${themeRaw} yet, so you can type a new one.`;
+
+      if (secondaryPois.length) {
+        secondaryWrap.style.display = "";
+        secondaryLabel.textContent = "Other saved topics";
+        E("add-poi-secondary").innerHTML = suggestionButtonsHtml(secondaryPois, "rules_addUsePoi");
+      } else {
+        secondaryWrap.style.display = "none";
+        E("add-poi-secondary").innerHTML = "";
+      }
+      return;
+    }
+
+    primaryWrap.style.display = DROPDOWN_POIS.length ? "" : "none";
+    primaryLabel.textContent = "Saved topics";
+    E("add-poi-primary").innerHTML = DROPDOWN_POIS.length
+      ? suggestionButtonsHtml(DROPDOWN_POIS, "rules_addUsePoi")
+      : `<span class="kwMeta">No saved topics yet. Add one when you need it.</span>`;
+    secondaryWrap.style.display = "none";
+    E("add-poi-secondary").innerHTML = "";
+    hint.textContent = "Optional. Suggestions update when you choose a theme.";
+  }
+
+  function getAddKwTextarea(tab){
+    return tab === "exclude" ? E("add-excludeKeywords") : E("add-keywords");
+  }
+
+  function rules_addUpdateKeywords(tab){
+    const isExclude = tab === "exclude";
+    const value = getAddKwTextarea(tab).value || "";
+    const list = keywordList(value);
+    const countEl = E(isExclude ? "add-exkw-count" : "add-kw-count");
+    const previewEl = E(isExclude ? "add-exkw-preview" : "add-kw-preview");
+    countEl.textContent = isExclude ? `${list.length} exclusion(s)` : `${list.length} keyword(s)`;
+    previewEl.innerHTML = list.length
+      ? keywordChipsHtml(value, isExclude, 12)
+      : (isExclude
+          ? `<span class="kwMeta" style="opacity:.6">No exclusions yet.</span>`
+          : `<span class="kwMeta">Add at least one include keyword.</span>`);
+    rules_addRefreshCreateState();
+  }
+
+  function rules_addKwDedup(tab){
+    const el = getAddKwTextarea(tab);
+    const seen = new Set();
+    const out = [];
+    keywordList(el.value).forEach(k => {
+      const key = k.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push(k);
+    });
+    el.value = out.join(", ");
+    rules_addUpdateKeywords(tab);
+  }
+
+  function rules_addKwSort(tab){
+    const el = getAddKwTextarea(tab);
+    el.value = keywordList(el.value).sort((a, b) => a.localeCompare(b)).join(", ");
+    rules_addUpdateKeywords(tab);
+  }
+
+  function rules_addKwClean(tab){
+    const el = getAddKwTextarea(tab);
+    el.value = keywordList(el.value).join(", ");
+    rules_addUpdateKeywords(tab);
+  }
+
+  function normalizeKeywordText(value){
+    return keywordList(value).join(", ");
+  }
+
+  function rules_addCanCreate(){
+    return !!String(E("add-theme").value || "").trim() &&
+      keywordList(E("add-keywords").value || "").length > 0;
+  }
+
+  function rules_addRefreshCreateState(){
+    const active = !!E("add-active").checked;
+    E("add-active-label").textContent = active ? "Active" : "Inactive";
+    E("add-createBtn").disabled = ADD_SAVING || !rules_addCanCreate();
+  }
+
+  function rules_addCreate(){
+    const theme = String(E("add-theme").value || "").trim();
+    const poi = String(E("add-poi").value || "").trim();
+    const keywords = normalizeKeywordText(E("add-keywords").value || "");
+    const excludeKeywords = normalizeKeywordText(E("add-excludeKeywords").value || "");
+    const active = !!E("add-active").checked;
+
+    if (!theme || !keywordList(keywords).length) {
+      setAddStatus("Theme and at least one include keyword are required.", "error");
+      rules_addRefreshCreateState();
+      return;
+    }
+
+    ADD_SAVING = true;
+    rules_addRefreshCreateState();
+    setAddStatus("Creating rule...");
+
+    google.script.run
+      .withSuccessHandler(res => {
+        ADD_SAVING = false;
+        if (!res || !res.ok) {
+          setAddStatus("Failed: " + (res?.message || "Unknown error"), "error");
+          rules_addRefreshCreateState();
+          return;
+        }
+
+        const createdTheme = String((res.row && res.row.theme) || theme || "").trim();
+        if (createdTheme) {
+          COLLAPSED.delete(createdTheme);
+          saveCollapsed();
+        }
+
+        rules_addClose();
+        setStatus(`Rule added for ${createdTheme || "new theme"}. Reloading...`);
+        rules_loadDropdowns(() => {
+          rules_reload();
+          rules_loadDistribution();
+        });
+      })
+      .withFailureHandler(err => {
+        ADD_SAVING = false;
+        setAddStatus("Error: " + (err?.message || JSON.stringify(err)), "error");
+        rules_addRefreshCreateState();
+      })
+      .ui_createThemeRule({ theme, poi, keywords, excludeKeywords, active });
+  }
+
+  // ========== Keyword helpers + modal ==========
+  let KW_RI = null;
+  let KW_ACTIVE_TAB = "include";
+
+  function rules_kwOpen(ri, tab){
+    KW_RI = ri;
+    KW_ACTIVE_TAB = tab || "include";
+    const r = RULES_MAP.get(ri);
+    const theme = (r?.theme || "").trim() || "Unassigned";
+    const poi = (r?.poi || "").trim() || "(no topic)";
+
+    E("kw-title").textContent = "Edit Rule Keywords";
+    E("kw-rowhint").textContent = `Row ${ri} \u2022 ${theme} \u2192 ${poi}`;
+    E("kw-text").value = r?.keywords || "";
+    E("kw-excl-text").value = r?.excludeKeywords || "";
+    rules_kwUpdateCount("include");
+    rules_kwUpdateCount("exclude");
+    rules_kwSwitchTab(KW_ACTIVE_TAB);
+    E("kw-back").style.display = "flex";
+
+    // live count update
+    setTimeout(() => {
+      if (!E("kw-text").__wired) {
+        E("kw-text").addEventListener("input", () => rules_kwUpdateCount("include"));
+        E("kw-text").__wired = true;
+      }
+      if (!E("kw-excl-text").__wired) {
+        E("kw-excl-text").addEventListener("input", () => rules_kwUpdateCount("exclude"));
+        E("kw-excl-text").__wired = true;
+      }
+    }, 0);
+  }
+
+  function rules_kwSwitchTab(tab){
+    KW_ACTIVE_TAB = tab;
+    E("kw-tab-include").classList.toggle("active", tab === "include");
+    E("kw-tab-exclude").classList.toggle("active", tab === "exclude");
+    E("kw-tabcontent-include").classList.toggle("active", tab === "include");
+    E("kw-tabcontent-exclude").classList.toggle("active", tab === "exclude");
+  }
+
+  function rules_kwBackdrop(ev){
+    rules_kwClose();
+  }
+
+  function rules_kwClose(){
+    E("kw-back").style.display = "none";
+    KW_RI = null;
+  }
+
+  function rules_kwApply(){
+    if (KW_RI == null) return;
+    const r = RULES_MAP.get(KW_RI);
+    if (!r) return;
+
+    r.keywords = E("kw-text").value || "";
+    r.excludeKeywords = E("kw-excl-text").value || "";
+    markDirty(KW_RI);
+
+    // update chips in-place if row is visible
+    const chipsEl = E(`kwchips-${KW_RI}`);
+    const metaEl = E(`kwmeta-${KW_RI}`);
+    if (chipsEl) chipsEl.innerHTML = keywordChipsHtml(r.keywords, false);
+    if (metaEl) metaEl.textContent = `${keywordList(r.keywords).length} keyword(s)`;
+
+    const exChipsEl = E(`exkwchips-${KW_RI}`);
+    const exMetaEl = E(`exkwmeta-${KW_RI}`);
+    if (exChipsEl) exChipsEl.innerHTML = keywordChipsHtml(r.excludeKeywords, true);
+    const exCount = keywordList(r.excludeKeywords).length;
+    if (exMetaEl) exMetaEl.textContent = exCount ? `${exCount} exclusion(s)` : "None";
+
+    rules_kwClose();
+  }
+
+  function rules_kwUpdateCount(tab){
+    if (tab === "include") {
+      const n = keywordList(E("kw-text").value || "").length;
+      E("kw-count").textContent = `(${n} keyword(s))`;
+    } else {
+      const n = keywordList(E("kw-excl-text").value || "").length;
+      E("kw-excl-count").textContent = `(${n} exclusion(s))`;
+    }
+  }
+
+  function keywordList(s){
+    return String(s || "")
+      .split(/[\n,;]+/g)
+      .map(x => x.trim())
+      .filter(Boolean);
+  }
+
+  function keywordChipsHtml(s, isExclude, maxItems){
+    const list = keywordList(s);
+    const limit = Number.isFinite(maxItems) ? maxItems : 4;
+    const show = list.slice(0, limit);
+    const more = list.length - show.length;
+
+    const cls = isExclude ? "chip exclude" : "chip";
+    let html = show.map(k => `<span class="${cls}" title="${esc(k)}">${esc(k)}</span>`).join("");
+    if (more > 0) html += `<span class="${cls}" title="${more} more">+${more}</span>`;
+    if (!list.length && !isExclude) html = `<span class="kwMeta">No keywords yet</span>`;
+    if (!list.length && isExclude) html = `<span class="kwMeta" style="opacity:.5">None</span>`;
+    return html;
+  }
+
+  function getKwTextarea(tab){
+    return tab === "exclude" ? E("kw-excl-text") : E("kw-text");
+  }
+
+  function rules_kwDedup(tab){
+    const el = getKwTextarea(tab);
+    const list = keywordList(el.value);
+    const seen = new Set();
+    const out = [];
+    list.forEach(k => { const key = k.toLowerCase(); if (!seen.has(key)) { seen.add(key); out.push(k); } });
+    el.value = out.join(", ");
+    rules_kwUpdateCount(tab);
+  }
+
+  function rules_kwSort(tab){
+    const el = getKwTextarea(tab);
+    const list = keywordList(el.value).sort((a,b) => a.localeCompare(b));
+    el.value = list.join(", ");
+    rules_kwUpdateCount(tab);
+  }
+
+  function rules_kwClean(tab){
+    const el = getKwTextarea(tab);
+    const list = keywordList(el.value);
+    el.value = list.join(", ");
+    rules_kwUpdateCount(tab);
+  }
+
+  function rules_kwNewlinesToCommas(tab){
+    const el = getKwTextarea(tab);
+    el.value = String(el.value || "").replace(/\n+/g, ", ");
+    rules_kwUpdateCount(tab);
+  }
+
+  // ========== Escaping ==========
+  function esc(str){
+    return String(str || "")
+      .replaceAll("&","&amp;")
+      .replaceAll("<","&lt;")
+      .replaceAll(">","&gt;")
+      .replaceAll('"',"&quot;")
+      .replaceAll("'","&#039;");
+  }
+</script>

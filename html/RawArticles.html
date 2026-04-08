@@ -1,0 +1,3664 @@
+<div id="raw-root" style="padding:12px;">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+    /* ===== Layout: fill available height from index.html container ===== */
+    #raw-root{
+      --fs-bg:#071326;
+      --fs-surface:#0d2247;
+      --fs-surface-2:#132e5e;
+      --fs-card:#102652;
+      --fs-border:#2b4875;
+      --fs-border-strong:#3a5a8d;
+      --fs-shadow:0 18px 40px rgba(1,8,24,.35);
+      --fs-shadow-soft:0 14px 28px rgba(1,8,24,.28);
+      --fs-text:#f5f7ff;
+      --fs-muted:#c5d0e6;
+      --fs-muted-weak:#9aa8c8;
+      --fs-placeholder:#8ea0c4;
+      --fs-accent:#FF7300;
+      --fs-accent-soft:rgba(255,115,0,.18);
+      --fs-primary-soft:rgba(13,34,71,.85);
+      --fs-header-bg:#0d2247;
+      --fs-header-text:#f5f7ff;
+      height:100%;
+      min-height:0;
+      display:flex;
+      flex-direction:column;
+      gap:10px;
+      color:var(--fs-text);
+      background: radial-gradient(circle at top left, #0b1f42, var(--fs-bg) 55%);
+      font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    }
+
+    .top-section{
+      display:flex;
+      flex-direction:column;
+      gap:10px;
+    }
+
+    /* ===== Compact top bar ===== */
+    .top-bar{
+      display:flex;
+      align-items:center;
+      gap:10px;
+      padding:10px 14px;
+      border-radius:16px;
+      border:1px solid var(--fs-border);
+      background: linear-gradient(135deg, rgba(19,46,94,.95), rgba(9,24,52,.95));
+      box-shadow: var(--fs-shadow-soft);
+      flex-wrap:wrap;
+    }
+    .top-bar-left{
+      display:flex;
+      align-items:center;
+      gap:8px;
+      flex:0 0 auto;
+    }
+    .top-bar-left .page-title{
+      font-size:16px;
+      font-weight:600;
+      letter-spacing:.2px;
+    }
+    .top-bar-center{
+      flex:1 1 200px;
+      min-width:160px;
+    }
+    .search-compact{
+      display:flex;
+      align-items:center;
+      gap:8px;
+      border:1px solid var(--fs-border-strong);
+      background: rgba(9,26,56,.85);
+      border-radius:999px;
+      padding:8px 12px;
+    }
+    .search-compact input{
+      border:0; outline:0; background:transparent;
+      color:var(--fs-text); width:100%; font-size:12px;
+    }
+    .search-compact input::placeholder{ color:var(--fs-placeholder); }
+    .search-compact .search-clear{
+      cursor:pointer; opacity:.5; font-size:14px; color:var(--fs-text);
+      display:none;
+    }
+    .search-compact .search-clear:hover{ opacity:1; }
+    .search-compact .hint{ color:var(--fs-muted); font-size:11px; white-space:nowrap; }
+    .top-bar-right{
+      display:flex;
+      align-items:center;
+      gap:8px;
+      flex:0 0 auto;
+    }
+
+    /* Actions dropdown */
+    .action-menu-wrap{
+      position:relative;
+    }
+    .action-menu{
+      display:none;
+      position:absolute;
+      top:calc(100% + 4px);
+      right:0;
+      z-index:100;
+      min-width:230px;
+      background: var(--fs-surface-2);
+      border:1px solid var(--fs-border-strong);
+      border-radius:12px;
+      box-shadow: 0 12px 32px rgba(1,8,24,.5);
+      padding:6px 0;
+      flex-direction:column;
+    }
+    .action-menu.open{
+      display:flex;
+    }
+    .action-menu-item{
+      display:block;
+      width:100%;
+      text-align:left;
+      padding:10px 16px;
+      font-size:12px;
+      color:var(--fs-text);
+      background:transparent;
+      border:none;
+      cursor:pointer;
+      white-space:nowrap;
+    }
+    .action-menu-item:hover{
+      background: rgba(255,255,255,.08);
+    }
+    .action-menu-item:disabled{
+      opacity:.45;
+      cursor:not-allowed;
+    }
+    .action-menu-divider{
+      border:none;
+      border-top:1px solid var(--fs-border);
+      margin:4px 0;
+    }
+
+    /* Legacy compat — keep .controls for filter drawer internals */
+    .controls{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+
+    .search{
+      flex:1; min-width:240px;
+      display:flex; gap:10px; align-items:center;
+      border:1px solid var(--fs-border-strong);
+      background: rgba(9,26,56,.85);
+      border-radius:999px; padding:10px 12px;
+      color:var(--fs-text);
+    }
+    .search input{ border:0; outline:0; background:transparent; color:var(--fs-text); width:100%; font-size:13px; }
+    .search .hint{ color:var(--fs-muted); font-size:11px; white-space:nowrap; }
+
+    .btn, select, input[type="date"], input[type="text"]{
+      border-radius:999px; border:1px solid var(--fs-border);
+      background: rgba(19,46,94,.9);
+      color:var(--fs-text);
+      padding:10px 12px; font-size:12px;
+      transition: all .15s ease;
+    }
+    select option{
+      background: var(--fs-surface-2);
+      color: var(--fs-text);
+    }
+    input::placeholder{ color: var(--fs-placeholder); }
+    select:focus, input[type="date"]:focus, input[type="text"]:focus{
+      outline:2px solid rgba(255,115,0,.35);
+      outline-offset:1px;
+    }
+    .btn{ cursor:pointer; }
+    .btn.primary{
+      border-color: var(--fs-accent);
+      background: var(--fs-accent);
+      color: #ffffff;
+    }
+    .btn:not(.primary){
+      background: var(--fs-surface-2);
+      border-color: var(--fs-border);
+      color: var(--fs-text);
+    }
+    .btn:not(.primary):hover{
+      background: #17346a;
+      border-color: var(--fs-border-strong);
+    }
+    .btn.ghost{ background: transparent; }
+    .btn.mini{ padding:8px 10px; }
+    .btn:disabled{ opacity:.55; cursor:not-allowed; }
+
+    /* .rightControls removed — actions now in dropdown */
+
+    .pill{
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--fs-border);
+      background: var(--fs-surface-2);
+      font-size: 11px;
+      color:var(--fs-muted);
+      white-space:nowrap;
+    }
+
+    .notice{
+      border:1px solid var(--fs-border);
+      background: var(--fs-surface);
+      border-radius:14px;
+      padding:10px 12px;
+      color:var(--fs-text);
+      font-size:12px;
+      white-space:pre-wrap;
+      display:none;
+    }
+    .notice.show{ display:block; }
+    .notice.ok{ border-color: #2a4f8f; background: #122a56; }
+    .notice.err{ border-color: #c3531a; background: #2a1a12; }
+    .notice.busy{ border-color: #244377; background: #101f3f; }
+    .notice.warn{ border-color: #b25d24; background: #2c1d12; }
+
+    .spacer{ flex:1; }
+
+    /* ===== Main stack: filters on top, articles below ===== */
+    .main{
+      flex:1 1 auto;
+      min-height:0;
+      display:flex;
+      flex-direction:column;
+      gap:10px;
+    }
+    /* ===== Collapsible filter drawer ===== */
+    .filter-drawer{
+      border:1px solid var(--fs-border);
+      border-radius:14px;
+      background: rgba(13,34,71,.92);
+      box-shadow: var(--fs-shadow-soft);
+      overflow:hidden;
+    }
+    .filter-drawer > summary{
+      padding:10px 14px;
+      font-size:12px;
+      font-weight:600;
+      color:var(--fs-text);
+      cursor:pointer;
+      list-style:none;
+      display:flex;
+      align-items:center;
+      gap:8px;
+      user-select:none;
+    }
+    .filter-drawer > summary::-webkit-details-marker{ display:none; }
+    .filter-drawer > summary::before{
+      content:"▸";
+      font-size:11px;
+      transition:transform .15s ease;
+      color:var(--fs-muted);
+    }
+    .filter-drawer[open] > summary::before{ transform:rotate(90deg); }
+    .filter-drawer > summary .pill{
+      margin-left:auto;
+    }
+    .filter-body{
+      padding:8px 14px 14px;
+      border-top:1px solid var(--fs-border);
+      display:flex;
+      flex-direction:column;
+      gap:10px;
+    }
+    .filter-row{
+      display:flex;
+      gap:8px;
+      flex-wrap:wrap;
+      align-items:center;
+    }
+    .filter-row > select,
+    .filter-row > input[type="date"]{
+      flex:1 1 130px;
+      min-width:110px;
+    }
+    .filter-field{
+      display:flex;
+      gap:4px;
+      align-items:center;
+      flex:1 1 180px;
+      min-width:140px;
+    }
+    .filter-field > input{ flex:1 1 auto; min-width:0; }
+    .filter-field > .btn{ flex:0 0 auto; padding:10px; }
+    .filter-section-label{
+      font-size:10px;
+      font-weight:600;
+      text-transform:uppercase;
+      letter-spacing:.5px;
+      color:var(--fs-muted-weak);
+      flex:0 0 100%;
+    }
+    .filter-chips{
+      display:flex;
+      flex-wrap:wrap;
+      gap:6px;
+    }
+    .filter-chips:empty{ display:none; }
+    .filter-chips .chips{ display:contents; }
+    .content{
+      min-height:0;
+      display:flex;
+      flex-direction:column;
+      gap:10px;
+    }
+
+    /* Cards */
+    .box{
+      border:1px solid var(--fs-border);
+      background: rgba(13,34,71,.92);
+      border-radius:14px;
+      padding:10px 12px;
+      color:var(--fs-text);
+      min-width:0;
+      box-shadow: var(--fs-shadow-soft);
+    }
+    .boxHead{ display:flex; align-items:center; justify-content:space-between; gap:10px; }
+    .label{ font-size:11px; color:var(--fs-muted); margin-bottom:6px; }
+    .row{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+    .row > *{ flex:1 1 160px; min-width: 160px; }
+    .row.tight > *{ flex: 1 1 120px; min-width: 120px; }
+    .row .mini{ flex: 0 0 auto; min-width: 0; }
+
+    /* Chips */
+    .chips{ display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+    .chip{
+      display:inline-flex; align-items:center; gap:8px;
+      padding:2px 10px;
+      border-radius:999px;
+      border:1px solid var(--fs-border);
+      background: var(--fs-surface);
+      color:var(--fs-text);
+      font-size:11px;
+      max-width: 100%;
+    }
+    .chip .x{ cursor:pointer; opacity:.75; font-weight:700; line-height:1; }
+    .chip .x:hover{ opacity:1; }
+
+    /* ===== Card list area ===== */
+    .wrap{
+      flex:1 1 auto;
+      min-height:0;
+      border:1px solid var(--fs-border);
+      border-radius:14px;
+      overflow:hidden; /* switched by JS depending on Fit screen */
+      background: rgba(11,24,50,.9);
+      box-shadow: var(--fs-shadow-soft);
+      position:relative;
+    }
+
+    .cards{
+      display:grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap:12px;
+      padding:12px;
+    }
+
+    .card{
+      border:1px solid var(--fs-border);
+      background: linear-gradient(160deg, #0f2854, #0b1e3f);
+      border-radius:16px;
+      overflow:hidden;
+      display:flex;
+      flex-direction:column;
+      min-height:220px;
+      box-shadow: var(--fs-shadow);
+      transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+    }
+    .card:hover{
+      transform: translateY(-3px);
+      box-shadow: 0 20px 45px rgba(1,8,24,.5);
+      border-color: var(--fs-border-strong);
+    }
+
+    .card-media{
+      height:120px;
+      padding:12px;
+      display:flex;
+      align-items:flex-end;
+      justify-content:space-between;
+      background:
+        radial-gradient(120px 80px at 20% 20%, rgba(255,115,0,.25), transparent 60%),
+        radial-gradient(160px 120px at 80% 20%, rgba(245,247,255,.18), transparent 60%),
+        linear-gradient(135deg, #0d234b, #081631);
+      color:var(--fs-header-text);
+    }
+
+    .card-select{
+      display:inline-flex;
+      align-items:center;
+      gap:6px;
+      font-size:11px;
+      color:var(--fs-text);
+      padding:4px 8px;
+      border-radius:999px;
+      border:1px solid var(--fs-border);
+      background: rgba(8,18,40,.78);
+      backdrop-filter: blur(4px);
+      cursor:pointer;
+      user-select:none;
+    }
+    .card-select input{
+      margin:0;
+      accent-color: var(--fs-accent);
+    }
+
+    .card-date{
+      font-size:11px;
+      letter-spacing:.3px;
+      padding:4px 8px;
+      border-radius:999px;
+      background: #0b1e3f;
+      border:1px solid var(--fs-border);
+    }
+
+    .card-body{
+      padding:12px 14px 6px;
+      display:flex;
+      flex-direction:column;
+      gap:8px;
+    }
+
+    .card-title{
+      font-size:14px;
+      font-weight:600;
+      line-height:1.35;
+    }
+
+    .card-desc{
+      font-size:12px;
+      color:var(--fs-muted);
+      line-height:1.4;
+    }
+
+    .card-tags{
+      display:flex;
+      flex-wrap:wrap;
+      gap:6px;
+    }
+
+    .card-actions-top{
+      display:flex;
+      justify-content:flex-end;
+      gap:6px;
+      flex-wrap:wrap;
+    }
+
+    .card-actions-note{
+      font-size:11px;
+      color:var(--fs-muted-weak);
+      margin-top:-2px;
+    }
+
+    .tag{
+      font-size:11px;
+      padding:4px 8px;
+      border-radius:999px;
+      border:1px solid var(--fs-border);
+      background: #142f60;
+      color:var(--fs-text);
+      white-space:nowrap;
+    }
+    .tag--source{
+      background:rgba(20,120,120,.22);
+      border-color:rgba(45,180,180,.45);
+      color:#a8ecec;
+    }
+    .tag--theme{
+      background:rgba(99,80,180,.22);
+      border-color:rgba(130,110,220,.45);
+      color:#cfc5f7;
+    }
+    .tag--poi{
+      background:rgba(180,130,40,.20);
+      border-color:rgba(210,165,60,.45);
+      color:#f5dfa0;
+    }
+
+    .card-footer{
+      padding:0 14px 12px;
+      display:flex;
+      align-items:flex-start;
+      gap:8px;
+    }
+
+    .card-kws{
+      flex:1 1 auto;
+      min-width:0;
+      display:flex;
+      flex-wrap:wrap;
+      gap:6px;
+      max-height:52px;
+      overflow:hidden;
+    }
+
+    .card-llm-btn{
+      margin-left:0;
+      flex:0 0 auto;
+      white-space:nowrap;
+    }
+
+    a{ color:var(--fs-text); text-decoration:none; word-break:break-word; }
+    a:hover{ text-decoration:underline; }
+
+    .clickable{
+      cursor:pointer;
+      text-decoration: underline;
+      text-decoration-color: rgba(15,23,42,.35);
+      text-underline-offset: 2px;
+    }
+
+    .kw-pill{
+      display:inline-block;
+      padding:2px 8px;
+      border-radius:999px;
+      border:1px solid rgba(140,160,200,.35);
+      background:rgba(100,130,180,.14);
+      margin:0;
+      font-size: 11px;
+      color:#b0c4e8;
+      white-space: nowrap;
+      max-width: 100%;
+      overflow:hidden;
+      text-overflow:ellipsis;
+    }
+
+    .pager{
+      display:flex; gap:8px; align-items:center;
+      color:var(--fs-muted); font-size:12px; flex-wrap: wrap;
+    }
+
+    .empty{
+      padding:18px 14px;
+      color:var(--fs-muted);
+      font-size:12px;
+      display:none;
+    }
+
+    /* ===== Demo hero (welcome screen before first search) ===== */
+    .demo-hero{
+      position:absolute; inset:0; z-index:10;
+      display:flex; flex-direction:column; align-items:center; justify-content:center;
+      gap:18px; text-align:center;
+      background: radial-gradient(ellipse at center, rgba(255,115,0,0.05) 0%, transparent 65%);
+    }
+    .demo-hero-icon{
+      width:90px; height:90px; position:relative;
+    }
+    .demo-ring{
+      position:absolute; inset:0; border-radius:50%;
+      border:2px solid var(--fs-accent); opacity:0;
+      animation: demo-pulse 2.5s ease-out infinite;
+    }
+    .demo-ring-1{ animation-delay:0s; }
+    .demo-ring-2{ animation-delay:0.8s; }
+    .demo-ring-3{ animation-delay:1.6s; }
+    .demo-hero-dot{
+      position:absolute; top:50%; left:50%;
+      width:14px; height:14px; margin:-7px;
+      border-radius:50%; background:var(--fs-accent);
+      box-shadow:0 0 16px rgba(255,115,0,0.6);
+    }
+    .demo-hero h2{
+      font-size:22px; font-weight:700; color:var(--fs-text); margin:0;
+    }
+    .demo-hero p{
+      font-size:13px; color:var(--fs-muted); margin:0; max-width:340px; line-height:1.5;
+    }
+
+    /* ===== Demo loading overlay ===== */
+    .demo-overlay{
+      position:absolute; inset:0; z-index:20;
+      display:flex; flex-direction:column; align-items:center; justify-content:center;
+      gap:18px; background:rgba(7,19,38,0.96); border-radius:14px;
+      opacity:0; pointer-events:none; transition:opacity .35s ease;
+    }
+    .demo-overlay.active{ opacity:1; pointer-events:auto; }
+    .demo-sweep{
+      width:90px; height:90px; border-radius:50%; position:relative;
+      background: conic-gradient(from 0deg, transparent 0%, var(--fs-accent) 20%, transparent 28%);
+      animation: sweep 1.4s linear infinite;
+      mask-image: radial-gradient(circle, transparent 30%, black 31%);
+      -webkit-mask-image: radial-gradient(circle, transparent 30%, black 31%);
+    }
+    .demo-sweep::after{
+      content:''; position:absolute; top:50%; left:50%;
+      width:10px; height:10px; margin:-5px;
+      border-radius:50%; background:var(--fs-accent);
+      box-shadow:0 0 10px rgba(255,115,0,0.5);
+    }
+    .demo-phase-label{
+      font-size:18px; font-weight:700; color:var(--fs-text);
+      transition: opacity .25s;
+    }
+    .demo-phase-detail{
+      font-size:12px; color:var(--fs-muted); min-height:16px;
+    }
+    .demo-progress{
+      width:min(75%, 360px); height:5px;
+      background:var(--fs-surface-2); border-radius:3px; overflow:hidden;
+    }
+    .demo-progress-bar{
+      height:100%; background: linear-gradient(90deg, var(--fs-accent), #ffaa44);
+      border-radius:3px; transition:width .7s ease; width:0;
+    }
+    .demo-phase-dots{
+      display:flex; gap:14px; align-items:center;
+    }
+    .demo-phase-dot{
+      width:8px; height:8px; border-radius:50%;
+      background:var(--fs-border); transition:background .3s, transform .3s, box-shadow .3s;
+    }
+    .demo-phase-dot.done{ background:var(--fs-accent); }
+    .demo-phase-dot.active{
+      background:var(--fs-accent); transform:scale(1.5);
+      box-shadow:0 0 10px rgba(255,115,0,0.5);
+    }
+    .demo-elapsed{
+      font-size:11px; color:var(--fs-muted-weak); font-variant-numeric:tabular-nums;
+    }
+
+    /* ===== Card reveal animation ===== */
+    @keyframes demo-pulse{
+      0%,100%{ transform:scale(0.5); opacity:0; }
+      50%{ transform:scale(1); opacity:0.6; }
+    }
+    @keyframes sweep{ to{ transform:rotate(360deg); } }
+    @keyframes card-reveal{
+      from{ opacity:0; transform:translateY(28px) scale(0.97); }
+      to{ opacity:1; transform:translateY(0) scale(1); }
+    }
+    #raw-cards.revealing .card{
+      opacity:0;
+      animation: card-reveal .5s ease forwards;
+      animation-delay: calc(var(--i, 0) * 0.07s);
+    }
+
+    /* .meta removed — info now in top bar pills and pager */
+
+    .report-flow-box{
+      border:1px solid var(--fs-border);
+      background: rgba(13,34,71,.92);
+      border-radius:14px;
+      padding:10px 12px;
+      box-shadow: var(--fs-shadow-soft);
+    }
+    .report-flow-summary{
+      display:flex;
+      align-items:center;
+      gap:8px;
+      cursor:pointer;
+      font-size:12px;
+      font-weight:600;
+      color:var(--fs-text);
+      list-style:none;
+      padding:2px 0;
+      user-select:none;
+    }
+    .report-flow-summary::-webkit-details-marker{ display:none; }
+    .report-flow-summary::before{
+      content:"▸";
+      font-size:11px;
+      color:var(--fs-muted);
+      transition:transform .15s ease;
+    }
+    details.report-flow-box[open] > .report-flow-summary::before{
+      transform:rotate(90deg);
+    }
+    .report-flow-body{
+      display:flex;
+      flex-direction:column;
+      gap:8px;
+      padding-top:8px;
+    }
+    .report-flow-row{
+      display:flex;
+      gap:8px;
+      flex-wrap:wrap;
+      align-items:center;
+    }
+    .report-flow-option{
+      display:inline-flex;
+      align-items:center;
+      gap:6px;
+      font-size:12px;
+      color:var(--fs-muted);
+      padding:4px 8px;
+      border:1px solid var(--fs-border);
+      border-radius:999px;
+      background:rgba(255,255,255,.04);
+      user-select:none;
+    }
+    .report-flow-option input{
+      margin:0;
+      accent-color: var(--fs-accent);
+    }
+    .report-flow-status{
+      font-size:12px;
+      color:var(--fs-muted);
+    }
+    .report-selection-list{
+      margin-top:4px;
+      border:1px dashed var(--fs-border);
+      border-radius:10px;
+      background: rgba(6,20,50,.45);
+      padding:8px 10px;
+    }
+    .report-selection-list ol{
+      margin:0;
+      padding-left:22px;
+      display:flex;
+      flex-direction:column;
+      gap:4px;
+      max-height:130px;
+      overflow:auto;
+    }
+    .report-selection-list li{
+      color:var(--fs-text);
+      font-size:12px;
+      line-height:1.35;
+    }
+    .report-selection-list li a{ color:var(--fs-link,#8fb8ff); }
+    .report-selection-item{
+      display:flex;
+      align-items:flex-start;
+      justify-content:space-between;
+      gap:8px;
+    }
+    .report-selection-item-main{
+      min-width:0;
+      flex:1 1 auto;
+      overflow-wrap:anywhere;
+    }
+    .report-selection-actions{
+      display:inline-flex;
+      gap:4px;
+      flex:0 0 auto;
+    }
+    .report-selection-action{
+      border:1px solid var(--fs-border);
+      background:rgba(255,255,255,.06);
+      color:var(--fs-text);
+      border-radius:6px;
+      padding:0 6px;
+      line-height:18px;
+      min-height:20px;
+      cursor:pointer;
+      font-size:11px;
+    }
+    .report-selection-action:hover{
+      border-color:var(--fs-accent);
+      color:#fff;
+    }
+    .report-selection-action:disabled{
+      opacity:.45;
+      cursor:not-allowed;
+    }
+    .report-selection-empty{
+      font-size:12px;
+      color:var(--fs-muted);
+    }
+    .report-preview{
+      border:1px solid var(--fs-border);
+      border-radius:12px;
+      overflow:visible;
+      background:#fff;
+    }
+    .report-preview iframe{
+      width:100%;
+      height:520px;
+      border:0;
+      background:#fff;
+      display:block;
+    }
+
+    .llmBadge{
+      display:inline-flex;
+      align-items:center;
+      gap:6px;
+      padding:2px 8px;
+      border-radius:999px;
+      font-size:11px;
+      font-weight:600;
+      text-transform:uppercase;
+      letter-spacing:.3px;
+      border:1px solid transparent;
+    }
+    .llmBadge--publish{
+      background: rgba(37,130,80,.2);
+      color:#baf7d4;
+      border-color: rgba(37,130,80,.5);
+    }
+    .llmBadge--maybe{
+      background: rgba(223,149,38,.18);
+      color:#ffd9a1;
+      border-color: rgba(223,149,38,.5);
+    }
+    .llmBadge--skip{
+      background: rgba(196,73,73,.2);
+      color:#ffc7c7;
+      border-color: rgba(196,73,73,.5);
+    }
+    .llmBadge--unknown{
+      background: rgba(255,255,255,.08);
+      color:var(--fs-muted);
+      border-color: rgba(255,255,255,.15);
+    }
+
+    .llmScore{
+      font-weight:600;
+    }
+
+    .scoreBadge{
+      position:absolute;
+      top:10px;
+      right:10px;
+      padding:6px 10px;
+      border-radius:999px;
+      font-size:11px;
+      font-weight:700;
+      letter-spacing:.3px;
+      background: rgba(8,18,40,.8);
+      border:1px solid rgba(255,255,255,.2);
+      color:var(--fs-text);
+      backdrop-filter: blur(4px);
+    }
+
+    .scoreBadge span{
+      color:var(--fs-accent);
+      font-weight:800;
+      margin-left:6px;
+    }
+
+    .selectionOrderBadge{
+      position:absolute;
+      top:10px;
+      left:10px;
+      padding:4px 9px;
+      border-radius:999px;
+      font-size:11px;
+      font-weight:700;
+      letter-spacing:.2px;
+      background: rgba(0,42,123,.9);
+      color:#fff;
+      border:1px solid rgba(255,255,255,.25);
+      box-shadow:0 4px 12px rgba(0,0,0,.35);
+    }
+
+    .card-media{
+      position:relative;
+      background-size:cover;
+      background-position:center;
+      overflow:hidden;
+      isolation:isolate;
+    }
+
+    .card-media::after{
+      content:"";
+      position:absolute;
+      inset:0;
+      background: linear-gradient(135deg, rgba(6,16,36,.72), rgba(6,16,36,.34));
+      z-index:0;
+      pointer-events:none;
+    }
+
+    .card-media > *{
+      position:relative;
+      z-index:2;
+    }
+
+    .card-media-img{
+      position:absolute;
+      inset:0;
+      width:100%;
+      height:100%;
+      object-fit:cover;
+      z-index:1;
+      opacity:.62;
+      pointer-events:none;
+    }
+
+    .card{
+      cursor:pointer;
+    }
+    .card.active{
+      border-color: var(--fs-accent);
+      box-shadow: 0 0 0 2px rgba(255,115,0,.25), var(--fs-shadow);
+    }
+    /* ===== Article detail modal ===== */
+    body.raw-detail-open{
+      overflow:hidden;
+    }
+    .detail-panel-layout{
+      display:block;
+      flex:1 1 auto;
+      min-height:0;
+    }
+    .detail-panel-layout > .main{
+      min-width:0;
+    }
+    .detail-modal-overlay{
+      position:fixed;
+      inset:0;
+      z-index:9998;
+      display:none;
+      align-items:center;
+      justify-content:center;
+      padding:24px;
+      background: rgba(4,10,24,.72);
+      backdrop-filter: blur(6px);
+    }
+    .detail-modal-overlay.show{
+      display:flex;
+    }
+    .detail-panel{
+      width:min(720px, calc(100vw - 48px));
+      max-height:min(84vh, 860px);
+      background: linear-gradient(160deg, #0f2854, #0b1e3f);
+      border:1px solid var(--fs-border);
+      border-radius:18px;
+      display:flex;
+      flex-direction:column;
+      overflow:hidden;
+      box-shadow: 0 28px 64px rgba(1,8,24,.58);
+      opacity:0;
+      transform: translateY(20px) scale(.985);
+      transition: opacity .22s ease, transform .22s ease;
+    }
+    .detail-modal-overlay.show .detail-panel{
+      opacity:1;
+      transform: translateY(0) scale(1);
+    }
+    .dp-header{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:8px;
+      padding:14px 16px 10px;
+      border-bottom:1px solid var(--fs-border);
+      background: rgba(13,34,71,.92);
+    }
+    .dp-header-title{
+      font-size:12px;
+      font-weight:600;
+      text-transform:uppercase;
+      letter-spacing:.4px;
+      color:var(--fs-muted);
+    }
+    .dp-close{
+      background:none;
+      border:1px solid var(--fs-border);
+      border-radius:999px;
+      color:var(--fs-text);
+      font-size:16px;
+      line-height:1;
+      width:28px;
+      height:28px;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      cursor:pointer;
+      transition: background .15s ease, border-color .15s ease;
+    }
+    .dp-close:hover{
+      background: rgba(255,255,255,.1);
+      border-color: var(--fs-border-strong);
+    }
+    .dp-body{
+      flex:1 1 auto;
+      overflow-y:auto;
+      padding:16px;
+      display:flex;
+      flex-direction:column;
+      gap:16px;
+      font-size:13px;
+      line-height:1.5;
+      color:var(--fs-text);
+    }
+    .dp-article-title{
+      font-size:15px;
+      font-weight:600;
+      line-height:1.35;
+    }
+    .dp-article-title a{
+      color:var(--fs-text);
+      text-decoration:none;
+    }
+    .dp-article-title a:hover{
+      text-decoration:underline;
+      color:var(--fs-accent);
+    }
+    .dp-meta{
+      display:flex;
+      flex-wrap:wrap;
+      gap:6px;
+      align-items:center;
+    }
+    .dp-section{
+      display:flex;
+      flex-direction:column;
+      gap:6px;
+    }
+    .dp-section-label{
+      font-size:10px;
+      font-weight:600;
+      text-transform:uppercase;
+      letter-spacing:.5px;
+      color:var(--fs-muted-weak);
+    }
+    .dp-section-content{
+      font-size:13px;
+      color:var(--fs-muted);
+      line-height:1.55;
+    }
+    .dp-reason-list{
+      margin:4px 0 0 16px;
+      padding:0;
+      list-style:disc;
+      color:var(--fs-muted);
+    }
+    .dp-reason-list li{
+      margin:4px 0;
+    }
+    .dp-kw-wrap{
+      display:flex;
+      flex-wrap:wrap;
+      gap:6px;
+    }
+    .dp-actions{
+      display:flex;
+      gap:6px;
+      flex-wrap:wrap;
+      padding-top:4px;
+      border-top:1px solid var(--fs-border);
+    }
+    .dp-empty{
+      color:var(--fs-muted-weak);
+      font-style:italic;
+      font-size:12px;
+    }
+
+    /* Custom article badge */
+    .customBadge{
+      display:inline-flex;
+      align-items:center;
+      gap:4px;
+      padding:2px 8px;
+      border-radius:999px;
+      font-size:10px;
+      font-weight:700;
+      text-transform:uppercase;
+      letter-spacing:.4px;
+      background: rgba(99,102,241,.2);
+      color:#c7d2fe;
+      border:1px solid rgba(99,102,241,.5);
+    }
+    /* Carry-over badge */
+    .carryOverBadge{
+      display:inline-flex;
+      align-items:center;
+      gap:4px;
+      padding:2px 8px;
+      border-radius:999px;
+      font-size:10px;
+      font-weight:700;
+      text-transform:uppercase;
+      letter-spacing:.4px;
+      background: rgba(245,158,11,.2);
+      color:#fcd34d;
+      border:1px solid rgba(245,158,11,.5);
+    }
+    .card.card--carryover{
+      border-color: rgba(245,158,11,.45);
+    }
+    .btn--carryover{
+      background: rgba(245,158,11,.15);
+      border-color: rgba(245,158,11,.5);
+      color:#fcd34d;
+    }
+    .btn--carryover:hover{
+      background: rgba(245,158,11,.3);
+    }
+
+    .card.card--custom{
+      border-color: rgba(99,102,241,.45);
+    }
+    .card.card--custom .card-media::after{
+      background: linear-gradient(135deg, rgba(99,102,241,.18), rgba(6,16,36,.34));
+    }
+
+    /* Custom article modal */
+    .modal-overlay{
+      position:fixed;
+      inset:0;
+      z-index:9999;
+      background: rgba(4,10,24,.75);
+      backdrop-filter: blur(4px);
+      display:none;
+      align-items:center;
+      justify-content:center;
+    }
+    .modal-overlay.show{
+      display:flex;
+    }
+    .modal-box{
+      width:460px;
+      max-width:92vw;
+      background: linear-gradient(160deg, #0f2854, #0b1e3f);
+      border:1px solid var(--fs-border-strong);
+      border-radius:18px;
+      box-shadow: 0 24px 60px rgba(1,8,24,.6);
+      padding:24px;
+      display:flex;
+      flex-direction:column;
+      gap:16px;
+    }
+    .modal-header{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+    }
+    .modal-title{
+      font-size:16px;
+      font-weight:600;
+    }
+    .modal-field{
+      display:flex;
+      flex-direction:column;
+      gap:4px;
+    }
+    .modal-field label{
+      font-size:11px;
+      font-weight:600;
+      text-transform:uppercase;
+      letter-spacing:.4px;
+      color:var(--fs-muted-weak);
+    }
+    .modal-field input,
+    .modal-field select{
+      border-radius:10px;
+      border:1px solid var(--fs-border);
+      background: rgba(9,26,56,.85);
+      color:var(--fs-text);
+      padding:10px 12px;
+      font-size:13px;
+    }
+    .modal-field input:focus,
+    .modal-field select:focus{
+      outline:2px solid rgba(99,102,241,.4);
+      outline-offset:1px;
+    }
+    .modal-actions{
+      display:flex;
+      gap:8px;
+      justify-content:flex-end;
+    }
+
+    /* Responsive */
+    @media (max-width: 980px){
+      .side{ grid-template-columns: 1fr; }
+      .card-footer{ flex-wrap:wrap; }
+      .card-kws{ max-height:none; }
+      .card-actions-top{ justify-content:flex-start; }
+    }
+    @media (max-width: 680px){
+      .detail-modal-overlay{
+        padding:12px;
+        align-items:flex-end;
+      }
+      .detail-panel{
+        width:100%;
+        max-width:100%;
+        max-height:min(88vh, 860px);
+        border-radius:18px;
+      }
+    }
+
+    /* ── POI topic tabs ── */
+    .topic-tabs {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 10px 14px;
+      background: var(--fs-bg, #0a1929);
+      border-bottom: 1px solid rgba(229,238,251,.10);
+      margin: 0 -8px 6px -8px;
+    }
+    .topic-tabs:empty { display: none; }
+
+    .topic-tab {
+      flex: 0 0 auto;
+      padding: 6px 14px;
+      border-radius: 20px;
+      border: 1px solid rgba(229,238,251,.18);
+      background: rgba(229,238,251,.06);
+      color: var(--fs-muted, #a7afc0);
+      font-size: 11.5px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background .15s, border-color .15s, color .15s;
+    }
+    .topic-tab:hover {
+      background: rgba(229,238,251,.12);
+      color: var(--fs-text, #E5EEFB);
+    }
+    .topic-tab.active {
+      background: var(--fs-accent, #FF7300);
+      border-color: var(--fs-accent, #FF7300);
+      color: #1b1b1b;
+      font-weight: 600;
+    }
+    .topic-tab .tab-count {
+      font-size: 10px;
+      opacity: .55;
+      margin-left: 3px;
+    }
+    .topic-tab.active .tab-count { opacity: .8; }
+  </style>
+
+  <div class="top-section">
+    <div class="top-bar">
+      <div class="top-bar-left">
+        <span class="page-title">All Articles</span>
+        <span class="pill" id="raw-resultPill">—</span>
+        <span class="pill" id="raw-lastRefresh" title="Last refresh">—</span>
+      </div>
+      <div class="top-bar-center">
+        <div class="search-compact">
+          <span style="opacity:.7;font-size:13px;">&#128270;</span>
+          <input id="raw-q" placeholder="Smart search articles..." onkeydown="if(event.key==='Enter'){raw_apply(true);}" />
+          <span class="search-clear" id="raw-qClear" onclick="R('raw-q').value=''; this.style.display='none'; raw_apply(true);" title="Clear search">&times;</span>
+          <span class="hint" id="raw-qHint"></span>
+        </div>
+      </div>
+      <div class="top-bar-right">
+        <button class="btn primary" onclick="raw_openCustomModal()" title="Add article by URL">+ Article</button>
+        <button class="btn" onclick="var d=R('raw-filterDrawer'); d.open=!d.open;" title="Filters &amp; Sort">&#9776; <span class="pill" id="raw-filterCountPill" style="font-size:10px;">0</span></button>
+        <div class="action-menu-wrap">
+          <button class="btn" id="raw-actionsToggle" onclick="raw_toggleActionsMenu()">Actions &#9662;</button>
+          <div class="action-menu" id="raw-actionsMenu">
+            <button class="action-menu-item" id="raw-dailySearchBtn" onclick="raw_dailySearchAndPrune(); raw_closeActionsMenu();" title="Search past 7 days, prune older, run AI scoring">Daily Search &amp; Prune</button>
+            <button class="action-menu-item" id="raw-freshSearchBtn" onclick="raw_freshSearch(); raw_closeActionsMenu();" title="Clear all, ingest 7 days, run AI scoring">Fresh Search</button>
+            <button class="action-menu-item" id="raw-rereadAllBtn" onclick="raw_rereadRescoreAll(); raw_closeActionsMenu();" title="Clear AI cache and rescore all articles">Re-read All Articles</button>
+            <hr class="action-menu-divider"/>
+            <button class="action-menu-item" onclick="raw_toggleLlmPrompt()">LLM Prompt Override&hellip;</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- LLM prompt override modal -->
+  <div class="modal-overlay" id="raw-llmPromptOverlay">
+    <div class="modal-box">
+      <div class="modal-header">
+        <span class="modal-title">LLM Prompt Override</span>
+        <button class="dp-close" onclick="raw_closeLlmPrompt()" title="Close">&times;</button>
+      </div>
+      <textarea id="raw-llmPrompt" style="min-height:120px; width:100%; background:var(--fs-card); color:var(--fs-text); border:1px solid var(--fs-border); border-radius:10px; padding:10px; font-size:12px; resize:vertical;" placeholder="Override prompt for AI scoring runs."></textarea>
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <button class="btn" onclick="raw_resetPromptDefault()">Reset to default</button>
+        <span class="label" style="font-size:11px; color:var(--fs-muted);">Applies to Daily Search, Fresh Search, card-level Refresh/Re-read, and Re-read All actions.</span>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- Main content -->
+  <div class="detail-panel-layout" id="raw-panel-layout">
+  <div class="main">
+    <!-- Collapsible filter drawer -->
+    <details class="filter-drawer" id="raw-filterDrawer">
+      <summary>
+        Filters &amp; Sort
+        <button class="btn mini" onclick="event.preventDefault(); event.stopPropagation(); raw_clear();" title="Clear all filters" style="margin-left:auto;">Clear all</button>
+      </summary>
+      <div class="filter-body">
+        <!-- Sort + Date + LLM recommended -->
+        <div class="filter-row">
+          <select id="raw-sort">
+            <option value="dateDesc">Date (newest)</option>
+            <option value="dateAsc">Date (oldest)</option>
+            <option value="sourceAsc">Source (A-Z)</option>
+            <option value="themeAsc">Theme (A-Z)</option>
+            <option value="poiAsc">POI (A-Z)</option>
+            <option value="titleAsc">Title (A-Z)</option>
+            <option value="llmScoreDesc" selected>LLM score (high-low)</option>
+          </select>
+          <input id="raw-dateFrom" type="date" title="Date from"/>
+          <input id="raw-dateTo" type="date" title="Date to"/>
+          <label style="display:flex; align-items:center; gap:6px; font-size:12px; white-space:nowrap; cursor:pointer;">
+            <input type="checkbox" id="raw-llmRecOnly" style="accent-color:var(--fs-accent);"/>
+            LLM recommended only
+          </label>
+        </div>
+
+        <!-- Theme / POI / Source -->
+        <div class="filter-section-label">Filter by category</div>
+        <div class="filter-row">
+          <div class="filter-field">
+            <input id="raw-themeAdd" type="text" list="raw-themeList" placeholder="Theme..." />
+            <button class="btn mini" onclick="raw_addFacet('theme')" title="Add theme filter">+</button>
+          </div>
+          <div class="filter-field">
+            <input id="raw-poiAdd" type="text" list="raw-poiList" placeholder="POI..." />
+            <button class="btn mini" onclick="raw_addFacet('poi')" title="Add POI filter">+</button>
+          </div>
+          <div class="filter-field">
+            <input id="raw-sourceAdd" type="text" list="raw-sourceList" placeholder="Source..." />
+            <button class="btn mini" onclick="raw_addFacet('source')" title="Add source filter">+</button>
+          </div>
+        </div>
+        <div class="filter-chips">
+          <div class="chips" id="raw-themeChips"></div>
+          <div class="chips" id="raw-poiChips"></div>
+          <div class="chips" id="raw-sourceChips"></div>
+        </div>
+
+        <!-- Keywords -->
+        <div class="filter-section-label">Keywords</div>
+        <div class="filter-row">
+          <div class="filter-field">
+            <input id="raw-kwIncAdd" type="text" list="raw-kwList" placeholder="Include keyword..." />
+            <button class="btn mini" onclick="raw_addFacet('kwInc')" title="Add include keyword">+</button>
+          </div>
+          <div class="filter-field">
+            <input id="raw-kwExcAdd" type="text" list="raw-kwList" placeholder="Exclude keyword..." />
+            <button class="btn mini" onclick="raw_addFacet('kwExc')" title="Add exclude keyword">+</button>
+          </div>
+          <select id="raw-kwMode" style="flex:0 0 auto; min-width:100px;" title="How include keywords are matched">
+            <option value="any" selected>Match ANY</option>
+            <option value="all">Match ALL</option>
+          </select>
+        </div>
+        <div class="filter-chips">
+          <div class="chips" id="raw-kwIncChips"></div>
+          <div class="chips" id="raw-kwExcChips"></div>
+        </div>
+
+        <div style="font-size:11px; color:var(--fs-muted-weak);">Tip: click Theme/Source/POI tags in cards to quick-filter.</div>
+
+        <!-- Hidden datalists -->
+        <datalist id="raw-themeList"></datalist>
+        <datalist id="raw-poiList"></datalist>
+        <datalist id="raw-sourceList"></datalist>
+        <datalist id="raw-kwList"></datalist>
+      </div>
+    </details>
+
+    <!-- Table/content -->
+    <div class="content">
+      <details class="report-flow-box" id="raw-reportFlowDetails">
+        <summary class="report-flow-summary">
+          <span>Report Builder</span>
+          <span class="pill" id="raw-selectedPill">0 selected</span>
+        </summary>
+        <div class="report-flow-body">
+          <div class="report-flow-row">
+            <span class="spacer"></span>
+            <button class="btn mini" id="raw-addCustomToReportBtn" onclick="raw_openCustomModal('reportBuilder')">Add custom article link</button>
+            <button class="btn mini" id="raw-clearSelectedBtn" onclick="raw_clearSelectedArticles()">Clear</button>
+            <button class="btn mini primary" id="raw-generateSelectedBtn" onclick="raw_generateReportFromSelection()">Generate preview</button>
+            <label class="report-flow-option" title="Archive selected articles and PDFs to the Article Repository when downloading the email draft">
+              <input type="checkbox" id="raw-archiveToRepo" checked />
+              <span>Save to repo</span>
+            </label>
+            <button class="btn mini" id="raw-downloadSelectedBtn" onclick="raw_downloadEmlFromSelection()">Download .eml</button>
+          </div>
+          <div class="report-flow-status" id="raw-reportStatus">Pick 3–5 articles, then generate.</div>
+          <div class="report-selection-list" id="raw-selectionList">
+            <div class="report-selection-empty">No selected articles yet.</div>
+          </div>
+        </div>
+      </details>
+
+      <!-- POI topic tabs -->
+      <div class="topic-tabs" id="raw-topicTabs"></div>
+
+      <div class="wrap" id="raw-wrap">
+        <!-- Demo hero: shown before first search in demo mode -->
+        <div class="demo-hero" id="raw-demoHero" style="display:none;">
+          <div class="demo-hero-icon">
+            <div class="demo-ring demo-ring-1"></div>
+            <div class="demo-ring demo-ring-2"></div>
+            <div class="demo-ring demo-ring-3"></div>
+            <div class="demo-hero-dot"></div>
+          </div>
+          <h2>Horizon Scanner</h2>
+          <p>Click <strong>Fresh Search</strong> from the Actions menu to scan for the latest policy intelligence.</p>
+        </div>
+        <!-- Demo loading overlay -->
+        <div class="demo-overlay" id="raw-demoOverlay">
+          <div class="demo-sweep"></div>
+          <div class="demo-phase-label" id="raw-demoPhaseLabel">Initializing...</div>
+          <div class="demo-phase-detail" id="raw-demoPhaseDetail"></div>
+          <div class="demo-progress"><div class="demo-progress-bar" id="raw-demoProgressBar"></div></div>
+          <div class="demo-phase-dots" id="raw-demoPhaseDots"></div>
+          <div class="demo-elapsed" id="raw-demoElapsed">0s</div>
+        </div>
+        <div class="cards" id="raw-cards"></div>
+        <div class="empty" id="raw-empty">No results. Try clearing some filters.</div>
+      </div>
+
+      <div class="pager">
+        <button class="btn" id="raw-prev" onclick="raw_prev()">◀ Prev</button>
+        <span id="raw-pageInfo">Page —</span>
+        <button class="btn" id="raw-next" onclick="raw_next()">Next ▶</button>
+        <select id="raw-pageSize" title="Rows per page" onchange="raw_apply(true)" style="margin-left:8px;">
+          <option value="25" selected>25</option>
+          <option value="50">50</option>
+          <option value="100">100</option>
+          <option value="200">200</option>
+          <option value="500">500</option>
+        </select>
+        <span class="pill" id="raw-showing" title="Rows shown on this page">—</span>
+      </div>
+
+      <details class="panel" id="raw-reportPreviewPanel">
+        <summary class="label" style="cursor:pointer;">Inline report preview</summary>
+        <div class="report-preview" id="raw-reportPreview">
+          <iframe id="raw-reportFrame" title="Generated report preview"></iframe>
+        </div>
+      </details>
+    </div>
+  </div>
+  </div><!-- /detail-panel-layout -->
+
+  <!-- Article detail modal -->
+  <div class="detail-modal-overlay" id="raw-detail-overlay" aria-hidden="true">
+    <div class="detail-panel" id="raw-detail-panel" role="dialog" aria-modal="true" aria-labelledby="raw-detail-title">
+      <div class="dp-header">
+        <span class="dp-header-title" id="raw-detail-title">Article Details</span>
+        <button class="dp-close" id="raw-panel-close" title="Close details">&times;</button>
+      </div>
+      <div class="dp-body" id="raw-panel-body">
+        <div class="dp-empty">Click a card to view details here.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notice" id="raw-notice"></div>
+
+  <!-- Custom article modal -->
+  <div class="modal-overlay" id="raw-customModal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <span class="modal-title" id="raw-customModalTitle">Add Custom Article</span>
+        <button class="dp-close" onclick="raw_closeCustomModal()" title="Close">&times;</button>
+      </div>
+      <div class="modal-field">
+        <label for="raw-customUrl">Article URL *</label>
+        <input id="raw-customUrl" type="text" placeholder="https://example.com/article..." />
+      </div>
+      <div class="modal-field">
+        <label for="raw-customTheme">Theme (optional)</label>
+        <input id="raw-customTheme" type="text" list="raw-themeList" placeholder="Select or type a theme..." />
+      </div>
+      <div class="modal-field">
+        <label for="raw-customPoi">Point of Interest (optional)</label>
+        <input id="raw-customPoi" type="text" list="raw-poiList" placeholder="Select or type a POI..." />
+      </div>
+      <div class="modal-field">
+        <label for="raw-customKeywords">Keywords (optional, comma-separated)</label>
+        <input id="raw-customKeywords" type="text" placeholder="keyword1, keyword2..." />
+      </div>
+      <div id="raw-customStatus" style="font-size:12px; color:var(--fs-muted); min-height:18px;"></div>
+      <div class="modal-actions">
+        <button class="btn" onclick="raw_closeCustomModal()">Cancel</button>
+        <button class="btn primary" id="raw-customSubmitBtn" onclick="raw_submitCustomArticle()">Add Article</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  window.__init_raw = function() {
+    raw_removeLegacyInlineReportUi();
+    raw_bootstrap();
+  };
+
+  let rawState = {
+    rpcSeq: 0,
+    ingestPolling: false,
+    ingestStartTs: 0,
+
+    boot: null,
+    allRows: [],
+    filtered: [],
+
+    page: 1,
+    pageSize: 25,
+
+    selTheme: new Set(),
+    selPoi: new Set(),
+    selSource: new Set(),
+    selKwInc: new Set(),
+    selKwExc: new Set(),
+    activePanelId: null,
+    loadingIds: new Set(),
+    selectedIds: new Set(),
+    selectionOrder: [],
+    customModalMode: "library",
+    pendingSelectionLink: "",
+    linkOverrides: {},  // articleId → user-supplied URL override
+    reportBusy: false,
+    demoMode: false,
+    demoSearchDone: false,
+    _revealAfterRender: false,
+    _demoPhaseUpdater: null,
+
+    rowH: 56 // used for Fit screen estimate; refined after render
+  };
+
+  var fuseRaw = null;
+  var fuseRawOptions = {
+    keys: [
+      { name: 'title', weight: 10 },
+      { name: 'llmSummary', weight: 7 },
+      { name: 'theme', weight: 5 },
+      { name: 'poi', weight: 5 },
+      { name: 'keywords', weight: 5 },
+      { name: 'source', weight: 3 }
+    ],
+    threshold: 0.3,
+    ignoreLocation: true
+  };
+
+  function raw_rebuildFuseIndex() {
+    if (typeof Fuse !== 'undefined' && rawState.allRows.length) {
+      fuseRaw = new Fuse(rawState.allRows, fuseRawOptions);
+    }
+  }
+
+  const RAW_LLM_DEFAULT_PROMPT = "Score each article for executive horizon-scanning relevance and set publish_recommendation to publish, maybe, or skip.";
+
+  const R = (id) => document.getElementById(id);
+
+  function raw_shouldArchiveToRepo(){
+    return !!R("raw-archiveToRepo")?.checked;
+  }
+
+  function raw_notice(type, msg){
+    const box = R("raw-notice");
+    box.className = "notice show " + (type || "");
+    box.textContent = msg || "";
+  }
+  function raw_noticeClear(){
+    const box = R("raw-notice");
+    box.className = "notice";
+    box.textContent = "";
+  }
+
+  function raw_getActivePrompt(){
+    const custom = String((R("raw-llmPrompt")?.value || "")).trim();
+    return custom || RAW_LLM_DEFAULT_PROMPT;
+  }
+
+  function raw_resetPromptDefault(){
+    if (R("raw-llmPrompt")) R("raw-llmPrompt").value = RAW_LLM_DEFAULT_PROMPT;
+    raw_notice("ok", "✅ Using default LLM prompt.");
+  }
+  // ===== Actions dropdown =====
+  function raw_toggleActionsMenu(){
+    var menu = R("raw-actionsMenu");
+    if (menu) menu.classList.toggle("open");
+  }
+  function raw_closeActionsMenu(){
+    var menu = R("raw-actionsMenu");
+    if (menu) menu.classList.remove("open");
+  }
+  document.addEventListener("click", function(e){
+    var wrap = document.querySelector(".action-menu-wrap");
+    if (wrap && !wrap.contains(e.target)) raw_closeActionsMenu();
+  });
+
+  // ===== LLM prompt modal =====
+  function raw_toggleLlmPrompt(){
+    raw_closeActionsMenu();
+    R("raw-llmPromptOverlay").classList.toggle("show");
+  }
+  function raw_closeLlmPrompt(){
+    R("raw-llmPromptOverlay").classList.remove("show");
+  }
+
+  // ===== Search clear icon =====
+  (function(){
+    var q = R("raw-q");
+    if (q) q.addEventListener("input", function(){
+      var cl = R("raw-qClear");
+      if (cl) cl.style.display = this.value.trim() ? "inline" : "none";
+    });
+  })();
+
+  // ===== Custom article modal =====
+  function raw_openCustomModal(mode){
+    rawState.customModalMode = String(mode || "library");
+    R("raw-customUrl").value = "";
+    R("raw-customTheme").value = "";
+    R("raw-customPoi").value = "";
+    R("raw-customKeywords").value = "";
+    R("raw-customStatus").textContent = "";
+    R("raw-customModalTitle").textContent = rawState.customModalMode === "reportBuilder"
+      ? "Add Custom Article Link to Report Builder"
+      : "Add Custom Article";
+    R("raw-customSubmitBtn").textContent = rawState.customModalMode === "reportBuilder"
+      ? "Add to Report Builder"
+      : "Add Article";
+    R("raw-customSubmitBtn").disabled = false;
+    R("raw-customModal").classList.add("show");
+    R("raw-customUrl").focus();
+  }
+
+  function raw_closeCustomModal(){
+    rawState.customModalMode = "library";
+    R("raw-customModal").classList.remove("show");
+  }
+
+  function raw_applyPendingSelection_(){
+    const pendingLink = String(rawState.pendingSelectionLink || "").trim();
+    if (!pendingLink) return false;
+
+    const match = rawState.allRows.find(r => String(r?.link || "").trim() === pendingLink);
+    rawState.pendingSelectionLink = "";
+    if (!match) return false;
+
+    const articleId = Number(match.id || 0);
+    if (!articleId) return false;
+
+    raw_markSelection(articleId, true);
+    raw_renderPage();
+    raw_updateSelectionSummary("Custom article added to report builder.");
+    raw_notice("ok", "Custom article added to the report builder selection: " + (match.title || pendingLink));
+    return true;
+  }
+
+  function raw_prepareForCustomArticleView(){
+    R("raw-q").value = "";
+    if (R("raw-qClear")) R("raw-qClear").style.display = "none";
+    R("raw-dateFrom").value = "";
+    R("raw-dateTo").value = "";
+    R("raw-sort").value = "dateDesc";
+    R("raw-kwMode").value = "any";
+    R("raw-llmRecOnly").checked = false;
+
+    rawState.selTheme.clear();
+    rawState.selPoi.clear();
+    rawState.selSource.clear();
+    rawState.selKwInc.clear();
+    rawState.selKwExc.clear();
+  }
+
+  function raw_submitCustomArticle(){
+    const url = (R("raw-customUrl").value || "").trim();
+    if (!url) {
+      R("raw-customStatus").textContent = "Please enter an article URL.";
+      R("raw-customStatus").style.color = "#ffc7c7";
+      return;
+    }
+
+    R("raw-customSubmitBtn").disabled = true;
+    R("raw-customStatus").textContent = "Fetching article metadata...";
+    R("raw-customStatus").style.color = "var(--fs-muted)";
+
+    const opts = {
+      url: url,
+      theme: (R("raw-customTheme").value || "").trim(),
+      poi: (R("raw-customPoi").value || "").trim(),
+      keywords: (R("raw-customKeywords").value || "").trim()
+    };
+
+    google.script.run
+      .withSuccessHandler(function(res){
+        R("raw-customSubmitBtn").disabled = false;
+        if (!res || !res.ok) {
+          R("raw-customStatus").textContent = res?.message || "Failed to add article.";
+          R("raw-customStatus").style.color = "#ffc7c7";
+          return;
+        }
+        const addedLink = String(res.article?.link || "").trim();
+        R("raw-customStatus").textContent = "Article added!";
+        R("raw-customStatus").style.color = "#baf7d4";
+        raw_prepareForCustomArticleView();
+        rawState.pendingSelectionLink = rawState.customModalMode === "reportBuilder" ? addedLink : "";
+        raw_notice("ok", rawState.customModalMode === "reportBuilder"
+          ? "Custom article added. Refreshing report builder selection..."
+          : "Custom article added and moved to the top of the list: " + (res.article?.title || url));
+        setTimeout(function(){
+          raw_closeCustomModal();
+          raw_bootstrap();
+        }, 800);
+      })
+      .withFailureHandler(function(err){
+        R("raw-customSubmitBtn").disabled = false;
+        R("raw-customStatus").textContent = err?.message || "Error adding article.";
+        R("raw-customStatus").style.color = "#ffc7c7";
+      })
+      .ui_addCustomArticle_v1(opts);
+  }
+
+  // Allow Enter key in the modal URL field to submit
+  document.addEventListener("keydown", function(e){
+    if (e.key === "Enter" && document.activeElement === R("raw-customUrl")) {
+      raw_submitCustomArticle();
+    }
+  });
+
+  function raw_escape(str){
+    return String(str)
+      .replaceAll("&","&amp;")
+      .replaceAll("<","&lt;")
+      .replaceAll(">","&gt;")
+      .replaceAll('"',"&quot;")
+      .replaceAll("'","&#039;");
+  }
+  function raw_normalizeToUtc(dateStr) {
+    if (!dateStr) return "";
+    const cleaned = String(dateStr).replace(/\s+/g, " ").trim();
+    const ms = Date.parse(cleaned);
+    if (isNaN(ms)) return cleaned;
+    const d = new Date(ms);
+    const days = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+    const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    const pad = n => String(n).padStart(2, "0");
+    return `${days[d.getUTCDay()]}, ${pad(d.getUTCDate())} ${months[d.getUTCMonth()]} ${d.getUTCFullYear()} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())} GMT`;
+  }
+  function raw_buildThumbCandidates(link){
+    const clean = String(link || "").trim();
+    if (!clean) return [];
+    const enc = encodeURIComponent(clean);
+    // Use multiple snapshot providers so card previews still work if one endpoint
+    // is quota-limited or blocked for a specific domain.
+    return [
+      "https://s.wordpress.com/mshots/v1/" + enc + "?w=600&h=450",
+      "https://image.microlink.io/?url=" + enc + "&screenshot=true&meta=false&embed=screenshot.url",
+      "https://mini.s-shot.ru/600x450/JPEG/600/Z100/?" + clean
+    ];
+  }
+  function raw_onThumbError(imgEl){
+    if (!imgEl) return;
+    let list = [];
+    try {
+      list = JSON.parse(raw_unattr(imgEl.getAttribute("data-thumb-candidates") || "[]"));
+    } catch (e) {
+      list = [];
+    }
+    if (!Array.isArray(list) || !list.length) {
+      imgEl.remove();
+      return;
+    }
+    let idx = Number(imgEl.getAttribute("data-thumb-index") || 0);
+    idx = Number.isFinite(idx) ? idx + 1 : 1;
+    while (idx < list.length) {
+      const next = String(list[idx] || "").trim();
+      if (next) {
+        imgEl.setAttribute("data-thumb-index", String(idx));
+        imgEl.src = next;
+        return;
+      }
+      idx += 1;
+    }
+    imgEl.remove();
+  }
+  function raw_attr(str){ return encodeURIComponent(String(str || "")); }
+  function raw_unattr(str){ try { return decodeURIComponent(String(str||"")); } catch(e){ return String(str||""); } }
+  function raw_setBusyUI(isBusy){
+    ["raw-dailySearchBtn","raw-freshSearchBtn","raw-rereadAllBtn"].forEach(id => {
+      const btn = R(id);
+      if (btn) btn.disabled = !!isBusy;
+    });
+    const refreshBtn = R("raw-refreshBtn");
+    if (refreshBtn) refreshBtn.disabled = !!isBusy;
+    ["raw-selectPageBtn","raw-clearSelectedBtn","raw-generateSelectedBtn","raw-downloadSelectedBtn"].forEach(id => {
+      const btn = R(id);
+      if (btn) btn.disabled = !!isBusy;
+    });
+    const archiveBox = R("raw-archiveToRepo");
+    if (archiveBox) archiveBox.disabled = !!isBusy;
+  }
+
+  function raw_removeLegacyInlineReportUi(){
+    const content = document.querySelector("#raw-root .content");
+    if (!content) return;
+
+    const selectors = [
+      "#raw-report-builder",
+      "#raw-selected-count",
+      ".raw-report-builder",
+      ".raw-inline-report-controls"
+    ];
+    selectors.forEach((sel) => {
+      content.querySelectorAll(sel).forEach((node) => node.remove());
+    });
+
+    Array.from(content.children).forEach((node) => {
+      const id = String(node.id || "");
+      if (["raw-meta", "raw-wrap", "raw-reportPreviewPanel"].includes(id)) return;
+      if (node.classList?.contains("report-flow-box") || node.classList?.contains("pager")) return;
+      const text = String(node.textContent || "").toLowerCase();
+      if (text.includes("open in report generator") || text.includes("generate report from selected")) {
+        node.remove();
+      }
+    });
+  }
+
+  function raw_markSelection(id, isSelected){
+    const articleId = Number(id || 0);
+    if (!articleId) return;
+    if (isSelected) {
+      if (!rawState.selectedIds.has(articleId)) rawState.selectionOrder.push(articleId);
+      rawState.selectedIds.add(articleId);
+    } else {
+      rawState.selectedIds.delete(articleId);
+      rawState.selectionOrder = rawState.selectionOrder.filter(v => v !== articleId);
+    }
+    raw_updateSelectionSummary();
+    // Auto-open report builder on first selection
+    if (rawState.selectedIds.size > 0) {
+      var details = R("raw-reportFlowDetails");
+      if (details && !details.open) details.open = true;
+    }
+  }
+
+  function raw_getSelectedRowsOrdered(){
+    const rowsById = new Map(rawState.allRows.map(r => [Number(r.id || 0), r]));
+    return rawState.selectionOrder
+      .map(id => rowsById.get(Number(id || 0)))
+      .filter(r => r && rawState.selectedIds.has(Number(r.id || 0)));
+  }
+
+  function raw_renderSelectionList(rows){
+    const box = R("raw-selectionList");
+    if (!box) return;
+
+    if (!rows.length) {
+      box.innerHTML = '<div class="report-selection-empty">No selected articles yet.</div>';
+      return;
+    }
+
+    const total = rows.length;
+    const items = rows.map((r, i) => {
+      const articleId = Number(r.id || 0);
+      const title = raw_escape(String(r.title || "Untitled"));
+      const origLink = String(r.link || "").trim();
+      const overrideLink = rawState.linkOverrides[articleId] || "";
+      const displayLink = overrideLink || origLink;
+      const source = raw_escape(String(r.source || ""));
+      const detail = source ? ` <span style="color:var(--fs-muted);">(${source})</span>` : "";
+      const label = displayLink
+        ? `<a href="${raw_escape(displayLink)}" target="_blank" rel="noopener noreferrer">${title}</a>${detail}`
+        : `${title}${detail}`;
+
+      const overrideNote = overrideLink
+        ? `<div class="report-selection-override" style="font-size:11px;color:var(--fs-accent);margin-top:2px;">Link overridden: <a href="${raw_escape(overrideLink)}" target="_blank" rel="noopener noreferrer" style="color:var(--fs-accent);word-break:break-all;">${raw_escape(overrideLink)}</a> <button class="report-selection-action" data-selection-action="clearlink" data-id="${articleId}" title="Revert to original link" style="font-size:10px;">revert</button></div>`
+        : "";
+
+      return `<li><div class="report-selection-item"><div class="report-selection-item-main">${label}${overrideNote}</div><div class="report-selection-actions"><button class="report-selection-action" data-selection-action="editlink" data-id="${articleId}" title="Not the right link? Set correct URL">🔗</button><button class="report-selection-action" data-selection-action="up" data-id="${articleId}" ${i === 0 ? "disabled" : ""} title="Move up">↑</button><button class="report-selection-action" data-selection-action="down" data-id="${articleId}" ${i === (total - 1) ? "disabled" : ""} title="Move down">↓</button><button class="report-selection-action" data-selection-action="remove" data-id="${articleId}" title="Remove from selection">✕</button></div></div></li>`;
+    }).join("");
+
+    box.innerHTML = `<ol>${items}</ol>`;
+  }
+
+  function raw_reorderSelection(id, dir){
+    const articleId = Number(id || 0);
+    if (!articleId) return;
+    const currentIndex = rawState.selectionOrder.indexOf(articleId);
+    if (currentIndex < 0) return;
+
+    const nextIndex = currentIndex + Number(dir || 0);
+    if (nextIndex < 0 || nextIndex >= rawState.selectionOrder.length) return;
+
+    const tmp = rawState.selectionOrder[nextIndex];
+    rawState.selectionOrder[nextIndex] = rawState.selectionOrder[currentIndex];
+    rawState.selectionOrder[currentIndex] = tmp;
+
+    raw_renderPage();
+  }
+
+  function raw_updateSelectionSummary(msg){
+    const selectedRows = raw_getSelectedRowsOrdered();
+    const rows = selectedRows.filter(r => String(r.link || "").trim());
+    const count = rows.length;
+    raw_renderSelectionList(selectedRows);
+    if (R("raw-selectedPill")) R("raw-selectedPill").textContent = `${count} selected`;
+    const status = R("raw-reportStatus");
+    if (status) {
+      status.textContent = msg || (count < 3
+        ? "Pick at least 3 articles to generate the report."
+        : (count > 5
+          ? "More than 5 selected. First 5 links will be used for report generation."
+          : "Ready to generate report from selected articles."));
+    }
+
+    const disableGenerate = rawState.reportBusy || count < 3;
+    if (R("raw-generateSelectedBtn")) R("raw-generateSelectedBtn").disabled = disableGenerate;
+    if (R("raw-downloadSelectedBtn")) R("raw-downloadSelectedBtn").disabled = disableGenerate;
+  }
+
+  function raw_getCurrentPageSlice(){
+    const total = rawState.filtered.length;
+    const pageSize = rawState.pageSize;
+    const maxPage = Math.max(1, Math.ceil(total / pageSize));
+    const page = Math.min(rawState.page, maxPage);
+    const start = (page - 1) * pageSize;
+    return rawState.filtered.slice(start, start + pageSize);
+  }
+
+  function raw_clearSelectedArticles(){
+    rawState.selectedIds.clear();
+    rawState.selectionOrder = [];
+    rawState.linkOverrides = {};
+    raw_updateSelectionSummary("Selection cleared.");
+    raw_renderPage();
+  }
+
+  function raw_getSelectedLinksText(){
+    const rows = raw_getSelectedRowsOrdered().filter(r => {
+      const id = Number(r.id || 0);
+      return String(rawState.linkOverrides[id] || r.link || "").trim();
+    });
+    const links = rows.map(r => {
+      const id = Number(r.id || 0);
+      return String(rawState.linkOverrides[id] || r.link || "").trim();
+    }).slice(0, 5);
+    return links.join("\n");
+  }
+
+  function raw_generateReportFromSelection(){
+    const linksText = raw_getSelectedLinksText();
+    const lines = linksText.split("\n").map(v => v.trim()).filter(Boolean);
+    if (lines.length < 3) {
+      raw_notice("warn", "Please select at least 3 articles with valid links.");
+      raw_updateSelectionSummary();
+      return;
+    }
+
+    rawState.reportBusy = true;
+    rawState.reportPolling = true;
+    rawState.reportStartTs = Date.now();
+    raw_updateSelectionSummary("Generating report preview from selected articles…");
+    setTimeout(raw_pollReportProgress_, 1200);
+
+    google.script.run
+      .withSuccessHandler((html) => {
+        rawState.reportBusy = false;
+        rawState.reportPolling = false;
+        const frame = R("raw-reportFrame");
+        if (frame) {
+          frame.srcdoc = String(html || "");
+          frame.onload = function() {
+            try { frame.style.height = frame.contentDocument.body.scrollHeight + "px"; } catch(e) {}
+          };
+        }
+        if (R("raw-reportPreviewPanel")) R("raw-reportPreviewPanel").open = true;
+        raw_notice("ok", "✅ Report preview generated from selected articles.");
+        raw_updateSelectionSummary("Report preview generated below.");
+      })
+      .withFailureHandler((err) => {
+        rawState.reportBusy = false;
+        rawState.reportPolling = false;
+        const msg = err?.message || String(err || "Unknown error");
+        raw_notice("err", "❌ Report generation failed:\n" + msg);
+        raw_updateSelectionSummary("Report generation failed.");
+      })
+      .ui_generateFuturescanReportFromLinks(lines.join("\n"));
+  }
+
+  function raw_pollReportProgress_() {
+    if (!rawState.reportPolling) return;
+    google.script.run
+      .withSuccessHandler((prog) => {
+        if (!rawState.reportPolling) return;
+        if (!prog || !prog.phase) {
+          setTimeout(raw_pollReportProgress_, 1500);
+          return;
+        }
+        const PHASE_LABELS = {
+          init: "Initialising",
+          resolve: "Resolving URL",
+          fetch: "Fetching article",
+          ai: "AI processing",
+          pdf: "Generating PDF",
+          done: "Complete",
+          error: "Error"
+        };
+        const label = PHASE_LABELS[prog.phase] || prog.phase;
+        const secs = Math.round((Date.now() - rawState.reportStartTs) / 1000);
+        const detail = prog.detail ? "\n" + prog.detail : "";
+        raw_notice("busy", "⏳ " + label + "… (" + secs + "s)" + detail);
+        raw_updateSelectionSummary(label + "… " + secs + "s" + (prog.detail ? " — " + prog.detail : ""));
+        if (prog.phase !== "done" && prog.phase !== "error") {
+          setTimeout(raw_pollReportProgress_, 1500);
+        }
+      })
+      .withFailureHandler(() => {
+        if (!rawState.reportPolling) return;
+        setTimeout(raw_pollReportProgress_, 2000);
+      })
+      .ui_getReportProgress_v1();
+  }
+
+  function raw_downloadEmlFromSelection(){
+    const linksText = raw_getSelectedLinksText();
+    const lines = linksText.split("\n").map(v => v.trim()).filter(Boolean);
+    if (lines.length < 3) {
+      raw_notice("warn", "Please select at least 3 articles with valid links.");
+      raw_updateSelectionSummary();
+      return;
+    }
+
+    rawState.reportBusy = true;
+    const archiveToRepo = raw_shouldArchiveToRepo();
+    raw_updateSelectionSummary(archiveToRepo
+      ? "Building Outlook draft (.eml) and saving selected articles to the repo…"
+      : "Building Outlook draft (.eml) from selected articles…");
+
+    google.script.run
+      .withSuccessHandler((res) => {
+        rawState.reportBusy = false;
+        const filename = res && res.filename ? res.filename : "FutureScans.eml";
+        let b64 = res && res.b64 ? res.b64 : "";
+        if (!b64) throw new Error("No .eml payload returned.");
+
+        b64 = b64.replace(/-/g, "+").replace(/_/g, "/");
+        while (b64.length % 4) b64 += "=";
+
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+
+        const blob = new Blob([bytes], { type: "message/rfc822" });
+        const url = URL.createObjectURL(blob);
+
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+
+        const archived = !!(res && res.archivedToRepo);
+        const archivedCount = Number(res?.archivedCount || 0);
+        const archivedPdfCount = Number(res?.archivedPdfCount || 0);
+        raw_notice("ok", archived
+          ? `✅ Downloaded Outlook .eml and archived ${archivedCount || lines.length} article(s) to the repo. PDFs saved: ${archivedPdfCount}.`
+          : "✅ Downloaded Outlook .eml without saving to the repo.");
+        raw_updateSelectionSummary(archived
+          ? `Outlook draft downloaded and ${archivedCount || lines.length} article(s) archived to the repo. PDFs saved: ${archivedPdfCount}.`
+          : "Outlook draft downloaded without repo archive.");
+      })
+      .withFailureHandler((err) => {
+        rawState.reportBusy = false;
+        const msg = err?.message || String(err || "Unknown error");
+        raw_notice("err", "❌ Outlook draft generation failed:\n" + msg);
+        raw_updateSelectionSummary("Outlook draft generation failed.");
+      })
+      .ui_buildOutlookEmlFromLinks_v2(lines.join("\n"), { archiveToRepo: archiveToRepo });
+  }
+
+  function raw_runRpc(label, invokeFn, onSuccess, onFailure, opts){
+    opts = opts || {};
+    const warnAfterMs = Number(opts.warnAfterMs || 15000);
+    const hardTimeoutMs = Number(opts.hardTimeoutMs || 120000);
+
+    const seq = ++rawState.rpcSeq;
+    const start = Date.now();
+
+    const warnTimer = setTimeout(() => {
+      if (seq !== rawState.rpcSeq) return;
+      raw_notice("warn", `⏳ ${label} is still running… Elapsed: ${Math.round((Date.now()-start)/1000)}s`);
+      R("raw-lastRefresh").textContent = "Running…";
+    }, warnAfterMs);
+
+    const hardTimer = setTimeout(() => {
+      if (seq !== rawState.rpcSeq) return;
+      raw_notice("err",
+        `⚠️ ${label} is taking unusually long.\n` +
+        `Elapsed: ${Math.round((Date.now()-start)/1000)}s\n\n` +
+        `Check Apps Script → Executions for errors/timeouts.`
+      );
+      R("raw-lastRefresh").textContent = "Timed out";
+    }, hardTimeoutMs);
+
+    const gs = google.script.run
+      .withSuccessHandler((res) => {
+        if (seq !== rawState.rpcSeq) return;
+        clearTimeout(warnTimer);
+        clearTimeout(hardTimer);
+        onSuccess(res);
+      })
+      .withFailureHandler((err) => {
+        if (seq !== rawState.rpcSeq) return;
+        clearTimeout(warnTimer);
+        clearTimeout(hardTimer);
+        onFailure(err);
+      });
+
+    invokeFn(gs);
+  }
+
+  // ----- chips helpers -----
+  function raw_addToSet(setObj, value){
+    const v = String(value || "").trim();
+    if (!v) return;
+    setObj.add(v);
+  }
+  function raw_removeFromSet(setObj, value){ setObj.delete(value); }
+
+  function raw_renderChips(setObj, chipsElId, onRemove){
+    const el = R(chipsElId);
+    const arr = Array.from(setObj.values());
+    el.innerHTML = arr.map(v => `
+      <span class="chip">
+        <span>${raw_escape(v)}</span>
+        <span class="x" data-v="${raw_attr(v)}">×</span>
+      </span>
+    `).join("");
+
+    el.querySelectorAll(".x").forEach(x => {
+      x.addEventListener("click", () => {
+        const v = raw_unattr(x.getAttribute("data-v"));
+        onRemove(v);
+      });
+    });
+  }
+
+  function raw_renderAllChips(){
+    raw_renderChips(rawState.selTheme, "raw-themeChips", (v)=>{ raw_removeFromSet(rawState.selTheme,v); raw_apply(true); });
+    raw_renderChips(rawState.selPoi, "raw-poiChips", (v)=>{ raw_removeFromSet(rawState.selPoi,v); raw_apply(true); });
+    raw_renderChips(rawState.selSource, "raw-sourceChips", (v)=>{ raw_removeFromSet(rawState.selSource,v); raw_apply(true); });
+    raw_renderChips(rawState.selKwInc, "raw-kwIncChips", (v)=>{ raw_removeFromSet(rawState.selKwInc,v); raw_apply(true); });
+    raw_renderChips(rawState.selKwExc, "raw-kwExcChips", (v)=>{ raw_removeFromSet(rawState.selKwExc,v); raw_apply(true); });
+  }
+
+  function raw_fillDatalist(listId, facets){
+    const dl = R(listId);
+    dl.innerHTML = "";
+    (facets || []).forEach(it => {
+      const opt = document.createElement("option");
+      opt.value = it.value;
+      opt.label = it.count ? `${it.value} (${it.count})` : it.value;
+      dl.appendChild(opt);
+    });
+  }
+
+  function raw_parseDateInputMs(id, endOfDay){
+    const v = (R(id).value || "").trim();
+    if (!v) return null;
+    const d = new Date(v + "T00:00:00");
+    if (endOfDay) d.setHours(23,59,59,999);
+    const t = d.getTime();
+    return isNaN(t) ? null : t;
+  }
+
+  function raw_addFacet(kind){
+    const map = {
+      theme: { input:"raw-themeAdd", set: rawState.selTheme, norm: (s)=>String(s||"").trim() },
+      poi:   { input:"raw-poiAdd", set: rawState.selPoi, norm: (s)=>String(s||"").trim() },
+      source:{ input:"raw-sourceAdd", set: rawState.selSource, norm: (s)=>String(s||"").trim() },
+      kwInc: { input:"raw-kwIncAdd", set: rawState.selKwInc, norm: (s)=>String(s||"").trim().toLowerCase() },
+      kwExc: { input:"raw-kwExcAdd", set: rawState.selKwExc, norm: (s)=>String(s||"").trim().toLowerCase() },
+    };
+    const cfg = map[kind];
+    if (!cfg) return;
+
+    const valRaw = (R(cfg.input).value || "");
+    const val = cfg.norm(valRaw);
+    if (!val) return;
+
+    raw_addToSet(cfg.set, val);
+    R(cfg.input).value = "";
+    raw_renderAllChips();
+    raw_apply(true);
+  }
+
+  function raw_computeFitPageSize(){
+    const wrap = R("raw-wrap");
+    const cardsEl = R("raw-cards");
+    if (!wrap || !cardsEl) return 25;
+
+    const h = wrap.clientHeight || 0;
+    const usable = Math.max(120, h - 14);
+
+    const styles = window.getComputedStyle(cardsEl);
+    const gap = Number.parseFloat(styles.rowGap || styles.gap || "12") || 12;
+
+    let columns = 1;
+    const templateCols = String(styles.gridTemplateColumns || "").trim();
+    if (templateCols && templateCols !== "none") {
+      columns = Math.max(1, templateCols.split(/\s+/).filter(Boolean).length);
+    }
+
+    if (columns === 1) {
+      const minCardWidth = 280;
+      const containerW = cardsEl.clientWidth || 0;
+      if (containerW > 0) {
+        columns = Math.max(1, Math.floor((containerW + gap) / (minCardWidth + gap)));
+      }
+    }
+
+    const firstCard = cardsEl.querySelector(".card");
+    const cardH = Math.max(
+      80,
+      Number(firstCard?.offsetHeight || rawState.rowH || 220)
+    );
+
+    const rowsFit = Math.max(1, Math.floor((usable + gap) / (cardH + gap)));
+    return Math.max(1, rowsFit * columns);
+  }
+
+  function raw_getSelectedPageSize(){
+    const v = (R("raw-pageSize").value || "50").trim();
+    if (v === "fit") return raw_computeFitPageSize();
+    const n = Number(v);
+    return (isFinite(n) && n > 0) ? n : 50;
+  }
+
+  function raw_syncWrapOverflow(){
+    const v = (R("raw-pageSize").value || "").trim();
+    // If Fit screen, we aim for no table scroll (pagination only)
+    R("raw-wrap").style.overflow = (v === "fit") ? "hidden" : "auto";
+  }
+
+  function raw_bootstrap(){
+    raw_removeLegacyInlineReportUi();
+    raw_notice("busy", "🔄 Loading table…");
+
+    raw_runRpc(
+      "Loading table",
+      (gs) => gs.ui_getRawArticles_bootstrap_v1(),
+      (res) => {
+        if (!res || !res.ok) {
+          raw_notice("err", "❌ Failed:\n" + (res?.message || JSON.stringify(res, null, 2)));
+          return;
+        }
+
+        rawState.boot = res;
+        rawState.demoMode = !!res.demoMode;
+        const incomingRows = Array.isArray(res.rows) ? res.rows : [];
+        rawState.allRows = incomingRows.map(r => {
+          const row = (r && typeof r === "object") ? r : {};
+          const title = String(row.title || "");
+          const link = String(row.link || "");
+          const source = String(row.source || "");
+          const theme = String(row.theme || "");
+          const poi = String(row.poi || "");
+          const keywords = String(row.keywords || "");
+          const llmRecommendation = String(row.llmRecommendation || "");
+          const llmSummary = String(row.llmSummary || "");
+          const llmReasons = Array.isArray(row.llmReasons) ? row.llmReasons.map(x => String(x || "").trim()).filter(Boolean) : [];
+          return Object.assign({
+            title,
+            link,
+            source,
+            theme,
+            poi,
+            keywords,
+            keywordsList: Array.isArray(row.keywordsList) ? row.keywordsList : [],
+            llmScore: Number.isFinite(Number(row.llmScore)) ? Number(row.llmScore) : null,
+            llmRecommendation,
+            llmSummary,
+            llmReasons,
+            llmRecommended: !!row.llmRecommended,
+            searchText: (title + " " + link + " " + source + " " + theme + " " + poi + " " + keywords + " " + llmRecommendation + " " + llmSummary + " " + llmReasons.join(" ")).toLowerCase()
+          }, row);
+        });
+        rawState.selectedIds.clear();
+        rawState.selectionOrder = [];
+        rawState.reportBusy = false;
+        rawState.activePanelId = null;
+        raw_syncDetailModal(false);
+        rawState.page = 1;
+        raw_rebuildFuseIndex();
+
+        raw_fillDatalist("raw-themeList",  res.facets?.themes || []);
+        raw_fillDatalist("raw-poiList",    res.facets?.pois || []);
+        raw_fillDatalist("raw-sourceList", res.facets?.sources || []);
+        raw_fillDatalist("raw-kwList",     res.facets?.keywords || []);
+
+        raw_renderAllChips();
+
+        // Demo mode: show hero instead of cards on initial load
+        var hero = R("raw-demoHero");
+        if (rawState.demoMode && !rawState.demoSearchDone) {
+          hero.style.display = "";
+          R("raw-cards").style.display = "none";
+          R("raw-empty").style.display = "none";
+        } else {
+          hero.style.display = "none";
+          R("raw-cards").style.display = "";
+        }
+
+        raw_apply(true);
+        raw_applyPendingSelection_();
+        if (R("raw-llmPrompt") && !String(R("raw-llmPrompt").value || "").trim()) {
+          R("raw-llmPrompt").value = RAW_LLM_DEFAULT_PROMPT;
+        }
+      },
+      (err) => {
+        const msg = err?.message || (typeof err === "string" ? err : JSON.stringify(err, null, 2));
+        raw_notice("err", "❌ Table load error:\n" + msg);
+      },
+      { warnAfterMs: 15000, hardTimeoutMs: 120000 }
+    );
+  }
+
+  function raw_apply(resetToFirstPage){
+    if (resetToFirstPage) rawState.page = 1;
+
+    raw_syncWrapOverflow();
+
+    rawState.pageSize = raw_getSelectedPageSize();
+    const q = (R("raw-q").value || "").trim().toLowerCase();
+    R("raw-qHint").textContent = "";
+
+    const fromMs = raw_parseDateInputMs("raw-dateFrom", false);
+    const toMs   = raw_parseDateInputMs("raw-dateTo", true);
+
+    const themes = rawState.selTheme;
+    const pois   = rawState.selPoi;
+    const sources= rawState.selSource;
+    const kwInc  = rawState.selKwInc;
+    const kwExc  = rawState.selKwExc;
+    const kwMode = (R("raw-kwMode").value || "any");
+    const llmRecOnly = !!R("raw-llmRecOnly").checked;
+
+    var fuseMatchIds = null;
+    if (q && fuseRaw) {
+      fuseMatchIds = new Set(fuseRaw.search(q).map(function(r){ return r.item.id; }));
+    }
+
+    let filtered = [];
+    try {
+      filtered = rawState.allRows.filter(r => {
+        const rowThemes = Array.isArray(r.themeList) && r.themeList.length
+          ? r.themeList
+          : (String(r.theme || "").trim() ? [String(r.theme || "").trim()] : []);
+        const rowPois = Array.isArray(r.poiList) && r.poiList.length
+          ? r.poiList
+          : (String(r.poi || "").trim() ? [String(r.poi || "").trim()] : []);
+
+        if (themes.size) {
+          let themeMatch = false;
+          themes.forEach(t => { if (rowThemes.includes(t)) themeMatch = true; });
+          if (!themeMatch) return false;
+        }
+        if (pois.size) {
+          let poiMatch = false;
+          pois.forEach(p => { if (rowPois.includes(p)) poiMatch = true; });
+          if (!poiMatch) return false;
+        }
+        if (sources.size && !sources.has(r.source)) return false;
+
+        if (fromMs && r.dateMs && r.dateMs < fromMs) return false;
+        if (toMs && r.dateMs && r.dateMs > toMs) return false;
+
+        const klist = (r.keywordsList || []);
+
+        if (kwInc.size) {
+          if (kwMode === "all") {
+            let okAll = true;
+            kwInc.forEach(k => { if (!klist.includes(k)) okAll = false; });
+            if (!okAll) return false;
+          } else {
+            let okAny = false;
+            kwInc.forEach(k => { if (klist.includes(k)) okAny = true; });
+            if (!okAny) return false;
+          }
+        }
+
+        if (kwExc.size) {
+          let bad = false;
+          kwExc.forEach(k => { if (klist.includes(k)) bad = true; });
+          if (bad) return false;
+        }
+
+        if (q) {
+          if (fuseMatchIds) {
+            if (!fuseMatchIds.has(r.id)) return false;
+          } else if (!r.searchText || !r.searchText.includes(q)) {
+            return false;
+          }
+        }
+        if (llmRecOnly && !r.llmRecommended) return false;
+        return true;
+      });
+    } catch (err) {
+      raw_notice("err", "❌ Filter error:\n" + (err?.message || String(err)));
+      filtered = [];
+    }
+
+    // sort
+    const sv = (R("raw-sort").value || "dateDesc");
+    const cmpStr = (a,b) => String(a||"").localeCompare(String(b||""));
+    const customFirst = (cmp) => function(a, b) {
+      const aCustom = !!a.isCustom;
+      const bCustom = !!b.isCustom;
+      if (aCustom !== bCustom) return aCustom ? -1 : 1;
+      return cmp(a, b);
+    };
+    let comparator = customFirst((a,b)=> (b.dateMs||0) - (a.dateMs||0));
+    if (sv === "dateAsc") comparator = customFirst((a,b)=> (a.dateMs||0) - (b.dateMs||0));
+    if (sv === "sourceAsc") comparator = customFirst((a,b)=> cmpStr(a.source,b.source));
+    if (sv === "themeAsc") comparator = customFirst((a,b)=> cmpStr(a.theme,b.theme));
+    if (sv === "poiAsc") comparator = customFirst((a,b)=> cmpStr(a.poi,b.poi));
+    if (sv === "titleAsc") comparator = customFirst((a,b)=> cmpStr(a.title,b.title));
+    if (sv === "llmScoreDesc") comparator = customFirst((a,b)=> (Number(b.llmScore || -1) - Number(a.llmScore || -1)));
+    filtered.sort(comparator);
+    rawState.filtered = filtered;
+
+    raw_renderAllChips();
+    raw_updateSummary();
+    raw_renderTopicTabs();
+    raw_renderPage();
+  }
+
+  function raw_updateSummary(){
+    const parts = [];
+    if (rawState.selTheme.size)  parts.push(`Theme: ${rawState.selTheme.size}`);
+    if (rawState.selPoi.size)    parts.push(`POI: ${rawState.selPoi.size}`);
+    if (rawState.selSource.size) parts.push(`Source: ${rawState.selSource.size}`);
+    if (rawState.selKwInc.size)  parts.push(`Include: ${rawState.selKwInc.size} (${(R("raw-kwMode").value||"any").toUpperCase()})`);
+    if (rawState.selKwExc.size)  parts.push(`Exclude: ${rawState.selKwExc.size}`);
+    if (R("raw-llmRecOnly").checked) parts.push("LLM recommended");
+    if ((R("raw-dateFrom").value||"") || (R("raw-dateTo").value||"")) parts.push("Date range");
+    if ((R("raw-q").value||"").trim()) parts.push("Search");
+
+    R("raw-resultPill").textContent = `Results: ${rawState.filtered.length}`;
+
+    const countPill = R("raw-filterCountPill");
+    if (countPill) countPill.textContent = parts.length ? `${parts.length} active` : `0`;
+  }
+
+  /* ── POI topic tabs ── */
+  function raw_renderTopicTabs(){
+    const container = R("raw-topicTabs");
+    if (!container) return;
+    const poiList = (rawState.boot?.facets?.pois || []).map(f => f.value).filter(Boolean);
+    if (!poiList.length) { container.innerHTML = ""; return; }
+
+    // Count articles per POI using all filters EXCEPT POI
+    const q = (R("raw-q")?.value || "").trim().toLowerCase();
+    const fromMs = raw_parseDateInputMs("raw-dateFrom", false);
+    const toMs   = raw_parseDateInputMs("raw-dateTo", true);
+    const themes  = rawState.selTheme;
+    const sources = rawState.selSource;
+    const kwInc   = rawState.selKwInc;
+    const kwExc   = rawState.selKwExc;
+    const kwMode  = (R("raw-kwMode")?.value || "any");
+    const llmRecOnly = !!R("raw-llmRecOnly")?.checked;
+
+    // Build Fuse match set for search query (must be local — raw_apply's var is out of scope)
+    var tabFuseMatchIds = null;
+    if (q && typeof fuseRaw !== 'undefined' && fuseRaw) {
+      tabFuseMatchIds = new Set(fuseRaw.search(q).map(function(r){ return r.item.id; }));
+    }
+
+    const counts = {};  // poi → count
+    let totalPass = 0;
+    for (const r of rawState.allRows) {
+      // Apply all non-POI filters
+      const rowThemes = Array.isArray(r.themeList) && r.themeList.length
+        ? r.themeList : (String(r.theme || "").trim() ? [String(r.theme || "").trim()] : []);
+      if (themes.size) { let m = false; themes.forEach(t => { if (rowThemes.includes(t)) m = true; }); if (!m) continue; }
+      if (sources.size && !sources.has(r.source)) continue;
+      if (fromMs && r.dateMs && r.dateMs < fromMs) continue;
+      if (toMs && r.dateMs && r.dateMs > toMs) continue;
+      const klist = r.keywordsList || [];
+      if (kwInc.size) {
+        if (kwMode === "all") { let ok = true; kwInc.forEach(k => { if (!klist.includes(k)) ok = false; }); if (!ok) continue; }
+        else { let ok = false; kwInc.forEach(k => { if (klist.includes(k)) ok = true; }); if (!ok) continue; }
+      }
+      if (kwExc.size) { let bad = false; kwExc.forEach(k => { if (klist.includes(k)) bad = true; }); if (bad) continue; }
+      if (q) { if (tabFuseMatchIds) { if (!tabFuseMatchIds.has(r.id)) continue; } else if (!r.searchText || !r.searchText.includes(q)) continue; }
+      if (llmRecOnly && !r.llmRecommended) continue;
+
+      totalPass++;
+      const rowPois = Array.isArray(r.poiList) && r.poiList.length
+        ? r.poiList : (String(r.poi || "").trim() ? [String(r.poi || "").trim()] : []);
+      for (const p of rowPois) { counts[p] = (counts[p] || 0) + 1; }
+    }
+
+    const activePoi = rawState.selPoi.size === 1 ? [...rawState.selPoi][0] : null;
+    const isAll = rawState.selPoi.size === 0;
+
+    let html = `<div class="topic-tab${isAll ? " active" : ""}" data-poi="">All <span class="tab-count">${totalPass}</span></div>`;
+    for (const p of poiList) {
+      const c = counts[p] || 0;
+      const active = (activePoi === p) ? " active" : "";
+      html += `<div class="topic-tab${active}" data-poi="${raw_escape(p)}">${raw_escape(p)} <span class="tab-count">${c}</span></div>`;
+    }
+    container.innerHTML = html;
+  }
+
+  // POI tab click handler (event delegation)
+  (function(){
+    const container = document.getElementById("raw-topicTabs");
+    if (!container) return;
+    container.addEventListener("click", function(e){
+      const tab = e.target.closest(".topic-tab");
+      if (!tab) return;
+      const poi = tab.getAttribute("data-poi");
+      rawState.selPoi.clear();
+      if (poi) rawState.selPoi.add(poi);
+      raw_apply(true);
+    });
+  })();
+
+  function raw_renderPage(){
+    const total = rawState.filtered.length;
+    const pageSize = rawState.pageSize;
+    const maxPage = Math.max(1, Math.ceil(total / pageSize));
+    rawState.page = Math.min(rawState.page, maxPage);
+
+    const start = (rawState.page - 1) * pageSize;
+    const slice = rawState.filtered.slice(start, start + pageSize);
+
+    R("raw-pageInfo").textContent = `Page ${rawState.page} / ${maxPage}`;
+    R("raw-prev").disabled = (rawState.page <= 1);
+    R("raw-next").disabled = (rawState.page >= maxPage);
+
+    R("raw-showing").textContent = `Showing: ${slice.length}`;
+    R("raw-lastRefresh").textContent = "Updated @ " + new Date().toLocaleTimeString();
+
+    const empty = R("raw-empty");
+    empty.style.display = total ? "none" : "block";
+
+    const cards = slice.map(r => {
+      const title = raw_escape(r.title || "");
+      const link = (r.link || "").trim();
+      const dateLabel = raw_escape(raw_normalizeToUtc(r.dateDisplay) || "No date");
+      const titleHtml = link
+        ? `<a href="${raw_escape(link)}" target="_blank" rel="noopener noreferrer">${title}</a>`
+        : title;
+
+      const srcRaw = String(r.source || "");
+      const thmRaw = String(r.theme || "");
+      const poiRaw = String(r.poi || "");
+
+      const kws = (r.keywordsList || []).slice(0, 8)
+        .map(k => `<span class="kw-pill" title="${raw_escape(k)}">${raw_escape(k)}</span>`).join("");
+
+      const tag = (kind, value) => value
+        ? `<span class="tag tag--${kind} clickable" data-kind="${kind}" data-v="${raw_attr(value)}">${raw_escape(value)}</span>`
+        : "—";
+      const tags = (kind, value) => {
+        const parts = String(value || "").split(/\s*\|\s*/).map(s => s.trim()).filter(Boolean);
+        return parts.length ? parts.map(v => tag(kind, v)).join(" ") : "—";
+      };
+
+      const llmScore = Number.isFinite(Number(r.llmScore)) ? Number(r.llmScore).toFixed(1) : "—";
+      const recRaw = String(r.llmRecommendation || "").trim();
+      const recNorm = recRaw ? recRaw.toLowerCase() : "unknown";
+      const recClass = recNorm === "publish" ? "publish" : (recNorm === "maybe" ? "maybe" : (recNorm === "skip" ? "skip" : "unknown"));
+      const recLabel = recRaw || "Unknown";
+      const thumbCandidates = raw_buildThumbCandidates(link);
+      const thumb = thumbCandidates[0] || "";
+      const thumbCandidatesAttr = raw_attr(JSON.stringify(thumbCandidates));
+
+      const descParts = [];
+      if (srcRaw) descParts.push(`Source: ${raw_escape(srcRaw)}`);
+      if (thmRaw) descParts.push(`Theme: ${raw_escape(thmRaw)}`);
+      if (poiRaw) descParts.push(`POI: ${raw_escape(poiRaw)}`);
+      const desc = descParts.length ? descParts.join(" • ") : "No category tags available yet.";
+
+      const articleId = Number(r.id || 0);
+      const isSelected = rawState.selectedIds.has(articleId);
+      const selectionNumber = isSelected ? (rawState.selectionOrder.indexOf(articleId) + 1) : 0;
+      const isActive = rawState.activePanelId === articleId;
+      const isLlmLoading = rawState.loadingIds.has(articleId);
+      const isCustom = !!r.isCustom;
+      const isCarryOver = !!r.carryOver;
+      const summaryText = String(r.llmSummary || "").trim();
+      const llmBtnLabel = isLlmLoading
+        ? "Loading..."
+        : (summaryText ? "Refresh LLM" : "Load LLM");
+      const llmRereadLabel = isLlmLoading ? "Working..." : "Re-read & rescore";
+      const carryOverLabel = isCarryOver ? "Remove Keep" : "Keep";
+      const carryOverTitle = isCarryOver
+        ? "Remove carry-over protection (article can be pruned)"
+        : "Keep this article for next week (protect from pruning)";
+
+      return `
+        <article class="card ${isActive ? "active" : ""} ${isCustom ? "card--custom" : ""} ${isCarryOver ? "card--carryover" : ""}" data-id="${articleId}">
+          <div class="card-media">
+            ${thumb ? `<img class="card-media-img" src="${raw_escape(thumb)}" data-thumb-candidates="${thumbCandidatesAttr}" data-thumb-index="0" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="raw_onThumbError(this)"/>` : ""}
+            <label class="card-select" data-stop-card-toggle="1" title="Select article for report generation">
+              <input class="raw-card-select" type="checkbox" data-id="${articleId}" ${isSelected ? "checked" : ""}/>
+              <span>Select</span>
+            </label>
+            ${selectionNumber ? `<span class="selectionOrderBadge">#${selectionNumber}</span>` : ""}
+            ${isCustom ? '<span class="customBadge">Custom</span>' : ""}
+            ${isCarryOver ? '<span class="carryOverBadge">Kept</span>' : ""}
+            <span class="card-date">${dateLabel}</span>
+            <div class="scoreBadge">LLM<span>${llmScore}</span></div>
+          </div>
+          <div class="card-body">
+            <div class="card-title">${titleHtml}</div>
+            <div class="card-desc">${desc}</div>
+            <div class="card-actions-top">
+              <button class="btn mini ${isCarryOver ? "btn--carryover" : ""}" data-action="carry-over" data-id="${articleId}" data-stop-card-toggle="1" title="${carryOverTitle}">${carryOverLabel}</button>
+              <button class="btn mini card-llm-btn" data-action="llm-refresh" data-id="${articleId}" ${isLlmLoading ? "disabled" : ""} title="Refresh LLM output using the currently saved article text">${llmBtnLabel}</button>
+              <button class="btn mini card-llm-btn" data-action="llm-reread" data-id="${articleId}" ${isLlmLoading ? "disabled" : ""} title="Fetch article text again, then rerun LLM scoring and summary">${llmRereadLabel}</button>
+            </div>
+            <div class="card-actions-note">Refresh = use saved text • Re-read = fetch article again</div>
+            <div class="card-tags">
+              ${tag("source", srcRaw)}
+              ${tags("theme", thmRaw)}
+              ${tags("poi", poiRaw)}
+              <span class="llmBadge llmBadge--${recClass}">${raw_escape(recLabel)}</span>
+            </div>
+          </div>
+          <div class="card-footer">
+            <div class="card-kws">${kws}</div>
+          </div>
+        </article>
+      `;
+    }).join("");
+
+    R("raw-cards").innerHTML = cards;
+    const firstCard = R("raw-cards")?.querySelector(".card");
+    if (firstCard && firstCard.offsetHeight) rawState.rowH = firstCard.offsetHeight;
+
+    // Card reveal animation for demo mode
+    if (rawState._revealAfterRender) {
+      rawState._revealAfterRender = false;
+      var allCards = R("raw-cards").querySelectorAll(".card");
+      for (var ci = 0; ci < allCards.length; ci++) {
+        allCards[ci].style.setProperty("--i", ci);
+      }
+      R("raw-cards").classList.add("revealing");
+      setTimeout(function(){ R("raw-cards").classList.remove("revealing"); }, 1500);
+    }
+
+    raw_updateSelectionSummary();
+    raw_noticeClear();
+
+    // Refresh detail modal content if open (e.g. after LLM data loads)
+    if (rawState.activePanelId) {
+      raw_populatePanel(rawState.activePanelId);
+    }
+  }
+
+  function raw_refreshSearchText(row){
+    if (!row || typeof row !== "object") return;
+    const llmReasons = Array.isArray(row.llmReasons) ? row.llmReasons : [];
+    row.searchText = (
+      String(row.title || "") + " " +
+      String(row.link || "") + " " +
+      String(row.source || "") + " " +
+      String(row.theme || "") + " " +
+      String(row.poi || "") + " " +
+      String(row.keywords || "") + " " +
+      String(row.llmRecommendation || "") + " " +
+      String(row.llmSummary || "") + " " +
+      llmReasons.join(" ") +
+      (row.carryOver ? " carryover" : "")
+    ).toLowerCase();
+  }
+
+  function raw_toggleCarryOver(articleId) {
+    const id = Number(articleId || 0);
+    if (!id) return;
+    const row = rawState.allRows.find(r => Number(r?.id || 0) === id);
+    if (!row) return;
+
+    const newVal = !row.carryOver;
+    row.carryOver = newVal;
+    raw_refreshSearchText(row);
+    raw_renderPage();
+
+    google.script.run
+      .withSuccessHandler(function() {})
+      .withFailureHandler(function(err) {
+        // Revert on failure
+        row.carryOver = !newVal;
+        raw_refreshSearchText(row);
+        raw_renderPage();
+        raw_notice("err", "Failed to update carry-over: " + (err?.message || err));
+      })
+      .ui_setArticleCarryOver_v1({ rows: [{ id: id, carryOver: newVal }] });
+  }
+
+  function raw_isPublishRecommendation_(value){
+    const rec = String(value || "").trim().toLowerCase();
+    if (!rec) return false;
+    return rec === "publish" || rec.includes("publish");
+  }
+
+  function raw_loadLlmThoughtsForCardPromise(articleId, opts){
+    return new Promise((resolve, reject) => {
+      opts = opts || {};
+      const fetchText = opts.fetchText === true;
+      const id = Number(articleId || 0);
+      if (!id) { resolve({ skipped: true }); return; }
+
+      raw_runRpc(
+        "Card LLM thoughts",
+        (gs) => gs.ui_runRawArticleLlmThoughts_v1({ id, prompt: raw_getActivePrompt(), fetchText }),
+        (res) => {
+          if (!res || res.ok !== true || !res.row) {
+            reject(new Error(res?.message || "Could not load LLM thoughts for this article."));
+            return;
+          }
+
+          const row = res.row || {};
+          const target = rawState.allRows.find((r) => Number(r?.id || 0) === id);
+          if (target) {
+            target.llmScore = Number.isFinite(Number(row.llmScore)) ? Number(row.llmScore) : null;
+            target.llmRecommendation = String(row.llmRecommendation || "").trim();
+            target.llmSummary = String(row.llmSummary || "").trim();
+            target.llmReasons = Array.isArray(row.llmReasons) ? row.llmReasons.map(x => String(x || "").trim()).filter(Boolean) : [];
+            target.llmRecommended = !!row.llmRecommended;
+            raw_refreshSearchText(target);
+          }
+          resolve({ ok: true, row: res.row || {} });
+        },
+        (err) => {
+          const msg = err?.message || (typeof err === "string" ? err : JSON.stringify(err, null, 2));
+          reject(new Error(msg));
+        },
+        { warnAfterMs: 12000, hardTimeoutMs: 3 * 60 * 1000 }
+      );
+    });
+  }
+
+  async function raw_rereadPublishBatch(){
+    const targets = (rawState.filtered || []).filter((r) => raw_isPublishRecommendation_(r?.llmRecommendation));
+    if (!targets.length) {
+      raw_notice("warn", "No publish-recommended articles in the current filtered results.");
+      return;
+    }
+
+    raw_setBusyUI(true);
+    let done = 0;
+    let failed = 0;
+
+    raw_notice("busy", `🧠 Re-reading + reloading ${targets.length} publish article(s)...`);
+    for (const row of targets) {
+      const id = Number(row?.id || 0);
+      if (!id) continue;
+
+      rawState.loadingIds.add(id);
+      raw_renderPage();
+      R("raw-lastRefresh").textContent = `Bulk re-read... ${done + 1}/${targets.length}`;
+
+      try {
+        await raw_loadLlmThoughtsForCardPromise(id, { fetchText: true });
+        done += 1;
+      } catch (err) {
+        failed += 1;
+      } finally {
+        rawState.loadingIds.delete(id);
+      }
+    }
+
+    raw_setBusyUI(false);
+    raw_apply(false);
+
+    if (failed > 0) {
+      raw_notice("warn", `⚠️ Bulk re-read finished with partial errors. Updated: ${done}/${targets.length}, failed: ${failed}.`);
+    } else {
+      raw_notice("ok", `✅ Bulk re-read complete. Updated ${done} publish article(s).`);
+    }
+    R("raw-lastRefresh").textContent = "Bulk re-read done @ " + new Date().toLocaleTimeString();
+  }
+
+  function raw_loadLlmThoughtsForCard(articleId, opts){
+    opts = opts || {};
+    const fetchText = opts.fetchText === true;
+    const id = Number(articleId || 0);
+    if (!id || rawState.loadingIds.has(id)) return;
+
+    rawState.loadingIds.add(id);
+    raw_renderPage();
+    raw_notice("busy", fetchText
+      ? "🧠 Re-reading article text + loading fresh LLM thoughts..."
+      : "🧠 Loading LLM thoughts for this article...");
+    R("raw-lastRefresh").textContent = fetchText ? "Re-reading + scoring card LLM..." : "Loading card LLM...";
+
+    raw_runRpc(
+      "Card LLM thoughts",
+      (gs) => gs.ui_runRawArticleLlmThoughts_v1({ id, prompt: raw_getActivePrompt(), fetchText }),
+      (res) => {
+        rawState.loadingIds.delete(id);
+
+        if (!res || res.ok !== true || !res.row) {
+          raw_notice("err", "❌ Could not load LLM thoughts for this article.\n" + (res?.message || JSON.stringify(res, null, 2)));
+          R("raw-lastRefresh").textContent = "Card LLM failed";
+          raw_renderPage();
+          return;
+        }
+
+        const row = res.row || {};
+        const target = rawState.allRows.find((r) => Number(r?.id || 0) === id);
+        if (target) {
+          target.llmScore = Number.isFinite(Number(row.llmScore)) ? Number(row.llmScore) : null;
+          target.llmRecommendation = String(row.llmRecommendation || "").trim();
+          target.llmSummary = String(row.llmSummary || "").trim();
+          target.llmReasons = Array.isArray(row.llmReasons) ? row.llmReasons.map(x => String(x || "").trim()).filter(Boolean) : [];
+          target.llmRecommended = !!row.llmRecommended;
+          raw_refreshSearchText(target);
+        }
+
+        raw_notice("ok", fetchText
+          ? "✅ Fresh LLM thoughts loaded after re-reading article text."
+          : "✅ LLM thoughts loaded for this article.");
+        R("raw-lastRefresh").textContent = (fetchText ? "Card re-read + LLM updated @ " : "Card LLM updated @ ") + new Date().toLocaleTimeString();
+        raw_apply(false);
+      },
+      (err) => {
+        rawState.loadingIds.delete(id);
+        const msg = err?.message || (typeof err === "string" ? err : JSON.stringify(err, null, 2));
+        raw_notice("err", "❌ Card LLM RPC error:\n" + msg);
+        R("raw-lastRefresh").textContent = "Card LLM failed";
+        raw_renderPage();
+      },
+      { warnAfterMs: 12000, hardTimeoutMs: 3 * 60 * 1000 }
+    );
+  }
+
+  function raw_clear(){
+    R("raw-q").value = "";
+    R("raw-dateFrom").value = "";
+    R("raw-dateTo").value = "";
+    R("raw-sort").value = "llmScoreDesc";
+    R("raw-kwMode").value = "any";
+    R("raw-llmRecOnly").checked = false;
+
+    rawState.selTheme.clear();
+    rawState.selPoi.clear();
+    rawState.selSource.clear();
+    rawState.selKwInc.clear();
+    rawState.selKwExc.clear();
+
+    raw_renderAllChips();
+    raw_apply(true);
+  }
+
+  function raw_prev(){ if (rawState.page > 1) { rawState.page--; raw_renderPage(); } }
+  function raw_next(){
+    const maxPage = Math.max(1, Math.ceil(rawState.filtered.length / rawState.pageSize));
+    if (rawState.page < maxPage) { rawState.page++; raw_renderPage(); }
+  }
+
+  function raw_resetToSevenDayView(){
+    raw_clear();
+    const d = new Date();
+    const from = new Date(d.getTime());
+    from.setDate(from.getDate() - 6);
+    const toIso = d.toISOString().slice(0,10);
+    const fromIso = from.toISOString().slice(0,10);
+    R("raw-dateFrom").value = fromIso;
+    R("raw-dateTo").value = toIso;
+    raw_apply(true);
+    raw_notice("ok", "✅ Filters reset to last 7 days.");
+  }
+
+  function raw_pruneToTwoWeeksNow(){
+    raw_setBusyUI(true);
+    raw_notice("busy", "🧹 Pruning Raw Articles older than 7 days…");
+    raw_runRpc(
+      "Prune Raw Articles",
+      (gs) => gs.ui_pruneRawArticlesNow_v1({ days: 7 }),
+      (res) => {
+        raw_setBusyUI(false);
+        if (!res || res.ok !== true) {
+          raw_notice("err", "❌ Prune failed.\n" + JSON.stringify(res, null, 2));
+          return;
+        }
+        const prune = res.prune || {};
+        raw_notice("ok", `✅ Prune complete.\nRemoved: ${prune.removed || 0}\nKept: ${prune.kept || 0}\nWindow: ${prune.maxAgeDays || 7} days`);
+        raw_resetToSevenDayView();
+        raw_bootstrap();
+      },
+      (err) => {
+        raw_setBusyUI(false);
+        const msg = err?.message || (typeof err === "string" ? err : JSON.stringify(err, null, 2));
+        raw_notice("err", "❌ Prune RPC error:\n" + msg);
+      },
+      { warnAfterMs: 15000, hardTimeoutMs: 180000 }
+    );
+  }
+
+  // ===== Detail modal helpers =====
+  function raw_syncDetailModal(forceOpen){
+    const isOpen = typeof forceOpen === "boolean"
+      ? forceOpen
+      : !!rawState.activePanelId;
+    const layout = R("raw-panel-layout");
+    const overlay = R("raw-detail-overlay");
+
+    if (layout) layout.classList.toggle("panel-open", isOpen);
+    if (overlay) {
+      overlay.classList.toggle("show", isOpen);
+      overlay.setAttribute("aria-hidden", isOpen ? "false" : "true");
+    }
+    if (document.body) {
+      document.body.classList.toggle("raw-detail-open", isOpen);
+    }
+  }
+
+  function raw_populatePanel(articleId){
+    const id = Number(articleId || 0);
+    const panelBody = R("raw-panel-body");
+    if (!id) {
+      panelBody.innerHTML = '<div class="dp-empty">Click a card to view details here.</div>';
+      return;
+    }
+
+    const row = rawState.allRows.find(r => Number(r?.id || 0) === id);
+    if (!row) {
+      panelBody.innerHTML = '<div class="dp-empty">Article data not found.</div>';
+      return;
+    }
+
+    const title = raw_escape(row.title || "Untitled");
+    const link = (row.link || "").trim();
+    const titleHtml = link
+      ? `<a href="${raw_escape(link)}" target="_blank" rel="noopener noreferrer">${title}</a>`
+      : title;
+
+    const dateLabel = raw_escape(raw_normalizeToUtc(row.dateDisplay) || "No date");
+    const srcRaw = raw_escape(row.source || "");
+    const thmRaw = row.theme || "";
+    const poiRaw = row.poi || "";
+    const thmParts = thmRaw.split(/\s*\|\s*/).map(s => s.trim()).filter(Boolean);
+    const poiParts = poiRaw.split(/\s*\|\s*/).map(s => s.trim()).filter(Boolean);
+
+    const llmScore = Number.isFinite(Number(row.llmScore)) ? Number(row.llmScore).toFixed(1) : "—";
+    const recRaw = String(row.llmRecommendation || "").trim();
+    const recNorm = recRaw ? recRaw.toLowerCase() : "unknown";
+    const recClass = recNorm === "publish" ? "publish" : (recNorm === "maybe" ? "maybe" : (recNorm === "skip" ? "skip" : "unknown"));
+    const recLabel = recRaw || "Unknown";
+
+    const reasonItems = (row.llmReasons || [])
+      .map(x => `<li>${raw_escape(x)}</li>`).join("");
+    const summaryText = String(row.llmSummary || "").trim();
+    const allKeywords = (row.keywordsList || [])
+      .map(k => `<span class="kw-pill" title="${raw_escape(k)}">${raw_escape(k)}</span>`).join("");
+
+    const isLlmLoading = rawState.loadingIds.has(id);
+    const llmBtnLabel = isLlmLoading ? "Loading..." : (summaryText ? "Refresh LLM" : "Load LLM");
+    const llmRereadLabel = isLlmLoading ? "Working..." : "Re-read &amp; rescore";
+
+    const isCustomPanel = !!row.isCustom;
+    const isCarryOverPanel = !!row.carryOver;
+    const coPanelLabel = isCarryOverPanel ? "Remove Keep" : "Keep";
+    const coPanelTitle = isCarryOverPanel
+      ? "Remove carry-over protection (article can be pruned)"
+      : "Keep this article for next week (protect from pruning)";
+
+    panelBody.innerHTML = `
+      <div class="dp-article-title">${titleHtml}</div>
+
+      <div class="dp-meta">
+        ${isCustomPanel ? '<span class="customBadge">Custom</span>' : ""}
+        ${isCarryOverPanel ? '<span class="carryOverBadge">Kept</span>' : ""}
+        <span class="card-date">${dateLabel}</span>
+        <div class="scoreBadge" style="position:static;">LLM<span>${llmScore}</span></div>
+        <span class="llmBadge llmBadge--${recClass}">${raw_escape(recLabel)}</span>
+      </div>
+
+      ${srcRaw || thmRaw || poiRaw ? `
+      <div class="dp-meta">
+        ${srcRaw ? `<span class="tag tag--source">${srcRaw}</span>` : ""}
+        ${thmParts.map(t => `<span class="tag tag--theme">${raw_escape(t)}</span>`).join("") || ""}
+        ${poiParts.map(p => `<span class="tag tag--poi">${raw_escape(p)}</span>`).join("") || ""}
+      </div>` : ""}
+
+      <div class="dp-section">
+        <div class="dp-section-label">Summary</div>
+        <div class="dp-section-content">${summaryText ? raw_escape(summaryText) : '<span class="dp-empty">No summary available yet.</span>'}</div>
+      </div>
+
+      <div class="dp-section">
+        <div class="dp-section-label">Reasons</div>
+        <div class="dp-section-content">${reasonItems
+          ? `<ul class="dp-reason-list">${reasonItems}</ul>`
+          : '<span class="dp-empty">No LLM reasons recorded yet.</span>'}</div>
+      </div>
+
+      <div class="dp-section">
+        <div class="dp-section-label">Keywords</div>
+        <div class="dp-kw-wrap">${allKeywords || '<span class="dp-empty">—</span>'}</div>
+      </div>
+
+      <div class="dp-actions">
+        <button class="btn mini ${isCarryOverPanel ? "btn--carryover" : ""}" data-action="carry-over" data-id="${id}" title="${coPanelTitle}">${coPanelLabel}</button>
+        <button class="btn mini card-llm-btn" data-action="llm-refresh" data-id="${id}" ${isLlmLoading ? "disabled" : ""} title="Refresh LLM output using the currently saved article text">${llmBtnLabel}</button>
+        <button class="btn mini card-llm-btn" data-action="llm-reread" data-id="${id}" ${isLlmLoading ? "disabled" : ""} title="Fetch article text again, then rerun LLM scoring and summary">${llmRereadLabel}</button>
+      </div>
+    `;
+    panelBody.scrollTop = 0;
+  }
+
+  function raw_openPanel(articleId){
+    const id = Number(articleId || 0);
+    if (!id) return;
+
+    rawState.activePanelId = id;
+    raw_syncDetailModal(true);
+    raw_populatePanel(id);
+    raw_renderPage(); // will call raw_populatePanel via the refresh hook at end
+  }
+
+  function raw_closePanel(){
+    const hadActivePanel = !!rawState.activePanelId;
+    rawState.activePanelId = null;
+    raw_syncDetailModal(false);
+    R("raw-panel-body").innerHTML = '<div class="dp-empty">Click a card to view details here.</div>';
+    if (hadActivePanel) raw_renderPage();
+  }
+
+  // Detail modal close hooks
+  R("raw-panel-close").addEventListener("click", () => raw_closePanel());
+  R("raw-detail-overlay").addEventListener("click", (e) => {
+    if (e.target === e.currentTarget) raw_closePanel();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && rawState.activePanelId) raw_closePanel();
+  });
+
+  // Handle button clicks inside the detail modal
+  R("raw-detail-panel").addEventListener("click", (e) => {
+    const coBtn = e.target.closest('[data-action="carry-over"]');
+    if (coBtn && coBtn.dataset) {
+      const id = Number(coBtn.dataset.id || 0);
+      if (id) raw_toggleCarryOver(id);
+      return;
+    }
+    const llmBtn = e.target.closest('[data-action="llm-refresh"], [data-action="llm-reread"]');
+    if (!llmBtn || !llmBtn.dataset) return;
+    const id = Number(llmBtn.dataset.id || 0);
+    const action = String(llmBtn.dataset.action || "").trim();
+    if (id) {
+      raw_loadLlmThoughtsForCard(id, { fetchText: action === "llm-reread" });
+      // Re-open the panel after LLM loads (the success handler calls raw_apply which calls raw_renderPage)
+    }
+  });
+
+  // quick-filter tags + card expand on click
+  R("raw-cards").addEventListener("click", (e) => {
+    const t = e.target;
+    if (!t) return;
+
+    const coBtn = t.closest('[data-action="carry-over"]');
+    if (coBtn && coBtn.dataset) {
+      const id = Number(coBtn.dataset.id || 0);
+      if (id) raw_toggleCarryOver(id);
+      return;
+    }
+
+    if (t.closest("[data-stop-card-toggle='1']")) return;
+
+    if (t.closest("a")) return;
+
+    const llmBtn = t.closest('[data-action="llm-refresh"], [data-action="llm-reread"]');
+    if (llmBtn && llmBtn.dataset) {
+      const id = Number(llmBtn.dataset.id || 0);
+      const action = String(llmBtn.dataset.action || "").trim();
+      if (id) raw_loadLlmThoughtsForCard(id, { fetchText: action === "llm-reread" });
+      return;
+    }
+
+    const chip = t.closest(".clickable");
+    if (chip && chip.dataset) {
+      const kind = chip.dataset.kind;
+      const v = raw_unattr(chip.dataset.v || "");
+      if (!v) return;
+
+      if (kind === "theme") raw_addToSet(rawState.selTheme, v);
+      if (kind === "poi") raw_addToSet(rawState.selPoi, v);
+      if (kind === "source") raw_addToSet(rawState.selSource, v);
+
+      raw_renderAllChips();
+      raw_apply(true);
+      return;
+    }
+
+    const card = t.closest(".card");
+    if (!card) return;
+    const id = Number(card.getAttribute("data-id") || 0);
+    if (!id) return;
+
+    if (rawState.activePanelId === id) {
+      raw_closePanel();
+    } else {
+      raw_openPanel(id);
+    }
+  });
+
+  R("raw-cards").addEventListener("change", (e) => {
+    const t = e.target;
+    if (!(t instanceof HTMLInputElement)) return;
+    if (!t.classList.contains("raw-card-select")) return;
+    const id = Number(t.dataset.id || 0);
+    if (!id) return;
+    raw_markSelection(id, !!t.checked);
+  });
+
+  R("raw-selectionList").addEventListener("click", (e) => {
+    const btn = e.target && e.target.closest ? e.target.closest("[data-selection-action]") : null;
+    if (!btn || !btn.dataset) return;
+
+    const action = String(btn.dataset.selectionAction || "").trim();
+    const id = Number(btn.dataset.id || 0);
+    if (!id) return;
+
+    if (action === "remove") {
+      raw_markSelection(id, false);
+      delete rawState.linkOverrides[id];
+      raw_renderPage();
+      return;
+    }
+    if (action === "up") {
+      raw_reorderSelection(id, -1);
+      return;
+    }
+    if (action === "down") {
+      raw_reorderSelection(id, 1);
+      return;
+    }
+    if (action === "editlink") {
+      const row = rawState.allRows.find(r => Number(r.id || 0) === id);
+      const currentLink = rawState.linkOverrides[id] || (row && row.link) || "";
+      const newLink = prompt("Not the link you're looking for?\nPaste the correct article URL below:", currentLink);
+      if (newLink !== null) {
+        const trimmed = newLink.trim();
+        if (trimmed && trimmed !== String((row && row.link) || "").trim()) {
+          rawState.linkOverrides[id] = trimmed;
+        } else {
+          delete rawState.linkOverrides[id];
+        }
+        raw_updateSelectionSummary();
+      }
+      return;
+    }
+    if (action === "clearlink") {
+      delete rawState.linkOverrides[id];
+      raw_updateSelectionSummary();
+      return;
+    }
+  });
+
+  // Search debounce (fast)
+  R("raw-q").addEventListener("input", () => {
+    clearTimeout(window.__rawQTimer);
+    window.__rawQTimer = setTimeout(() => raw_apply(true), 180);
+  });
+
+  // Changes trigger apply
+  ["raw-pageSize","raw-sort","raw-dateFrom","raw-dateTo","raw-kwMode"].forEach(id => {
+    R(id).addEventListener("change", () => raw_apply(true));
+  });
+  R("raw-llmRecOnly").addEventListener("change", () => raw_apply(true));
+
+  // Fit screen: refresh on resize (debounced)
+  window.addEventListener("resize", () => {
+    clearTimeout(window.__rawResizeT);
+    window.__rawResizeT = setTimeout(() => {
+      if ((R("raw-pageSize").value || "") === "fit") raw_apply(true);
+    }, 200);
+  });
+
+  // Enter key = quick apply + also add chips when focused on facet inputs
+  document.addEventListener("keydown", (e) => {
+    const el = document.activeElement;
+    if (e.key !== "Enter") return;
+
+    if (el === R("raw-q")) { raw_apply(true); return; }
+    if (el === R("raw-themeAdd")) { raw_addFacet("theme"); return; }
+    if (el === R("raw-poiAdd")) { raw_addFacet("poi"); return; }
+    if (el === R("raw-sourceAdd")) { raw_addFacet("source"); return; }
+    if (el === R("raw-kwIncAdd")) { raw_addFacet("kwInc"); return; }
+    if (el === R("raw-kwExcAdd")) { raw_addFacet("kwExc"); return; }
+  });
+
+  function raw_dailySearchAndPrune(){
+    raw_importRss("daily");
+  }
+
+  /* ── Demo mode: dramatic simulated fresh search using existing sheet data ── */
+  var DEMO_PHASES_ = [
+    { key:"init",       label:"Loading feeds & rules" },
+    { key:"feeds",      label:"Fetching RSS feeds" },
+    { key:"feeds_done", label:"Processing articles" },
+    { key:"enrich",     label:"Enriching content" },
+    { key:"write",      label:"Writing to database" },
+    { key:"llm_filter", label:"AI relevance filter" },
+    { key:"scoring",    label:"AI scoring articles" }
+  ];
+
+  function raw_freshSearchDemo_() {
+    raw_setBusyUI(true);
+
+    // Hide hero, show overlay
+    R("raw-demoHero").style.display = "none";
+    R("raw-cards").style.display = "none";
+    var overlay = R("raw-demoOverlay");
+    overlay.classList.add("active");
+
+    // Build phase dots
+    var dotsHtml = DEMO_PHASES_.map(function(p) {
+      return '<div class="demo-phase-dot" data-phase="' + p.key + '"></div>';
+    }).join("");
+    R("raw-demoPhaseDots").innerHTML = dotsHtml;
+
+    // Elapsed timer
+    var startTs = Date.now();
+    var elapsedInterval = setInterval(function() {
+      R("raw-demoElapsed").textContent = Math.round((Date.now() - startTs) / 1000) + "s";
+    }, 500);
+
+    // Phase update helper
+    function setDemoPhase(phaseKey, detail) {
+      var phaseIndex = -1;
+      for (var pi = 0; pi < DEMO_PHASES_.length; pi++) {
+        if (DEMO_PHASES_[pi].key === phaseKey) { phaseIndex = pi; break; }
+      }
+      if (phaseIndex < 0) phaseIndex = 0;
+      R("raw-demoPhaseLabel").textContent = DEMO_PHASES_[phaseIndex].label;
+      R("raw-demoPhaseDetail").textContent = detail || "";
+      R("raw-demoProgressBar").style.width = Math.round(((phaseIndex + 1) / DEMO_PHASES_.length) * 100) + "%";
+      var dots = R("raw-demoPhaseDots").children;
+      for (var di = 0; di < dots.length; di++) {
+        dots[di].classList.toggle("done", di < phaseIndex);
+        dots[di].classList.toggle("active", di === phaseIndex);
+      }
+    }
+
+    setDemoPhase("init", "");
+
+    // Hook into progress polling so backend phases drive the overlay
+    rawState.ingestStartTs = startTs;
+    rawState.ingestPolling = true;
+    rawState._demoPhaseUpdater = setDemoPhase;
+    setTimeout(raw_pollIngestProgress_, 600);
+
+    function cleanupOverlay() {
+      clearInterval(elapsedInterval);
+      rawState.ingestPolling = false;
+      rawState._demoPhaseUpdater = null;
+      overlay.classList.remove("active");
+    }
+
+    // Call backend — reads existing data, clears, fires progress phases, writes back
+    raw_runRpc(
+      "Demo: fresh search",
+      function(gs) { return gs.ui_loadDemoFixtures_v1(); },
+      function(res) {
+        rawState.ingestPolling = false;
+        if (!res || !res.ok) {
+          cleanupOverlay();
+          raw_setBusyUI(false);
+          raw_notice("err", "Demo load failed:\n" + (res?.message || JSON.stringify(res)));
+          return;
+        }
+
+        // Simulate LLM scoring phases client-side
+        var total = res.fixtureCount || 0;
+        var scoringPhases = [];
+        var batchSize = Math.max(1, Math.ceil(total / 3));
+        for (var i = 0; i < total; i += batchSize) {
+          scoringPhases.push(Math.min(i + batchSize, total));
+        }
+
+        var scoreIdx = 0;
+        setDemoPhase("scoring", "Scored: 0 / " + total);
+
+        function nextScoringPhase() {
+          if (scoreIdx < scoringPhases.length) {
+            var scored = scoringPhases[scoreIdx++];
+            setDemoPhase("scoring", "AI scored: " + scored + " / " + total);
+            setTimeout(nextScoringPhase, 1200);
+            return;
+          }
+
+          // Show completion state briefly
+          R("raw-demoProgressBar").style.width = "100%";
+          R("raw-demoPhaseLabel").textContent = "Search complete";
+          R("raw-demoPhaseDetail").textContent = total + " articles imported, " + (res.recommended || 0) + " AI recommended";
+          var dots = R("raw-demoPhaseDots").children;
+          for (var di = 0; di < dots.length; di++) {
+            dots[di].classList.add("done");
+            dots[di].classList.remove("active");
+          }
+
+          // Pause to show "complete", then reveal cards
+          setTimeout(function() {
+            cleanupOverlay();
+            rawState.demoSearchDone = true;
+            raw_setBusyUI(false);
+            raw_notice("ok", "Fresh search complete. Imported: " + total + ", AI recommended: " + (res.recommended || 0));
+            R("raw-lastRefresh").textContent = "Fresh search done @ " + new Date().toLocaleTimeString();
+            raw_bootstrapWithReveal_();
+          }, 900);
+        }
+
+        setTimeout(nextScoringPhase, 1200);
+      },
+      function(err) {
+        cleanupOverlay();
+        raw_setBusyUI(false);
+        raw_notice("err", "Demo load error:\n" + (err?.message || String(err)));
+      },
+      { warnAfterMs: 20000, hardTimeoutMs: 45000 }
+    );
+  }
+
+  function raw_bootstrapWithReveal_() {
+    rawState._revealAfterRender = true;
+    raw_bootstrap();
+  }
+
+  function raw_freshSearch(){
+    if (rawState.demoMode) { raw_freshSearchDemo_(); return; }
+    raw_setBusyUI(true);
+    raw_notice("busy", "⏳ Fresh search step 1/3…\nClearing Raw Articles + LLM cache.");
+    R("raw-lastRefresh").textContent = "Fresh search step 1/3…";
+
+    raw_runRpc(
+      "Fresh search step 1/3 (reset)",
+      (gs) => gs.ui_resetRawArticlesForFreshSearch_v1(),
+      () => {
+        raw_notice("busy", "⏳ Fresh search step 2/3…\nImporting RSS from the last 7 days.");
+        R("raw-lastRefresh").textContent = "Fresh search step 2/3…";
+
+        // Start progress polling for the import step
+        rawState.ingestStartTs = Date.now();
+        rawState.ingestPolling = true;
+        setTimeout(raw_pollIngestProgress_, 1200);
+
+        raw_runRpc(
+          "Fresh search step 2/3 (import)",
+          (gs) => gs.ui_importRSS_7days_v2(),
+          (importRes) => {
+            rawState.ingestPolling = false;
+
+            if (!importRes || importRes.ok !== true) {
+              raw_setBusyUI(false);
+              raw_notice("err", "❌ Fresh search failed during import.\n\nFULL RESPONSE:\n" + JSON.stringify(importRes, null, 2));
+              R("raw-lastRefresh").textContent = "Failed";
+              return;
+            }
+
+            const s = importRes.stats || {};
+            const imported = Number(s.imported || 0);
+            if (imported <= 0) {
+              raw_setBusyUI(false);
+              raw_notice(
+                "ok",
+                `✅ Fresh search complete.\nNo new articles imported, so AI scoring was skipped.\n\nImported: ${s.imported || 0}\nDuplicates skipped: ${s.skippedDuplicate || 0}\nOld/invalid date skipped: ${s.skippedDate || 0}\nNo-match skipped: ${s.skippedNoMatch || 0}\nMissing fields skipped: ${s.skippedMissingFields || 0}\nFeed errors: ${s.feedErrors || 0}`
+              );
+              R("raw-lastRefresh").textContent = "Fresh search done @ " + new Date().toLocaleTimeString();
+              raw_bootstrap();
+              return;
+            }
+
+            raw_notice("busy", `⏳ Fresh search step 3/3…
+Scoring ${imported} imported article(s) with AI.`);
+            R("raw-lastRefresh").textContent = "Fresh search step 3/3…";
+
+            let scoringPass = 0;
+            let lastScoreMeta = null;
+
+            const runNextScoringPass = () => {
+              scoringPass += 1;
+              raw_runRpc(
+                `Fresh search step 3/3 (LLM scoring pass ${scoringPass})`,
+                (gs) => gs.ui_runDailyLlmScoringForNewArticles_v1({ timeBudgetMs: 45000 }),
+                (scoreRes) => {
+                  if (!scoreRes || scoreRes.ok !== true) {
+                    raw_setBusyUI(false);
+                    raw_notice("err", "❌ Fresh search failed during AI scoring.\n\nFULL RESPONSE:\n" + JSON.stringify(scoreRes, null, 2));
+                    R("raw-lastRefresh").textContent = "Failed";
+                    return;
+                  }
+
+                  const llm = scoreRes.llm || {};
+                  const meta = llm.meta || {};
+                  lastScoreMeta = meta;
+                  const scored = Number(meta.scored_total || 0);
+                  const pending = Number(meta.pending_rows || 0);
+                  const total = Number(meta.total_rows || imported || 0);
+                  const recommended = Number(meta.recommended_total || 0);
+
+                  if (llm.status === "in_progress") {
+                    raw_notice(
+                      "busy",
+                      `⏳ Fresh search step 3/3… (pass ${scoringPass})
+AI scoring in progress.
+Scored: ${scored} / ${total}
+Pending: ${pending}
+Recommended: ${recommended}`
+                    );
+                    R("raw-lastRefresh").textContent = `Fresh search step 3/3… pass ${scoringPass}`;
+                    setTimeout(runNextScoringPass, 250);
+                    return;
+                  }
+
+                  raw_setBusyUI(false);
+                  raw_notice(
+                    "ok",
+                    `✅ Fresh search complete.
+
+Imported: ${s.imported || 0}
+Duplicates skipped: ${s.skippedDuplicate || 0}
+Old/invalid date skipped: ${s.skippedDate || 0}
+No-match skipped: ${s.skippedNoMatch || 0}
+Missing fields skipped: ${s.skippedMissingFields || 0}
+Feed errors: ${s.feedErrors || 0}
+
+AI scored: ${Number(lastScoreMeta?.scored_total || 0)} / ${Number(lastScoreMeta?.total_rows || imported || 0)}
+AI pending: ${Number(lastScoreMeta?.pending_rows || 0)}
+AI recommended: ${Number(lastScoreMeta?.recommended_total || 0)}
+AI scoring: ${llm.message || llm.status || "done"}`
+                  );
+
+                  R("raw-lastRefresh").textContent = "Fresh search done @ " + new Date().toLocaleTimeString();
+                  raw_bootstrap();
+                },
+                (err) => {
+                  raw_setBusyUI(false);
+                  const msg = err?.message || (typeof err === "string" ? err : JSON.stringify(err, null, 2));
+                  raw_notice("err", "❌ Fresh search RPC error (step 3/3):\n" + msg);
+                  R("raw-lastRefresh").textContent = "Failed";
+                },
+                { warnAfterMs: 35000, hardTimeoutMs: 8 * 60 * 1000 }
+              );
+            };
+
+            runNextScoringPass();
+
+          },
+          (err) => {
+            rawState.ingestPolling = false;
+            raw_setBusyUI(false);
+            const msg = err?.message || (typeof err === "string" ? err : JSON.stringify(err, null, 2));
+            raw_notice("err", "❌ Fresh search RPC error (step 2/3):\n" + msg);
+            R("raw-lastRefresh").textContent = "Failed";
+          },
+          { warnAfterMs: 35000, hardTimeoutMs: 8 * 60 * 1000 }
+        );
+      },
+      (err) => {
+        raw_setBusyUI(false);
+        const msg = err?.message || (typeof err === "string" ? err : JSON.stringify(err, null, 2));
+        raw_notice("err", "❌ Fresh search RPC error (step 1/3):\n" + msg);
+        R("raw-lastRefresh").textContent = "Failed";
+      },
+      { warnAfterMs: 20000, hardTimeoutMs: 2 * 60 * 1000 }
+    );
+  }
+
+  function raw_rereadRescoreAll(){
+    raw_setBusyUI(true);
+    raw_notice("busy", "🧠 Re-reading and rescoring all articles…");
+    R("raw-lastRefresh").textContent = "Rescoring all…";
+
+    raw_runRpc(
+      "Re-read all articles",
+      (gs) => gs.ui_rereadRescoreAllRawArticles_v1({ prompt: raw_getActivePrompt() }),
+      (res) => {
+        raw_setBusyUI(false);
+
+        if (!res || res.ok !== true) {
+          raw_notice("err", "❌ Re-read all failed.\n\nFULL RESPONSE:\n" + JSON.stringify(res, null, 2));
+          R("raw-lastRefresh").textContent = "Failed";
+          return;
+        }
+
+        const llm = res.llm || {};
+        const meta = llm.meta || {};
+        raw_notice(
+          "ok",
+          `✅ Re-read + rescore complete.\nStatus: ${llm.status || "done"}\nScored: ${meta.scored_total || 0}\nRecommended: ${meta.recommended_total || 0}`
+        );
+
+        R("raw-lastRefresh").textContent = "Rescore done @ " + new Date().toLocaleTimeString();
+        raw_bootstrap();
+      },
+      (err) => {
+        raw_setBusyUI(false);
+        const msg = err?.message || (typeof err === "string" ? err : JSON.stringify(err, null, 2));
+        raw_notice("err", "❌ Re-read all RPC error:\n" + msg);
+        R("raw-lastRefresh").textContent = "Failed";
+      },
+      { warnAfterMs: 25000, hardTimeoutMs: 8 * 60 * 1000 }
+    );
+  }
+
+  /* ── Ingest progress labels ── */
+  const INGEST_PHASE_LABELS_ = {
+    init:       "Loading feeds & rules",
+    feeds:      "Fetching feeds",
+    feeds_done: "Feeds loaded",
+    enrich:     "Enriching articles",
+    write:      "Writing to sheet",
+    llm_filter: "AI scanning",
+    done:       "Complete",
+    error:      "Error"
+  };
+
+  function raw_pollIngestProgress_() {
+    if (!rawState.ingestPolling) return;
+    google.script.run
+      .withSuccessHandler((prog) => {
+        if (!rawState.ingestPolling) return;
+        if (!prog || !prog.phase) {
+          setTimeout(raw_pollIngestProgress_, 1500);
+          return;
+        }
+        const label = INGEST_PHASE_LABELS_[prog.phase] || prog.phase;
+        const secs = Math.round((Date.now() - rawState.ingestStartTs) / 1000);
+        const detail = prog.detail ? `\n${prog.detail}` : "";
+        raw_notice("busy", `⏳ ${label}… (${secs}s)${detail}`);
+        R("raw-lastRefresh").textContent = `${label}… ${secs}s`;
+        // Drive demo overlay phases from backend progress
+        if (rawState._demoPhaseUpdater) rawState._demoPhaseUpdater(prog.phase, prog.detail || "");
+        if (prog.phase !== "done" && prog.phase !== "error") {
+          setTimeout(raw_pollIngestProgress_, 1500);
+        }
+      })
+      .withFailureHandler(() => {
+        if (!rawState.ingestPolling) return;
+        setTimeout(raw_pollIngestProgress_, 2000);
+      })
+      .ui_getIngestProgress_v1();
+  }
+
+  function raw_importRss(rangeOverride) {
+    const range = String(rangeOverride || "7").trim();
+    raw_setBusyUI(true);
+
+    const startTs = Date.now();
+    rawState.ingestStartTs = startTs;
+    raw_notice("busy", "⏳ Starting RSS ingest…");
+
+    // Start progress polling
+    rawState.ingestPolling = true;
+    setTimeout(raw_pollIngestProgress_, 1200);
+
+    raw_runRpc(
+      "Ingesting RSS",
+      (gs) => {
+        if (range === "daily") gs.ui_importRSS_daily_v1();
+        else if (range === "30") gs.ui_importRSS_30days_v2();
+        else if (range === "all") gs.ui_importRSS_all_v2();
+        else gs.ui_importRSS_7days_v2();
+      },
+      (res) => {
+        rawState.ingestPolling = false;
+        raw_setBusyUI(false);
+
+        if (!res || res.ok !== true) {
+          raw_notice("err", "❌ Ingest failed.\n\nFULL RESPONSE:\n" + JSON.stringify(res, null, 2));
+          R("raw-lastRefresh").textContent = "Failed";
+          return;
+        }
+
+        const s = res.stats || {};
+        const secs = Math.max(1, Math.round((Date.now() - startTs) / 1000));
+
+        let msg =
+          `✅ Ingest complete (${secs}s)\n` +
+          `${res.message}\n\n` +
+          `Imported: ${s.imported || 0}\n` +
+          `Duplicates skipped: ${s.skippedDuplicate || 0}\n` +
+          `Old/invalid date skipped: ${s.skippedDate || 0}\n` +
+          `No-match skipped: ${s.skippedNoMatch || 0}\n` +
+          `Missing fields skipped: ${s.skippedMissingFields || 0}\n` +
+          `Feed errors: ${s.feedErrors || 0}`;
+
+        if (res.prune) {
+          msg += `\nPruned (>${res.prune.maxAgeDays || 14} days): ${res.prune.removed || 0}`;
+        }
+
+        if (res.llm) {
+          const llmStatus = String(res.llm.status || "done");
+          const llmMeta = res.llm.meta || {};
+          msg += `\nAI scoring: ${res.llm.message || llmStatus}`;
+          if (Number(llmMeta.scored_total || 0) > 0 || Number(llmMeta.recommended_total || 0) > 0) {
+            msg += `\nAI scored: ${llmMeta.scored_total || 0} | Recommended: ${llmMeta.recommended_total || 0}`;
+          }
+        }
+
+        if (Array.isArray(res.errors) && res.errors.length) {
+          msg += `\n\nErrors (first ${Math.min(10, res.errors.length)}):\n- ` +
+                res.errors.slice(0, 10).join("\n- ");
+        }
+
+        raw_notice("ok", msg);
+        R("raw-lastRefresh").textContent = "Ingested @ " + new Date().toLocaleTimeString();
+
+        raw_bootstrap();
+      },
+      (err) => {
+        rawState.ingestPolling = false;
+        raw_setBusyUI(false);
+
+        const msg = err?.message || (typeof err === "string" ? err : JSON.stringify(err, null, 2));
+        raw_notice("err", "❌ Ingest RPC error:\n" + msg);
+        R("raw-lastRefresh").textContent = "Failed";
+      },
+      { warnAfterMs: 35000, hardTimeoutMs: 6 * 60 * 1000 }
+    );
+  }
+
+  function raw_runLlmScore(){
+    raw_setBusyUI(true);
+    raw_notice("busy", "🧠 Running LLM scoring for unscored articles (full re-read enabled)…\nPrompt source: " + (String((R("raw-llmPrompt")?.value || "")).trim() ? "custom/debug" : "default"));
+    R("raw-lastRefresh").textContent = "LLM scoring…";
+    raw_pollLlmScore();
+  }
+
+  function raw_pollLlmScore(){
+    raw_runRpc(
+      "LLM scoring",
+      (gs) => gs.ui_runRawArticlesLlmRank_v2({ prompt: raw_getActivePrompt(), maxRows: 0, fetchText: true, sectorBy: "theme" }),
+      (res) => {
+        if (!res || res.ok !== true) {
+          raw_setBusyUI(false);
+          raw_notice("err", "❌ LLM scoring failed:\n" + (res?.message || JSON.stringify(res, null, 2)));
+          R("raw-lastRefresh").textContent = "LLM failed";
+          return;
+        }
+
+        const scored = Number(res?.meta?.scored_total || 0);
+        const total = Number(res?.meta?.total_rows || scored);
+        const recommended = Number(res?.meta?.recommended_total || 0);
+        const sectorBy = String(res?.meta?.sector_by || "theme");
+        const sectorCurrent = String(res?.meta?.sector_current || "");
+        const sectorCursor = Number(res?.meta?.sector_cursor || 0);
+        const sectorTotal = Number(res?.meta?.sector_total || 0);
+
+        if (res.status === "in_progress") {
+          const sectorLine = sectorCurrent
+            ? `\nSector (${sectorBy}): ${sectorCurrent} (${Math.min(sectorCursor + 1, sectorTotal)}/${sectorTotal || "?"})`
+            : "";
+          raw_notice("busy", `🧠 LLM scoring in progress…\nScored ${scored} / ${total}${sectorLine}\nRecommended: ${recommended}`);
+          R("raw-lastRefresh").textContent = `LLM scoring… ${scored}/${total}`;
+          setTimeout(raw_pollLlmScore, 700);
+          return;
+        }
+
+        raw_setBusyUI(false);
+        raw_notice("ok", `✅ LLM scoring complete.\nScored total: ${scored}\nRecommended: ${recommended}`);
+        R("raw-lastRefresh").textContent = "LLM done @ " + new Date().toLocaleTimeString();
+        raw_bootstrap();
+      },
+      (err) => {
+        raw_setBusyUI(false);
+        const msg = err?.message || (typeof err === "string" ? err : JSON.stringify(err, null, 2));
+        raw_notice("err", "❌ LLM scoring RPC error:\n" + msg);
+        R("raw-lastRefresh").textContent = "LLM failed";
+      },
+      { warnAfterMs: 25000, hardTimeoutMs: 6 * 60 * 1000 }
+    );
+  }
+</script>

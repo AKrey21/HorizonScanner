@@ -1,0 +1,558 @@
+<!-- index.html — FutureScans Web App UI (Tabs + Partial Includes) -->
+<!doctype html>
+<html>
+  <head>
+    <base target="_top" />
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>FutureScans@MOM</title>
+    <script src="https://cdn.jsdelivr.net/npm/fuse.js@7.0.0/dist/fuse.min.js"></script>
+
+    <style>
+      :root{
+        --bg:#061432;
+        --surface:#0c1f4a;
+        --border:rgba(229,238,251,.12);
+        --text:#E5EEFB;
+        --muted:rgba(229,238,251,.7);
+        --muted2:rgba(229,238,251,.5);
+        --link:#E5EEFB;
+        --accent:#FF7300;
+        --accent-soft:rgba(255,115,0,.18);
+        --sidebar-bg:#002A7B;
+        --sidebar-text:#E5EEFB;
+        --sidebar-border:rgba(229,238,251,.18);
+      }
+
+      * { box-sizing: border-box; }
+
+      /* ✅ Whole-page scroll */
+      html,body{
+        height:auto;
+        min-height:100%;
+        overflow:auto;
+      }
+
+      body{
+        margin:0;
+        font-family: Arial, Helvetica, sans-serif;
+        background: radial-gradient(1200px 700px at 15% 10%, rgba(0,42,123,.55), transparent 60%),
+                    radial-gradient(900px 600px at 80% 12%, rgba(255,115,0,.18), transparent 55%),
+                    var(--bg);
+        color:var(--text);
+
+        /* ✅ Allow natural document height growth */
+        min-height:100vh;
+        display:block;
+      }
+
+      /* ===== Sidebar + Tabs ===== */
+      .layout{
+        min-height:100vh;
+        display:flex;
+        align-items:stretch;
+      }
+
+      .sidebar{
+        width: 240px;
+        flex: 0 0 240px;
+        padding: 18px 16px;
+        background: var(--sidebar-bg);
+        color: var(--sidebar-text);
+        display:flex;
+        flex-direction:column;
+        gap:18px;
+        border-right: 1px solid var(--sidebar-border);
+      }
+
+      .brand{
+        display:flex;
+        align-items:center;
+        gap:10px;
+      }
+      .logoDot{
+        width:12px;height:12px;border-radius:999px;
+        background: linear-gradient(135deg, var(--accent), rgba(0,42,123,.2));
+        box-shadow: 0 0 16px rgba(255,115,0,.35);
+      }
+      .brand h1{
+        margin:0;
+        font-size:16px;
+        letter-spacing:.2px;
+      }
+      .brand span{
+        display:block;
+        font-size:12px;
+        color:rgba(229,238,251,.78);
+        margin-top:2px;
+      }
+
+      .ai-panel{
+        margin-top:8px;
+        padding:10px;
+        border:1px solid rgba(229,238,251,.2);
+        border-radius:12px;
+        background: rgba(229,238,251,.08);
+        display:flex;
+        flex-direction:column;
+        gap:8px;
+        font-size:12px;
+      }
+      .ai-panel label{
+        font-size:11px;
+        color:var(--muted);
+      }
+      .ai-panel select,
+      .ai-panel input{
+        width:100%;
+        padding:6px 8px;
+        border-radius:8px;
+        border:1px solid rgba(229,238,251,.2);
+        background: rgba(6,20,50,.55);
+        color:var(--text);
+        font-size:12px;
+      }
+      .ai-panel button{
+        padding:7px 10px;
+        border-radius:8px;
+        border:1px solid rgba(229,238,251,.2);
+        background: var(--accent);
+        color:#1b1b1b;
+        font-size:12px;
+        font-weight:600;
+        cursor:pointer;
+      }
+      .ai-status{
+        font-size:11px;
+        color:var(--muted);
+        min-height:14px;
+      }
+
+      .tabs{
+        display:flex;
+        gap:10px;
+        flex-direction:column;
+      }
+      .tab{
+        border:1px solid rgba(229,238,251,.24);
+        background: rgba(229,238,251,.1);
+        color:var(--sidebar-text);
+        padding:10px 12px;
+        border-radius:12px;
+        cursor:pointer;
+        font-size:12px;
+        text-align:left;
+        white-space: nowrap;
+      }
+      .tab.active{
+        border-color: var(--accent);
+        background: var(--accent);
+        color:#1b1b1b;
+        font-weight:600;
+      }
+
+      /* ===== Pages container =====
+         NOTE: use #app-wrap (not .wrap) to avoid clashing with RawArticles' .wrap class
+      */
+      .content{
+        flex:1 1 auto;
+        background: linear-gradient(180deg, rgba(12,31,74,.65), rgba(6,20,50,.9));
+      }
+
+      #app-wrap{
+        max-width: 1200px;
+        width: 100%;
+        margin: 0 auto;
+        padding: 20px 20px 28px;
+        overflow: visible; /* ✅ allow page to grow and scroll */
+      }
+
+      .page{
+        display:none;
+        overflow: visible; /* ✅ let content size naturally */
+      }
+      .page.active{
+        display:block;
+      }
+
+      @media (max-width: 980px){
+        .layout{ flex-direction:column; }
+        .sidebar{
+          width:100%;
+          flex:0 0 auto;
+          border-bottom: 1px solid rgba(229,238,251,.25);
+        }
+        .tabs{ flex-direction:row; flex-wrap:wrap; }
+      }
+    </style>
+  </head>
+
+  <body>
+    <div class="layout">
+      <aside class="sidebar">
+        <div class="brand">
+          <div class="logoDot"></div>
+          <div>
+            <h1>FutureScans@MOM</h1>
+            <span>Raw Articles • Theme Rules • RSS Feeds • Repository</span>
+          </div>
+        </div>
+
+        <div class="tabs">
+          <button class="tab active" data-page="raw">All Articles</button>
+          <button class="tab" data-page="rules">Theme Rules</button>
+          <button class="tab" data-page="feeds">RSS Feeds</button>
+          <button class="tab" data-page="repo">Repository</button>
+          <button class="tab" data-page="settings">Settings</button>
+        </div>
+
+        <div class="ai-panel">
+          <div><strong>AI Provider</strong></div>
+          <div>
+            <label for="ai-provider">Provider</label>
+            <select id="ai-provider">
+              <option value="gemini">Gemini</option>
+              <option value="openai">ChatGPT (OpenAI)</option>
+            </select>
+          </div>
+          <div>
+            <label for="ai-model">Search / Scoring Model</label>
+            <select id="ai-model"></select>
+          </div>
+          <div>
+            <label for="ai-text-model">Text Generation Model</label>
+            <select id="ai-text-model"></select>
+            <div style="font-size:11px; color:var(--muted); margin-top:2px;">
+              Used for report summaries &amp; relevance. Falls back to default if not set.
+            </div>
+          </div>
+          <button id="ai-save">Save</button>
+          <div class="ai-status" id="ai-status">Loading settings…</div>
+        </div>
+      </aside>
+
+      <main class="content">
+        <div id="app-wrap">
+          <div id="page-raw" class="page active">
+            <?!= include("RawArticles"); ?>
+          </div>
+
+          <div id="page-rules" class="page">
+            <?!= include("ThemeRules"); ?>
+          </div>
+
+          <div id="page-feeds" class="page">
+            <?!= include("RSSFeeds"); ?>
+          </div>
+
+          <div id="page-repo" class="page">
+            <?!= include("ArticleRepository"); ?>
+          </div>
+
+          <div id="page-settings" class="page">
+            <section style="padding:8px 0 0;">
+              <h2 style="margin:0 0 6px;">Prompt Editor</h2>
+              <p style="margin:0 0 12px; color:var(--muted); font-size:13px;">
+                View and edit LLM prompts. Changes override defaults and are stored in Script Properties.<br>
+                Use placeholders: <code style="background:rgba(229,238,251,.1); padding:1px 4px; border-radius:3px;">{TITLE}</code>
+                <code style="background:rgba(229,238,251,.1); padding:1px 4px; border-radius:3px;">{URL}</code>
+                <code style="background:rgba(229,238,251,.1); padding:1px 4px; border-radius:3px;">{TEXT}</code>
+                <code style="background:rgba(229,238,251,.1); padding:1px 4px; border-radius:3px;">{THEME}</code>
+                <code style="background:rgba(229,238,251,.1); padding:1px 4px; border-radius:3px;">{OPTIONS}</code>
+                in templates where article data is injected.
+              </p>
+              <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+                <button id="prompt-editor-refresh" style="padding:8px 12px; border-radius:8px; border:1px solid rgba(229,238,251,.2); background:var(--accent); color:#1b1b1b; font-weight:600; cursor:pointer;">Refresh</button>
+                <span id="prompt-editor-status" style="font-size:12px; color:var(--muted);">Ready.</span>
+              </div>
+              <div id="prompt-editor-list" style="display:flex; flex-direction:column; gap:14px;"></div>
+            </section>
+          </div>
+
+        </div>
+      </main>
+    </div>
+
+    <script>
+      function showPage(pageKey){
+        document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
+        document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+
+        const page = document.getElementById("page-" + pageKey);
+        const tab  = document.querySelector('.tab[data-page="' + pageKey + '"]');
+
+        if (page) page.classList.add("active");
+        if (tab) tab.classList.add("active");
+
+        // init hooks
+        if (pageKey === "raw"    && typeof window.__init_raw    === "function") window.__init_raw();
+        if (pageKey === "rules"  && typeof window.__init_rules  === "function") window.__init_rules();
+        if (pageKey === "feeds"  && typeof window.__init_feeds  === "function") window.__init_feeds();
+        if (pageKey === "repo"     && typeof window.repo_bootstrap   === "function") window.repo_bootstrap();
+        if (pageKey === "settings" && typeof window.__init_settings === "function") window.__init_settings();
+      }
+
+      document.querySelectorAll(".tab").forEach(btn => {
+        btn.addEventListener("click", () => showPage(btn.dataset.page));
+      });
+
+      function setAiStatus(msg) {
+        const el = document.getElementById("ai-status");
+        if (el) el.textContent = msg;
+      }
+
+
+      const AI_MODEL_OPTIONS = {
+        openai: [
+          "gpt-5",
+          "gpt-5-mini",
+          "gpt-5-nano",
+          "gpt-4.1",
+          "gpt-4.1-mini",
+          "gpt-4.1-nano",
+          "gpt-4o",
+          "gpt-4o-mini",
+          "o3",
+          "o4-mini"
+        ],
+        gemini: [
+          "gemini-3-pro",
+          "gemini-3-flash",
+          "gemini-3-flash-lite",
+          "gemini-2.5-pro",
+          "gemini-2.5-flash",
+          "gemini-2.5-flash-lite",
+          "gemini-2.0-flash",
+          "gemini-2.0-flash-lite"
+        ]
+      };
+
+      function populateModelDropdown(elementId, provider, selectedModel, emptyLabel) {
+        const modelEl = document.getElementById(elementId);
+        if (!modelEl) return;
+
+        const activeProvider = String(provider || "gemini").toLowerCase() === "openai" ? "openai" : "gemini";
+        const options = AI_MODEL_OPTIONS[activeProvider] || [];
+        const current = String(selectedModel || "").trim();
+
+        modelEl.innerHTML = "";
+
+        const defaultOption = document.createElement("option");
+        defaultOption.value = "";
+        defaultOption.textContent = emptyLabel || "Default model";
+        modelEl.appendChild(defaultOption);
+
+        options.forEach(model => {
+          const option = document.createElement("option");
+          option.value = model;
+          option.textContent = model;
+          modelEl.appendChild(option);
+        });
+
+        if (current && !options.includes(current)) {
+          const customOption = document.createElement("option");
+          customOption.value = current;
+          customOption.textContent = current + " (custom)";
+          modelEl.appendChild(customOption);
+        }
+
+        modelEl.value = current;
+      }
+
+      function populateAiModelOptions(provider, selectedModel) {
+        populateModelDropdown("ai-model", provider, selectedModel, "Default model");
+      }
+
+      function loadAiSettings() {
+        if (!google || !google.script || !google.script.run) {
+          setAiStatus("Apps Script not available.");
+          return;
+        }
+        google.script.run
+          .withSuccessHandler(data => {
+            const safe = data || {};
+            const provider = String(safe.provider || "gemini").toLowerCase();
+            const model = String(safe.model || "");
+            const textModel = String(safe.textModel || "");
+            const providerEl = document.getElementById("ai-provider");
+            if (providerEl) providerEl.value = provider;
+            populateAiModelOptions(provider, model);
+            populateModelDropdown("ai-text-model", provider, textModel, "Same as default");
+            setAiStatus("Ready.");
+          })
+          .withFailureHandler(err => {
+            setAiStatus("Failed to load settings.");
+            console.error(err);
+          })
+          .ui_getAiSettings_v1();
+      }
+
+      function saveAiSettings() {
+        const providerEl = document.getElementById("ai-provider");
+        const modelEl = document.getElementById("ai-model");
+        const textModelEl = document.getElementById("ai-text-model");
+        const provider = providerEl ? providerEl.value : "gemini";
+        const model = modelEl ? modelEl.value : "";
+        const textModel = textModelEl ? textModelEl.value : "";
+        setAiStatus("Saving…");
+        google.script.run
+          .withSuccessHandler(() => {
+            setAiStatus("Saved.");
+          })
+          .withFailureHandler(err => {
+            setAiStatus("Save failed.");
+            console.error(err);
+          })
+          .ui_setAiSettings_v1(provider, model, textModel);
+      }
+
+      document.getElementById("ai-save").addEventListener("click", saveAiSettings);
+      document.getElementById("ai-provider").addEventListener("change", e => {
+        populateAiModelOptions(e.target.value, "");
+        populateModelDropdown("ai-text-model", e.target.value, "", "Same as default");
+      });
+
+      function setPromptEditorStatus(msg) {
+        const el = document.getElementById("prompt-editor-status");
+        if (el) el.textContent = msg;
+      }
+
+      function escapeHtml(text) {
+        return String(text || "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/\"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function renderPromptEditor(data) {
+        const mount = document.getElementById("prompt-editor-list");
+        if (!mount) return;
+        const prompts = Array.isArray(data && data.prompts) ? data.prompts : [];
+        if (!prompts.length) {
+          mount.innerHTML = '<div style="padding:10px; border:1px solid rgba(229,238,251,.2); border-radius:10px; color:var(--muted);">No prompts found.</div>';
+          return;
+        }
+        mount.innerHTML = prompts.map(p => {
+          const title = escapeHtml(p.title || p.key || "Prompt");
+          const text = escapeHtml(p.text || "");
+          const chars = Number(p.chars || String(p.text || "").length || 0);
+          const badge = p.isCustom
+            ? '<em style="color:#4caf50; font-style:normal;">Custom</em>'
+            : '<em style="color:var(--muted2); font-style:normal;">Default</em>';
+          return `
+            <article style="padding:10px; border:1px solid rgba(229,238,251,.2); border-radius:10px; background:rgba(229,238,251,.04);">
+              <div style="display:flex; justify-content:space-between; gap:8px; margin-bottom:6px; align-items:baseline;">
+                <strong>${title}</strong>
+                <span style="font-size:11px; color:var(--muted2);">${chars} chars | ${badge}</span>
+              </div>
+              ${(PROMPT_REQUIRED_PLACEHOLDERS[p.propKey] || []).length ? `
+              <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-bottom:6px;">
+                <span style="font-size:11px; color:var(--muted2);">Insert placeholder:</span>
+                ${(PROMPT_REQUIRED_PLACEHOLDERS[p.propKey] || []).map(ph => `<button type="button" onclick="insertPlaceholder('${escapeHtml(p.key)}','${escapeHtml(ph)}')" style="padding:2px 8px; border-radius:5px; border:1px solid rgba(229,238,251,.25); background:rgba(229,238,251,.08); color:var(--text); font-size:11px; cursor:pointer; font-family:monospace;">${escapeHtml(ph)}</button>`).join("")}
+              </div>` : ""}
+              <textarea id="prompt-text-${escapeHtml(p.key)}" style="width:100%; min-height:180px; border:1px solid rgba(229,238,251,.2); border-radius:8px; background:rgba(6,20,50,.55); color:var(--text); padding:8px; font-size:12px; resize:vertical; font-family:monospace;">${text}</textarea>
+              <div style="display:flex; gap:8px; margin-top:6px; align-items:center;">
+                <button onclick="savePrompt('${escapeHtml(p.propKey)}','${escapeHtml(p.key)}')" style="padding:6px 10px; border-radius:6px; border:1px solid rgba(229,238,251,.2); background:var(--accent); color:#1b1b1b; font-weight:600; cursor:pointer; font-size:12px;">Save</button>
+                <button onclick="resetPrompt('${escapeHtml(p.propKey)}','${escapeHtml(p.key)}')" style="padding:6px 10px; border-radius:6px; border:1px solid rgba(229,238,251,.2); background:transparent; color:var(--text); font-weight:400; cursor:pointer; font-size:12px;">Reset to default</button>
+                <span id="prompt-status-${escapeHtml(p.key)}" style="font-size:11px; color:var(--muted);"></span>
+              </div>
+            </article>
+          `;
+        }).join("");
+      }
+
+      function loadPromptEditor() {
+        if (!google || !google.script || !google.script.run) {
+          setPromptEditorStatus("Apps Script not available.");
+          return;
+        }
+        setPromptEditorStatus("Loading prompts\u2026");
+        google.script.run
+          .withSuccessHandler(data => {
+            renderPromptEditor(data || {});
+            setPromptEditorStatus("Loaded @ " + new Date().toLocaleTimeString());
+          })
+          .withFailureHandler(err => {
+            setPromptEditorStatus("Failed to load prompts.");
+            console.error(err);
+          })
+          .ui_getPrompts_v1();
+      }
+
+      const PROMPT_REQUIRED_PLACEHOLDERS = {
+        "PROMPT_REPORT_SUMMARY": ["{THEME}", "{TITLE}", "{URL}", "{TEXT}"]
+      };
+      const PROMPT_MIN_LENGTH = {
+        "PROMPT_ARTICLE_SCORING": 200
+      };
+
+      function savePrompt(propKey, key) {
+        const textarea = document.getElementById("prompt-text-" + key);
+        const statusEl = document.getElementById("prompt-status-" + key);
+        if (!textarea) return;
+        const text = textarea.value;
+
+        const missing = (PROMPT_REQUIRED_PLACEHOLDERS[propKey] || []).filter(p => !text.includes(p));
+        if (missing.length) {
+          if (!confirm("Missing required placeholders: " + missing.join(", ") + "\n\nWithout these the prompt will not work correctly. Save anyway?")) return;
+        }
+
+        const minLen = PROMPT_MIN_LENGTH[propKey];
+        if (minLen && text.trim().length < minLen) {
+          if (!confirm("This prompt looks very short (" + text.trim().length + " chars). A minimal scoring guide may produce unreliable results. Save anyway?")) return;
+        }
+
+        if (statusEl) statusEl.textContent = "Saving\u2026";
+        google.script.run
+          .withSuccessHandler(res => {
+            if (statusEl) statusEl.textContent = res.ok ? "Saved." : (res.message || "Error.");
+            if (res.ok) loadPromptEditor();
+          })
+          .withFailureHandler(err => {
+            if (statusEl) statusEl.textContent = "Error saving.";
+            console.error(err);
+          })
+          .ui_savePrompt_v1({ propKey: propKey, text: text });
+      }
+
+      function insertPlaceholder(key, placeholder) {
+        const textarea = document.getElementById("prompt-text-" + key);
+        if (!textarea) return;
+        const start = textarea.selectionStart;
+        const end = textarea.selectionEnd;
+        textarea.value = textarea.value.slice(0, start) + placeholder + textarea.value.slice(end);
+        textarea.selectionStart = textarea.selectionEnd = start + placeholder.length;
+        textarea.focus();
+      }
+
+      function resetPrompt(propKey, key) {
+        if (!confirm("Reset this prompt to its default?")) return;
+        const statusEl = document.getElementById("prompt-status-" + key);
+        if (statusEl) statusEl.textContent = "Resetting\u2026";
+        google.script.run
+          .withSuccessHandler(res => {
+            if (statusEl) statusEl.textContent = res.ok ? "Reset to default." : (res.message || "Error.");
+            if (res.ok) loadPromptEditor();
+          })
+          .withFailureHandler(err => {
+            if (statusEl) statusEl.textContent = "Error resetting.";
+            console.error(err);
+          })
+          .ui_resetPrompt_v1({ propKey: propKey });
+      }
+
+      window.__init_settings = function () {
+        loadPromptEditor();
+      };
+
+      document.getElementById("prompt-editor-refresh").addEventListener("click", loadPromptEditor);
+
+      showPage("raw");
+      populateAiModelOptions("gemini", "");
+      populateModelDropdown("ai-text-model", "gemini", "", "Same as default");
+      loadAiSettings();
+    </script>
+  </body>
+</html>
