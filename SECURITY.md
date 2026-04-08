@@ -157,3 +157,39 @@ HorizonScanner ingests content from untrusted external sources (RSS feeds, news 
 | `pdf_stripHeavyTags_()` | Removes `<script>`, `<style>`, `<iframe>` from HTML before PDF rendering | `pdf.gs` |
 
 RSS/Atom XML is parsed using Google's built-in `XmlService`, which provides standard XML parsing protections.
+
+---
+
+## Deployment Hardening Checklist
+
+Use this checklist when deploying or maintaining a HorizonScanner instance.
+
+### Access control
+
+- [ ] Set web app access to **"Anyone within [domain]"** (Google Workspace sign-in required) rather than "Anyone" or "Anyone, including anonymous" — unless cross-org access is genuinely needed
+- [ ] Restrict Apps Script **editor access** to the minimum number of trusted users (editors can read all Script Properties, including API keys)
+- [ ] Review Google Drive sharing on the backing spreadsheet — anyone with spreadsheet access can read all article data, LLM scores, and configuration
+
+### API keys and secrets
+
+- [ ] Use **dedicated API keys** for this project (not keys shared with other systems) so they can be rotated independently
+- [ ] Set **usage quotas or spend limits** on Gemini and OpenAI API keys to cap financial exposure if a key is compromised
+- [ ] Set spending limits on any scraping API accounts (`SCRAPING_API_PROVIDER` / `SCRAPE_KEY`)
+- [ ] **Rotate API keys** whenever an editor is removed from the Apps Script project
+- [ ] Rotate API keys periodically as a matter of routine hygiene
+
+### Drive and file storage
+
+- [ ] If `REPO_FOLDER_ID` is configured for PDF archival, confirm the Drive folder's sharing settings match your access policy (default Drive sharing may be broader than intended)
+- [ ] If `FS_BANNER_FILE_ID` is set, confirm the banner image file is not shared publicly unless that is intentional
+
+### RSS feeds and data sources
+
+- [ ] Periodically audit the RSS Feeds sheet for unexpected or unfamiliar feed URLs — the app fetches all active feeds server-side using the deployer's GAS identity
+- [ ] Remove or disable feeds that are no longer needed to reduce the external request surface
+
+### Monitoring
+
+- [ ] Review **Apps Script execution logs** periodically — available at Apps Script > Executions and via Google Cloud Logging (Stackdriver, as configured in `appsscript.json`)
+- [ ] Monitor AI provider usage dashboards (Google AI Studio, OpenAI platform) for anomalous API consumption that might indicate key misuse
+- [ ] Check scraping API usage dashboards for unexpected volume
