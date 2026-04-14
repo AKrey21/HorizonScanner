@@ -22,7 +22,7 @@ The fastest way to set up your own instance is to copy the Google Sheet directly
 
 1. **Get the Google Sheet** — The owner shares the Google Sheet link. Open it and go to **File → Make a copy**. This gives you your own independent copy of the sheet and all the Apps Script code under your own Google account.
 
-2. **Set up API keys** — In your copied sheet, go to **Extensions → Apps Script → Project Settings → Script Properties** and add:
+2. **Add your API keys** — In your copied sheet, go to **Extensions → Apps Script → Project Settings → Script Properties** and add your own keys. API tokens are not included in the template — you will need to provide your own.
    - `GEMINI_API_KEY` or `OPENAI_API_KEY` (required — at least one AI provider)
    - `AI_PROVIDER` (optional — defaults to `gemini`)
 
@@ -30,9 +30,14 @@ The fastest way to set up your own instance is to copy the Google Sheet directly
 
 4. **Deploy the web app** — In the Apps Script editor: **Deploy → New deployment → Web app**. Set "Execute as" to yourself and "Who has access" to your preference.
 
-5. **Set up the daily trigger** — Use the app's built-in button to set up the daily ingest trigger, or manually create one in Apps Script (**Triggers → Add Trigger**).
+### What's Included in the Template
 
-6. **Customize** — Update the `ThemeRules` and `RSS Feeds` sheets to match your department's topics and sources.
+The Google Sheet comes with starter data that you should adjust to fit your needs:
+
+- **RSS Feeds** — We've included some feeds to get started. Feel free to add, remove, or replace them with sources relevant to your domain.
+- **Theme Rules** — These are keyword-based filters that determine which articles are relevant. Adjust them to match the topics your team cares about.
+- **Prompts** — Two prompts are included: (1) article scoring and (2) email report layout. Edit these to match your editorial criteria and reporting style.
+- **API tokens** — Not included. Add your own (see step 2).
 
 > **Important:** Do not download the Google Sheet as `.xlsx` — Excel exports strip out all Apps Script code. You must use **File → Make a copy** within Google Sheets.
 
