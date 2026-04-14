@@ -12,6 +12,30 @@ The app brings together five main areas:
 - Repository: archive articles from sent reports and manage PDF/export actions.
 - Reports: generate FutureScans-style previews and Outlook `.eml` drafts from selected links.
 
+## How to Duplicate This App
+
+The fastest way to set up your own instance is to copy the Google Sheet directly — this carries over both the sheet structure and all the Apps Script code.
+
+> **Note:** The GitHub repo serves as the technical reference and source of truth for the codebase. The Google Sheet copy is the fastest way to get started.
+
+### Steps
+
+1. **Get the Google Sheet** — The owner shares the Google Sheet link. Open it and go to **File → Make a copy**. This gives you your own independent copy of the sheet and all the Apps Script code under your own Google account.
+
+2. **Set up API keys** — In your copied sheet, go to **Extensions → Apps Script → Project Settings → Script Properties** and add:
+   - `GEMINI_API_KEY` or `OPENAI_API_KEY` (required — at least one AI provider)
+   - `AI_PROVIDER` (optional — defaults to `gemini`)
+
+3. **Set up Google Drive folder** — Create a folder in your Google Drive for PDF exports. Copy the folder ID from the URL and add it as `REPO_FOLDER_ID` in Script Properties.
+
+4. **Deploy the web app** — In the Apps Script editor: **Deploy → New deployment → Web app**. Set "Execute as" to yourself and "Who has access" to your preference.
+
+5. **Set up the daily trigger** — Use the app's built-in button to set up the daily ingest trigger, or manually create one in Apps Script (**Triggers → Add Trigger**).
+
+6. **Customize** — Update the `ThemeRules` and `RSS Feeds` sheets to match your department's topics and sources.
+
+> **Important:** Do not download the Google Sheet as `.xlsx` — Excel exports strip out all Apps Script code. You must use **File → Make a copy** within Google Sheets.
+
 ## Repo Structure
 
 - [`core/Config.js`](/c:/Users/aaron/Desktop/FutureScans/core/Config.js): shared constants, helpers, sheet names, archive defaults.
